@@ -20,7 +20,7 @@ Not applicable: send-only.
 ## App-specific rules
 - Alert only when the event is high-impact and at least one target has a predicted 1-day move >= `NEWS_ACTION_THRESHOLD_PCT` (1.5%) (decision 2026-10-27; stricter bar 2026-11-10, Brian, `docs/decisions.md`).
 - Only the headline and link are sent, never an item summary (Guardian terms).
-- One alert per event ever (`sent_alerts`); a failed send is not recorded, so a later batch retries it.
+- One alert per event ever (`sent_alerts`); a send that fails after retries goes to the outbox and is sent next run, marked late.
 - Hourly cap: over the cap the event is recorded `suppressed` (never sent later) and one "N more alerts suppressed" message follows.
 - Brian's research-inbox shares never go to Telegram (Task 9.2, d0c5b70, 2026-11-26).
 - Never log exception text: only exception type or HTTP status (token in URL).
@@ -37,24 +37,25 @@ Not applicable: send-only.
 - Long-running watcher `news_cli --watch` (feeds about every 15 min, a cycle log line about every minute). Scheduled task `stock_advisor_news_watcher` (`scripts/register_watcher_task.ps1`): at logon plus a 15-minute repeat, IgnoreNew, priority 4, restart 5 times at 2 min; runs `conhost.exe --headless` then `scripts/run_watcher.ps1`.
 - `run_watcher.ps1` loops: restarts after a non-zero exit (60 s), kills and restarts when its log is quiet for 30 min; the memory guard exits at 8 GB (code 86).
 - Restart: Brian types the stop command (a worker's kill command is refused by Claude Code's check); the wrapper then the task restart it in about 60 s (`docs/known-issues.md`, 2026-10-28, 2026-11-11). `register_watcher_task.ps1` prints the stop recipe (the wrapper tree must be killed too, seen 2026-11-17). No `tools\restart-*.ps1`.
-- Offset and outbox: not applicable: send-only. Dedup state is `sent_alerts`; no outbox.
+- Offset: not applicable: send-only. Dedup state is `sent_alerts`; unsent alerts wait in the outbox file (see Gaps).
 - Runs only while Brian is logged in (`docs/known-issues.md`).
 
 ## Logging
-- `data\cache\news\watcher_log.txt` (wrapper lines plus watcher stdout and stderr). Telegram lines: one warning when off, "Telegram <method> returned HTTP <status>" or "failed (<ExceptionType>)". There is no per-alert log line; the record of a sent alert is its `sent_alerts` row. No token or secret logged.
+- `data\cache\news\watcher_log.txt` (wrapper lines plus watcher stdout and stderr). Telegram lines: one warning when off, "Telegram <method> returned HTTP <status>" or "failed (<ExceptionType>)". Each alert also logs one `alert <event_id> sent|queued|resent|suppressed|failed` line. No token or secret logged.
 
 ## Network
-- `requests.post`, timeout 15 s, no retries, any exception returns failure. SSL EOF is not handled specially; a failed alert is retried only by the next watcher batch (it stays unrecorded).
+- `requests.post`, timeout 15 s, three attempts (waits 1 s, 3 s), any exception counts as a failed attempt. SSL EOF is not handled specially; an alert that still fails goes to the outbox.
 
 ## Cost
 - Claude calls per message: 0 on the Telegram path. (Claude labelling of stories lives separately in `stock_advisor/news/label.py`, with cost columns in the `labels` table; not part of Telegram.) Ledger and ceiling for Telegram: none needed.
 
 ## Gaps against the skill's rules
-- Rules 1–5 (understanding messages): not applicable, send-only.
-- Rule 6, local record of message, reply and branch: no per-alert log line (only `sent_alerts` rows); add one line per sent or suppressed alert (event id, no secrets).
-- Rules 10–11, kept connection and send retries: none; add a short retry with backoff in `TelegramClient._call`.
-- Rule 12, persisted offset and outbox: none. Offset: not applicable. Retry happens only implicitly via the unrecorded-event rule.
-- Rule 16, restart script, then check the log: scheduled-task based (met), but the stop step is Brian typing; no restart script that then checks the log.
+- Rules 1-5 (understanding messages): not applicable, send-only.
+- Rule 6, local record: met since Task R6 (2026-11-28). Each alert logs one line, `alert <event_id> sent|queued|resent|suppressed|failed`, in the watcher log; no token.
+- Rules 10-11, send retries: met since Task R6. `TelegramClient.send_message` tries three times, waiting 1 s then 3 s.
+- Rule 12, outbox: met since Task R6. An alert still unsent after the retries goes to `data\cache
+ews	elegram_outbox.jsonl`, is recorded in `sent_alerts` as kind `queued` (so it is not built again), and is sent at the start of the next notifier call with a "(late, queued <time>)" prefix. Offset: not applicable, send-only. Queued alerts do not count toward the hourly cap.
+- Rule 16, restart script: met since Task R6. `scriptsestart_watcher.ps1` stops the task and the wrapper tree, starts the task and waits up to 6 minutes for "starting the watcher" and "cycle:" lines in the log; exit 0 when both appear.
 - Rule 18, cost ledger and ceiling: not applicable on this path.
 - Rule 19, no test messages to real people: met. `tests/conftest.py` fixture `_no_real_telegram` blanks token and chat id; `tests/news/test_notify.py` fakes `post`.
 - Note: the live phone test (Task 5.4b, 072e46a, 2026-10-28) was done by Brian; "first real alert waits on a proven model" (`docs/known-issues.md`).

@@ -72,7 +72,7 @@ def store(tmp_path):
 
 
 def notifier(store, api, max_per_hour=10, clock=lambda: NOW):
-    client = notify.TelegramClient(TOKEN, post=api, get=api)
+    client = notify.TelegramClient(TOKEN, post=api, get=api, sleep=lambda s: None)
     return notify.TelegramNotifier(store, client, "42", max_per_hour, clock=clock)
 
 
@@ -247,3 +247,58 @@ def test_test_command_sends_one_message(monkeypatch):
     assert notify.main(["--test"], post=api, out=lines.append) == 0
     assert len(api.calls) == 1 and api.calls[0][1]["json"]["chat_id"] == "42"
     assert TOKEN not in "".join(lines)
+
+
+# ---- retry, outbox, log line (Task R6) ---------------------------------------------------------
+
+
+class FlakyApi(FakeApi):
+    """Fails (HTTP 500) for the first `fail_first` calls, then succeeds."""
+
+    def __init__(self, fail_first):
+        super().__init__()
+        self.fail_first = fail_first
+
+    def __call__(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        return FakeResponse(500) if len(self.calls) <= self.fail_first else FakeResponse()
+
+
+def outbox_notifier(store, api, tmp_path, sleeps=None):
+    client = notify.TelegramClient(TOKEN, post=api, get=api,
+                                   sleep=(sleeps.append if sleeps is not None else lambda s: None))
+    return notify.TelegramNotifier(store, client, "42", 10, clock=lambda: NOW,
+                                   outbox_path=tmp_path / "outbox.jsonl")
+
+
+def test_failed_send_is_retried_with_backoff(store, tmp_path):
+    api, sleeps = FlakyApi(fail_first=2), []
+    n = outbox_notifier(store, api, tmp_path, sleeps)
+    assert n([make_analysis()]) == 1
+    assert len(api.calls) == 3 and sleeps == [1, 3]
+    assert not (tmp_path / "outbox.jsonl").exists()
+
+
+def test_unsent_alert_goes_to_outbox_and_is_resent_late(store, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    down = FlakyApi(fail_first=99)
+    assert outbox_notifier(store, down, tmp_path)([make_analysis()]) == 0
+    assert (tmp_path / "outbox.jsonl").exists()
+    assert store.alert_handled("e1")  # recorded as queued, so it is not rebuilt
+    assert "e1 queued" in caplog.text
+    up = FakeApi()
+    outbox_notifier(store, up, tmp_path)([])  # next run, nothing new
+    assert len(up.calls) == 1 and up.texts[0].startswith("(late")
+    assert "Missiles hit port" in up.texts[0]
+    assert not (tmp_path / "outbox.jsonl").exists()
+    assert "e1 resent" in caplog.text
+    outbox_notifier(store, up, tmp_path)([])
+    assert len(up.calls) == 1  # nothing left to resend
+
+
+def test_every_alert_logs_one_line_without_the_token(store, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    outbox_notifier(store, FakeApi(), tmp_path)([make_analysis()])
+    lines = [r.getMessage() for r in caplog.records if "e1" in r.getMessage()]
+    assert lines == ["alert e1 sent"]
+    assert TOKEN not in caplog.text
