@@ -266,3 +266,5 @@ Brian's rulings given only in chat, copied from the session transcripts.
 - 2026-11-26: market-position data = HKEX stock-option open interest (daily, per stock) and CFTC Commitments of Traders (weekly, whole market); Futu order book depth is dropped. (Brian, 2026-11-26: "go with the recommended route and discard Futu")
 - 2026-11-26 (worker, Task R4; Brian may change it): CFTC Commitments of Traders loads into `cot_positions` (legacy futures-only report, Socrata dataset 6dca-aqww) for four markets tied to watchlist symbols: E-mini S&P 500 (`^GSPC`), Nasdaq-100 mini (`^NDX`), WTI crude (`CL=F`), 10-year Treasury notes (`^TNX`). The HKEX stock-option file is **not** fetched: HKEX's terms of use forbid scripted access; the question is in `docs/inbox.md`.
 - 2026-11-26: no HKEX stock-option open interest (HKEX terms forbid scripted access); Hong Kong crowding uses the stored SFC short positions; CFTC positioning stays. (Brian, 2026-11-26: "Skip HKEX")
+
+- 2026-11-29: build automatic testing of stock ideas from shared posts: the Claude API drafts each rule, Brian approves it, then the backtest runs (requests Task R7). (Brian, 2026-11-29: "yes, please build")
