@@ -268,3 +268,6 @@ Brian's rulings given only in chat, copied from the session transcripts.
 - 2026-11-26: no HKEX stock-option open interest (HKEX terms forbid scripted access); Hong Kong crowding uses the stored SFC short positions; CFTC positioning stays. (Brian, 2026-11-26: "Skip HKEX")
 
 - 2026-11-29: build automatic testing of stock ideas from shared posts: the Claude API drafts each rule, Brian approves it, then the backtest runs (requests Task R7). (Brian, 2026-11-29: "yes, please build")
+- 2026-11-29: Brian approves a drafted idea with `python -m stock_advisor.ideas_cli approve <id> --rule <n>` on the PC; the draft reaches him one-way through the Telegram alert bot (no reading of replies). (Brian, 2026-11-29: "a), decide at orchestrator")
+- 2026-11-29 (orchestrator's call; Brian may change it): `ideas_cli` sends each real draft, "not testable" line and verdict to Brian's Telegram chat, one message per idea and step; never a test or debug message.
+- 2026-11-29 (worker, Task R7; Brian may change it): drafting uses Claude Sonnet 5.5 at low effort (measured US$0.003 an idea on items 20 and 22). Only two rule kinds are testable: price above its N-day average, or a fast average above a slow one, on one instrument in the price store; anything else is "not testable". Cash earns nothing and each trade costs 0.1 %.

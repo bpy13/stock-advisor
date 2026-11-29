@@ -147,6 +147,18 @@ class TelegramClient:
                 return True
         return False
 
+    def send_photo(self, chat_id: str, path: Path, caption: str) -> bool:
+        """One PNG with a caption (Telegram allows 1024 caption characters), same retries."""
+        data = {"chat_id": chat_id, "caption": caption[:1024]}
+        content = path.read_bytes()
+        for wait in (0,) + RETRY_WAITS:
+            if wait:
+                self._sleep(wait)
+            files = {"photo": (path.name, content, "image/png")}
+            if self._call(self._post, "sendPhoto", data=data, files=files) is not None:
+                return True
+        return False
+
     def latest_chat(self) -> Optional[Dict[str, object]]:
         """The chat of the newest update that has one, as {"id": ..., "type": ...}."""
         data = self._call(self._get, "getUpdates", params={"timeout": 0})

@@ -22,7 +22,8 @@ Read these before substantial changes:
   `python -m stock_advisor.news_backtest_cli` (news backtest),
   `python scripts/backfill_news.py --status` (backfill progress),
   `python -m stock_advisor.prices_cli refresh|status|compare` (price store),
-  `python -m stock_advisor.analyze_cli [--save]` and `analyze_cli cost --symbol S --amount N` (portfolio)
+  `python -m stock_advisor.analyze_cli [--save]` and `analyze_cli cost --symbol S --amount N` (portfolio),
+  `python -m stock_advisor.ideas_cli draft|approve <id>|status` (shared stock ideas)
 - Tests: `conda run -n stock_advisor python -m pytest -q`
 - Lint: `conda run -n stock_advisor ruff check .` (config in `ruff.toml`)
 - Secrets: copy `.env.example` to `.env` (gitignored)

@@ -18,56 +18,11 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from stock_advisor.rule_backtest import backtest, metrics, tbill_daily  # noqa: E402
+
 PNG = ROOT / "docs" / "research" / "2026-11-28-200-day-rule.png"
-WINDOW = 200
-COST = 0.001
-
-
-def moving_average(close: pd.Series, window: int, kind: str) -> pd.Series:
-    if kind == "sma":
-        return close.rolling(window).mean()
-    if kind == "ema":
-        return close.ewm(span=window, adjust=False, min_periods=window).mean()
-    raise ValueError(f"unknown kind {kind!r}")
-
-
-def backtest(close: pd.Series, window: int = WINDOW, kind: str = "sma", cost: float = COST,
-             cash_daily: pd.Series | None = None) -> pd.DataFrame:
-    """Daily equity of the rule and of buy-and-hold, both starting at 1 before the entry trade.
-
-    Starts on the first day the average exists. Columns: pos (1 = in the index after that day's
-    close), rule, hold.
-    """
-    ma = moving_average(close, window, kind)
-    start = ma.first_valid_index()
-    close, ma = close.loc[start:], ma.loc[start:]
-    pos = (close > ma).astype(int)
-    ret = close.pct_change().fillna(0.0)
-    cash = (pd.Series(0.0, index=close.index) if cash_daily is None
-            else cash_daily.reindex(close.index).ffill().fillna(0.0))
-    held = pos.shift(1, fill_value=0)              # position carried over the move into day t
-    trades = (pos != held).astype(int)             # switch at day t's close
-    rule = (1 + held * ret + (1 - held) * cash.shift(1, fill_value=0.0)) * (1 - cost) ** trades
-    hold = (1 + ret)
-    hold.iloc[0] *= 1 - cost
-    return pd.DataFrame({"pos": pos, "rule": rule.cumprod(), "hold": hold.cumprod()})
-
-
-def metrics(equity: pd.Series, pos: pd.Series | None = None) -> dict:
-    """Total and yearly return, deepest fall, trades and time in the market over ``equity``."""
-    years = (equity.index[-1] - equity.index[0]).days / 365.25
-    total = equity.iloc[-1] / equity.iloc[0]
-    out = {"total": total - 1, "yearly": total ** (1 / years) - 1 if years > 0 else np.nan,
-           "max_dd": (equity / equity.cummax() - 1).min()}
-    if pos is not None:
-        out["trades"] = int((pos.diff().fillna(0) != 0).sum())
-        out["in_market"] = float(pos.shift(1).iloc[1:].mean())
-    return out
-
-
-def tbill_daily(irx: pd.Series) -> pd.Series:
-    """^IRX is the 13-week T-bill yield in percent a year; turn it into a per-trading-day return."""
-    return (1 + irx / 100) ** (1 / 252) - 1
 
 
 def _load(symbol: str) -> pd.Series:
@@ -157,7 +112,6 @@ def draw_png(panels: list[tuple[str, pd.DataFrame, pd.DataFrame]], path: Path) -
 
 
 def main() -> int:
-    sys.path.insert(0, str(ROOT))
     irx = tbill_daily(_load_irx())
     gspc, spy = _load("^GSPC"), _load("SPY")
     runs = {

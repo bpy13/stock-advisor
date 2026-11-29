@@ -7,6 +7,13 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 
 ## Answered
 
+**How does Brian approve a drafted idea, and may the real run send the drafts to his phone?** (requests Task R7, 2026-11-29)
+- What it is: Task R7 drafts each shared stock idea as a testable rule and waits for Brian's approval before the backtest. The Telegram bot only sends; it never reads replies.
+- Example: idea 20 is drafted; Brian gets the rule on his phone and approves it by typing `python -m stock_advisor.ideas_cli approve 20 --rule 1` on the PC.
+- Why it matters: approval by Telegram reply needs new two-way bot code (reading messages, checking the sender). One-way sending is built already.
+- Options: **Default:** (a) one-way Telegram draft plus the approve command on the PC. Or (b) the same, but nothing is sent for real yet. Or (c) two-way Telegram replies.
+- Brian (2026-11-29): "a), decide at orchestrator" (one-way draft + approve command on the PC). On sending: orchestrator's call (2026-11-29): the real run may send the real draft message for items 20 and 22, one message per idea; no test or debug messages.
+
 **May the tool download HKEX's daily stock-option file by script, against HKEX's terms of use?** (requests Task R4, 2026-11-26)
 - What it is: you chose to build HKEX stock-option open interest (how many option contracts per stock are still open). HKEX's website terms of use (read 2026-11-26) say you may not "use any programmatic, scripted or other mechanical means to access this Website", nor use any "robot, bot, spider, scraper" or compile its data into a database. The daily file is a plain download link, but a script fetching it is covered by that wording.
 - Example: the file `dqe251125.zip` (5.3 MB) held Tencent at 2,391,744 open contracts. A browser download by you is allowed. A 02:00 scheduled job fetching the same file is what the terms forbid.

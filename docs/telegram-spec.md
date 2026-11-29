@@ -31,6 +31,8 @@ Not applicable: send-only.
 |---|---|---|
 | Watcher finds a new qualifying event (24/7) | category, headline, link, sources, per-target forecast lines (`format_alert`) | the one chat |
 | More than the hourly cap in one batch | "N more alerts suppressed (limit M per hour). Run news_cli to see them." | same chat |
+| `ideas_cli draft` (manual, Task R7) | per new shared idea: its drafted rules and the approve command, or "not testable: <why>" | same chat |
+| `ideas_cli approve` (manual, Task R7) | one picture (equity curve) with the verdict as caption (`sendPhoto`) | same chat |
 | `--test` (manual) | one fixed test sentence | same chat |
 
 ## Schedule and process
@@ -55,7 +57,8 @@ Not applicable: send-only.
 - Rules 10-11, send retries: met since Task R6. `TelegramClient.send_message` tries three times, waiting 1 s then 3 s.
 - Rule 12, outbox: met since Task R6. An alert still unsent after the retries goes to `data\cache
 ews	elegram_outbox.jsonl`, is recorded in `sent_alerts` as kind `queued` (so it is not built again), and is sent at the start of the next notifier call with a "(late, queued <time>)" prefix. Offset: not applicable, send-only. Queued alerts do not count toward the hourly cap.
-- Rule 16, restart script: met since Task R6. `scriptsestart_watcher.ps1` stops the task and the wrapper tree, starts the task and waits up to 6 minutes for "starting the watcher" and "cycle:" lines in the log; exit 0 when both appear.
+- Rule 16, restart script: met since Task R6. `scripts
+estart_watcher.ps1` stops the task and the wrapper tree, starts the task and waits up to 6 minutes for "starting the watcher" and "cycle:" lines in the log; exit 0 when both appear.
 - Rule 18, cost ledger and ceiling: not applicable on this path.
 - Rule 19, no test messages to real people: met. `tests/conftest.py` fixture `_no_real_telegram` blanks token and chat id; `tests/news/test_notify.py` fakes `post`.
 - Note: the live phone test (Task 5.4b, 072e46a, 2026-10-28) was done by Brian; "first real alert waits on a proven model" (`docs/known-issues.md`).

@@ -25,7 +25,9 @@ registered with the orchestrator). Questions for Brian go to `docs/inbox.md`, ne
   moves to milestone 4.
 
 ## Results
-- Task R6 (Telegram retry, outbox, log line) done by slot 1, 2026-11-28: three send attempts (1 s, 3 s waits), unsent alerts to `telegram_outbox.jsonl` and resent late, one log line per alert, `scriptsestart_watcher.ps1` (restarted the watcher; it logged a cycle at 23:31); 3 new tests, 657 pass, ruff clean; gaps section updated; no test message sent; cost US$0.
+- Task R7 (test shared stock ideas) done by slot 1, 2026-11-29: `ideas_cli draft|approve|status`; Claude Sonnet 5.5 drafts, Brian approves on the PC, backtest with Task R5's code, verdict and picture to Telegram. Items 20 and 22: both not testable (an AI-bot layout; review sentiment needs non-price data), two real Telegram lines sent; cost US$0.006 (about US$0.003 an idea). 7 new test cases, a fake item runs draft, approve, backtest.
+- Task R6 (Telegram retry, outbox, log line) done by slot 1, 2026-11-28: three send attempts (1 s, 3 s waits), unsent alerts to `telegram_outbox.jsonl` and resent late, one log line per alert, `scripts
+estart_watcher.ps1` (restarted the watcher; it logged a cycle at 23:31); 3 new tests, 657 pass, ruff clean; gaps section updated; no test message sent; cost US$0.
 - Task R5 (backtest Brian's two shared ideas) done by slot 1, 2026-11-28: item 14, the 200-day rule, does not beat holding (S&P 500 1928-2026: 6.1% a year each; SPY 1993-2026 with dividends: 8.2% against 10.6%) but has a smaller deepest fall; item 16 names no rule, so it is not testable. 3 tests, 654 pass, ruff clean; cost US$0.
 - Task R4 (HKEX option OI + CFTC) part done by slot 1, 2026-11-26: CFTC collector built (3 tests, 651 pass, ruff clean; live 6,835 rows in `cot_positions`, latest week 2026-11-17, second run 0 new); HKEX stopped because its terms forbid scripted access, inbox question added; cost US$0.
 - Task R2 (market-position sources) done by slot 1, 2026-11-26: HKEX stock-option open interest, CFTC and Yahoo option samples fetched; Futu order book not sampled (OpenD down); recommendation and inbox question written; docs only; cost US$0.

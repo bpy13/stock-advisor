@@ -170,6 +170,21 @@ The dashboard has a **Portfolio** tab (Report, Portfolio, News) with the same re
 form. The nightly recorder also refreshes the store. The portfolio returns cover invested holdings
 only (no cash, dividends reinvested). Limits: [docs/known-issues.md](docs/known-issues.md).
 
+### Testing shared stock ideas
+
+Posts Brian shares to the research inbox with the `stock` tag can be turned into a rule and
+backtested (`stock_advisor/ideas.py`):
+
+```powershell
+python -m stock_advisor.ideas_cli draft [--items 20 22] [--no-send]   # Claude drafts a rule per new item (about US$0.003 each); sent to Telegram
+python -m stock_advisor.ideas_cli approve 20 --rule 1 [--no-send]     # backtest that rule against holding; verdict and picture to Telegram
+python -m stock_advisor.ideas_cli status                              # every idea, its state and cost
+```
+
+Only two rule kinds can be tested: price above its N-day average, or a fast average above a slow
+one, on one instrument the price store holds. Other ideas get "not testable: <why>". State,
+drafts and pictures stay in `data/cache/ideas/` (gitignored).
+
 ## News event module
 
 A separate module that watches the news for market-moving events (new government policies,
@@ -366,6 +381,7 @@ stock_advisor/
   watchlist.py, calendars.py, price_store.py, quality.py, price_sources/, prices_cli.py,
   price_compare.py       the price store (see docs/architecture.md)
   accounts.py, fees.py, analyzer.py, risk.py, analyze_cli.py   the portfolio analyzer
+  ideas.py, ideas_cli.py, rule_backtest.py   draft, approve and backtest shared stock ideas
   report.py             orchestrates the pipeline into a report DataFrame
   cli.py                command-line entrypoint
   validate_cli.py        metric-backtesting command-line entrypoint
