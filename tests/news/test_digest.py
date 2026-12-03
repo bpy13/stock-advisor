@@ -55,19 +55,20 @@ def test_message_has_holdings_first_then_watchlist_then_market(tmp_path):
     store = make_store(tmp_path)
     text = digest.build_digest(store, datetime(2026, 12, 3, tzinfo=UTC), AFTER, ["0700.HK"],
                                ["AAPL"])
-    assert text.index("0700.HK: Tencent") < text.index("AAPL: Apple") < text.index("Market: Oil")
+    assert text.index("0700.HK: Tencent") < text.index("AAPL: Apple") < text.index("Market: Oil jumps")
     assert "https://x/Tencent-beats-estimates" in text
     assert "Random other company" not in text
     assert "Shared by Brian" not in text
 
 
-def test_message_is_cut_to_fifteen_stories_and_counts_the_rest(tmp_path):
+def test_message_holds_at_most_five_highlights_each_with_a_link(tmp_path):
     store = NewsStore(tmp_path / "news.db")
     for n in range(30):
         add(store, f"Story {n}", ["0700.HK"], 1)
     text = digest.build_digest(store, datetime(2026, 12, 3, tzinfo=UTC), AFTER, ["0700.HK"])
-    assert text.count("0700.HK: Story") == 15
-    assert "15 more left out" in text
+    assert text.count("0700.HK: Story") == 5
+    assert text.count("https://") == 5
+    assert "left out" not in text and "Market:" not in text
 
 
 def test_nothing_is_sent_before_eleven_hong_kong_time(tmp_path):

@@ -34,7 +34,7 @@ Not applicable: send-only.
 | More than the hourly cap in one batch | "N more alerts suppressed (limit M per hour). Run news_cli to see them." | same chat |
 | `ideas_cli draft` (manual, Task R7) | per new shared idea: its drafted rules and the approve command, or "not testable: <why>" | same chat |
 | `ideas_cli approve` (manual, Task R7) | one picture (equity curve) with the verdict as caption (`sendPhoto`) | same chat |
-| Every day at 11:00 Hong Kong time, from the watcher (Task R8; catch-up once on the next start that day if the PC was off) | morning digest: up to 15 story lines (ticker, headline, link), holdings first, then watchlist, then market news (high-impact events), plus a count of what was left out; no LLM, cost 0; nothing sent on a day with no stories (`news/digest.py`) | the one chat |
+| Every day at 11:00 Hong Kong time, from the watcher (Task R8; catch-up once on the next start that day if the PC was off) | morning digest: up to 5 highlights (ticker, headline as the one sentence, link), holdings first, then watchlist, then market news (high-impact events); no section titles, no left-out count (Task R8b); no LLM, cost 0; nothing sent on a day with no stories (`news/digest.py`) | the one chat |
 | `--test` (manual) | one fixed test sentence | same chat |
 
 ## Schedule and process

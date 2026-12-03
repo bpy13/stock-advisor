@@ -1,9 +1,10 @@
 """Morning news digest for Telegram (plan requests.md, Task R8).
 
 One plain-text message a day at 11:00 Hong Kong time: first stories on Brian's holdings and
-watchlist, then the main market news (high-impact events). At most `MAX_LINES` story lines, with
-a count of what was left out. Each line is ticker, headline, link; no item summary (Guardian
-terms). No LLM is used, so the cost is 0.
+watchlist, then the main market news (high-impact events). Only a few highlights (at most
+`MAX_LINES`), no section titles and no left-out count (Task R8b). Each highlight is ticker, the
+headline as its one sentence, and the link; no item summary (Guardian terms). No LLM is used, so
+the cost is 0.
 
 The watcher calls `DigestJob` once per cycle. The job sends when it is 11:00 or later in Hong
 Kong and no digest was recorded for today's Hong Kong date, so a PC that was off at 11:00 sends
@@ -24,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 HK = ZoneInfo("Asia/Hong_Kong")
 SEND_AT = dtime(11, 0)
-MAX_LINES = 15
+MAX_LINES = 5  # highlights per message (Task R8b)
 FIRST_WINDOW = timedelta(hours=24)  # when no digest was ever sent
 SKIP_SOURCES = ("research_inbox",)  # Brian's own shares are never sent to Telegram (Task 9.2)
 
@@ -65,24 +66,11 @@ def build_digest(store, since: datetime, until: datetime, holdings: Iterable[str
 
     lines = [_story_line(sym, item.title, item.url) for _, item, sym in personal]
     lines += [_story_line(label, title, url) for label, title, url in market]
-    total = len(lines)
-    if not total:
+    if not lines:
         return None
-    n_personal = len(personal)
-    # Keep both sections visible: market news gets at most a third of the lines.
-    keep_market = min(len(market), max(MAX_LINES // 3, MAX_LINES - n_personal))
-    keep_personal = min(n_personal, MAX_LINES - keep_market)
-    shown = lines[:keep_personal] + lines[n_personal:n_personal + keep_market]
-    head = f"Morning news {until.astimezone(HK):%Y-%m-%d}: {total} stories"
-    parts = [head, ""]
-    if keep_personal:
-        parts += ["Your holdings and watchlist:", *shown[:keep_personal], ""]
-    if keep_market:
-        parts += ["Market:", *shown[keep_personal:], ""]
-    left_out = total - len(shown)
-    if left_out:
-        parts.append(f"{left_out} more left out. Run news_cli to see them.")
-    return "\n".join(parts).rstrip()[:4096]
+    # Holdings first, then watchlist, then market; only the first few are highlights.
+    head = f"Morning news {until.astimezone(HK):%Y-%m-%d}"
+    return "\n\n".join([head, *lines[:MAX_LINES]])[:4096]
 
 
 class DigestJob:
