@@ -138,3 +138,5 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - 2026-12-04: Brian, 2026-12-04: "for the stock module, where it fetch news, and does it fetch every day" / "could it provide a summary in the morning and send to Telegram" / "then send at 11am. Same goes to career search, the routine should push later" (his first message after waking is usually around 11:00).
 
 - 2026-12-04: Brian: "for career, telegram does not need to show details, just say there are N openings today, as simple as possible. for stock news, pick a few highlights, each with a 1 sentence summary, and a link associated"
+
+- 2026-12-04: Brian, on the 11:00 digest line (headline vs written one-sentence summary): "headline" -> keep the headline as the one sentence (R8b as built).
