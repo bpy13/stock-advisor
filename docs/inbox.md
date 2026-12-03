@@ -134,3 +134,5 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** approve milestone 1 as written and unpause; milestones 2 and 3 stay drafts. Or edit the file first.
 - Card sent 2026-11-10, card 10
 - Brian (2026-11-10): "stock needs replanning on how to get better quality data, as well as considering the scope of other quant projects". Not the Default: stock stays paused; milestones get redrafted after the replanning.
+
+- 2026-12-04: Brian, 2026-12-04: "for the stock module, where it fetch news, and does it fetch every day" / "could it provide a summary in the morning and send to Telegram" / "then send at 11am. Same goes to career search, the routine should push later" (his first message after waking is usually around 11:00).
