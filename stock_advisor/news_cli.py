@@ -222,11 +222,13 @@ def watch(
     fast_interval: float = FAST_INTERVAL,
     slow_interval: float = SLOW_INTERVAL,
     background_slow: bool = True,
+    daily_job: Optional[Callable[[], object]] = None,
 ) -> int:
     """Poll until Ctrl+C (or `max_cycles`). Prints only high-impact events not seen before.
 
     Events already stored when the watch starts count as seen. Each new high-impact event is
     analyzed, printed and passed to `on_new_events(analyses)` (errors in the hook are logged).
+    `daily_job()` runs once per cycle (the 11:00 morning digest decides itself whether it is due).
     """
     seen = {e.id for e in analyzer.recent_events(hours, high_impact_only=True)}
     out(f"Watching (Ctrl+C to stop). {len(seen)} high-impact events already known; "
@@ -246,6 +248,11 @@ def watch(
             except Exception as exc:  # a failed cycle (locked file, network) must not end the watcher
                 logger.warning("watch cycle failed (%s: %s); trying again next cycle",
                                type(exc).__name__, exc)
+            if daily_job is not None:
+                try:
+                    daily_job()
+                except Exception as exc:
+                    logger.warning("daily job failed (%s)", type(exc).__name__)
             cycles += 1
             if max_cycles is not None and cycles >= max_cycles:
                 break
@@ -281,6 +288,20 @@ def _cycle(store, analyzer, group, seen, on_new_events, hours, finbert, embedder
             on_new_events(analyses)
         except Exception as exc:
             logger.warning("on_new_events failed (%s: %s)", type(exc).__name__, exc)
+
+
+def _morning_digest(store, holdings: Iterable[str]):
+    """The 11:00 Hong Kong digest job (Task R8), or None without Telegram settings."""
+    from stock_advisor.news.digest import build_digest_job
+
+    try:
+        from stock_advisor.watchlist import load_watchlist
+
+        watchlist = [w.symbol for w in load_watchlist(include_holdings=False)]
+    except Exception as exc:  # a missing or bad watchlist file must not stop the watcher
+        logger.warning("Could not read the watchlist for the digest (%s)", type(exc).__name__)
+        watchlist = []
+    return build_digest_job(store, list(holdings), watchlist)
 
 
 # ---- command line -------------------------------------------------------------------------------
@@ -360,6 +381,8 @@ def main(
                 from stock_advisor.news.notify import build_notifier
 
                 on_new_events = build_notifier(store)  # inert (one warning) without a token
+            if "daily_job" not in watch_options and not args.no_alerts:
+                watch_options["daily_job"] = _morning_digest(store, holdings)
             return watch(store, analyzer, sources, on_new_events, hours=args.hours,
                          finbert=finbert, embedder=embedder, out=out, **watch_options)
         if args.collect:

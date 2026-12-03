@@ -22,6 +22,7 @@ Not applicable: send-only.
 - Only the headline and link are sent, never an item summary (Guardian terms).
 - One alert per event ever (`sent_alerts`); a send that fails after retries goes to the outbox and is sent next run, marked late.
 - Hourly cap: over the cap the event is recorded `suppressed` (never sent later) and one "N more alerts suppressed" message follows.
+- Morning digest (Task R8): one per Hong Kong date, recorded in `sent_alerts` as `digest-<date>` (kind `digest`, outside the hourly cap). Stories since the last digest (24 h the first time). A failed send goes to the outbox. Off without token and chat id; `--no-alerts` also turns it off.
 - Brian's research-inbox shares never go to Telegram (Task 9.2, d0c5b70, 2026-11-26).
 - Never log exception text: only exception type or HTTP status (token in URL).
 - Plain text, no markup, cut to 4096 characters; per-target lines are dropped from the end first; "unproven" prefix when a forecast is not proven.
@@ -33,6 +34,7 @@ Not applicable: send-only.
 | More than the hourly cap in one batch | "N more alerts suppressed (limit M per hour). Run news_cli to see them." | same chat |
 | `ideas_cli draft` (manual, Task R7) | per new shared idea: its drafted rules and the approve command, or "not testable: <why>" | same chat |
 | `ideas_cli approve` (manual, Task R7) | one picture (equity curve) with the verdict as caption (`sendPhoto`) | same chat |
+| Every day at 11:00 Hong Kong time, from the watcher (Task R8; catch-up once on the next start that day if the PC was off) | morning digest: up to 15 story lines (ticker, headline, link), holdings first, then watchlist, then market news (high-impact events), plus a count of what was left out; no LLM, cost 0; nothing sent on a day with no stories (`news/digest.py`) | the one chat |
 | `--test` (manual) | one fixed test sentence | same chat |
 
 ## Schedule and process

@@ -285,3 +285,19 @@ def test_gdelt_is_skipped_while_the_backfill_runs_it(tmp_path, monkeypatch):
     with NewsStore(tmp_path / "n.db") as store:
         A.collect_group(store, [gdelt, other], skip_gdelt=A.gdelt_busy())
     assert gdelt.calls == 0 and other.calls == 1
+
+
+def test_watch_calls_the_daily_job_every_cycle_and_survives_its_failure(tmp_path, caplog):
+    calls = []
+
+    def daily():
+        calls.append(1)
+        raise RuntimeError("boom")
+
+    with caplog.at_level(logging.WARNING):
+        code, _ = run_cli(tmp_path / "news.db", ["--watch"], None,
+                          sources=A.WatchSources(fast=[FakeSource("fast")]),
+                          finbert=FakeFinBert(), embedder=FakeEmbedder(), sleep=lambda s: None,
+                          max_cycles=2, background_slow=False, daily_job=daily)
+    assert code == 0 and len(calls) == 2
+    assert "daily job failed" in caplog.text

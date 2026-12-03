@@ -243,6 +243,12 @@ class NewsStore:
                 (event_id, _to_text(when), kind),
             )
 
+    def last_digest_at(self) -> Optional[datetime]:
+        """When the latest morning digest was recorded (Task R8), or None."""
+        row = self._conn.execute(
+            "SELECT MAX(sent_at) FROM sent_alerts WHERE kind = 'digest'").fetchone()
+        return _from_text(row[0]) if row[0] else None
+
     def alerts_sent_since(self, since: datetime) -> int:
         """Number of messages actually sent (kind 'alert') at or after `since`."""
         return self._conn.execute(

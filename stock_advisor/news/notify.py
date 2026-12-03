@@ -172,6 +172,14 @@ class TelegramClient:
         return None
 
 
+def queue_message(outbox_path: Path, event_id: str, text: str, when: datetime) -> None:
+    """Append one unsent message to the JSON-lines outbox (sent late by the next notifier call)."""
+    outbox_path.parent.mkdir(parents=True, exist_ok=True)
+    entry = {"event_id": event_id, "text": text, "queued_at": when.isoformat()}
+    with outbox_path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry) + "\n")
+
+
 # ---- the notifier -------------------------------------------------------------------------------
 
 
@@ -232,10 +240,7 @@ class TelegramNotifier:
         return sent
 
     def _queue(self, event_id: str, text: str, when: datetime) -> None:
-        self.outbox_path.parent.mkdir(parents=True, exist_ok=True)
-        entry = {"event_id": event_id, "text": text, "queued_at": when.isoformat()}
-        with self.outbox_path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry) + "\n")
+        queue_message(self.outbox_path, event_id, text, when)
 
     def _flush_outbox(self) -> None:
         """Send queued alerts (marked late), oldest first; stop at the first failure."""
