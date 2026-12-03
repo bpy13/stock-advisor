@@ -172,18 +172,24 @@ only (no cash, dividends reinvested). Limits: [docs/known-issues.md](docs/known-
 
 ### Testing shared stock ideas
 
-Posts Brian shares to the research inbox with the `stock` tag can be turned into a rule and
-backtested (`stock_advisor/ideas.py`):
+Every post Brian shares to the research inbox with the `stock` tag is turned into a test plan
+and tested (`stock_advisor/ideas.py`):
 
 ```powershell
-python -m stock_advisor.ideas_cli draft [--items 20 22] [--no-send]   # Claude drafts a rule per new item (about US$0.003 each); sent to Telegram
-python -m stock_advisor.ideas_cli approve 20 --rule 1 [--no-send]     # backtest that rule against holding; verdict and picture to Telegram
-python -m stock_advisor.ideas_cli status                              # every idea, its state and cost
+python -m stock_advisor.ideas_cli draft [--items 20 22] [--redo] [--no-send]  # Claude drafts up to two test plans per new item (about US$0.01-0.03 each); sent to Telegram
+python -m stock_advisor.ideas_cli approve 20 --plan 1 [--no-send]   # run that plan (or queue a heavy one); verdict and picture to Telegram
+python -m stock_advisor.ideas_cli run 22 --plan 1 [--no-send]       # what the queue job runs
+python -m stock_advisor.ideas_cli status                            # every idea, its state, queue job and cost
 ```
 
-Only two rule kinds can be tested: price above its N-day average, or a fast average above a slow
-one, on one instrument the price store holds. Other ideas get "not testable: <why>". State,
-drafts and pictures stay in `data/cache/ideas/` (gitignored).
+Test kinds: `price_rule` (price above its average, or an average crossover, against holding),
+`signal_vote` (three price analysts and a 2-of-3 vote against the single trend rule; a proxy for
+layered AI-bot setups) and `review_tone` (Amazon review tone against next-quarter sales from SEC
+EDGAR and returns; streams tens of GB, so `approve` adds it to the PC's job queue and the job
+sends the verdict; the review data stops Sept 2023). There is no "not testable": an idea no kind
+covers is drafted as `needs_module` (a worker builds it), and one needing paid data or over
+US$5 of API calls as `needs_paid`, which adds a question to `docs/inbox.md`. State, drafts,
+review caches and pictures stay in `data/cache/ideas/` (gitignored).
 
 ## News event module
 
@@ -381,7 +387,8 @@ stock_advisor/
   watchlist.py, calendars.py, price_store.py, quality.py, price_sources/, prices_cli.py,
   price_compare.py       the price store (see docs/architecture.md)
   accounts.py, fees.py, analyzer.py, risk.py, analyze_cli.py   the portfolio analyzer
-  ideas.py, ideas_cli.py, rule_backtest.py   draft, approve and backtest shared stock ideas
+  ideas.py, ideas_cli.py, rule_backtest.py   draft, approve and test shared stock ideas
+  signal_vote.py, review_tone.py             test kinds for layered setups and review tone
   report.py             orchestrates the pipeline into a report DataFrame
   cli.py                command-line entrypoint
   validate_cli.py        metric-backtesting command-line entrypoint
