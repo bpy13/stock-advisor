@@ -99,7 +99,7 @@ through Task 5.2's migration and the task that names its own new table.
   - Notes: holdings join at run time as in `watchlist.py`; nothing about the holdings is
     written to a tracked file.
 
-- [ ] **Task 5.2: links stored for every story** (slot 1 only) (code done by slot 2 on 2026-11-17; left: the history run through jobq and the watcher restart, both in the main folder) (waiting: link history job 276 (254 failed 2026-11-20 on "database is locked" beside job 199; queued again as 276 after 199) in the cpu queue (was 200; moved behind mahjong job 253 on 2026-11-19, not started before); watcher poll not yet confirmed) — needs: Task 5.1
+- [ ] **Task 5.2: links stored for every story** (slot 1 only) (code done by slot 2 on 2026-11-17; left: the history run through jobq and the watcher restart, both in the main folder) (waiting: link history job 276 (254 failed 2026-11-20 on "database is locked" beside job 199; queued again as 276 after 199) in the cpu queue (was 200; moved behind mahjong job 253 on 2026-11-19, not started before); watcher poll not yet confirmed) — needs: Task 5.1 <!-- task id=5.2 needs=5.1 wait=check slot=1 -->
   - Files: modify `stock_advisor/news/store.py` (migration: `items.drivers` JSON,
     `items.link_state` = linked / dropped, `items.linked_at`), `news/collect.py` (new stories
     are linked on insert; the Yahoo and EDGAR symbols are kept and merged),
@@ -169,7 +169,7 @@ through Task 5.2's migration and the task that names its own new table.
     prints, copies or logs the value, and posts the question to `docs/inbox.md` if it is empty.
   - Notes: Brian (2026-11-17): "done" (he put the key in). The orchestrator found one non-empty `ANTHROPIC_API_KEY` line in that file on 2026-11-17 by counting lines, without reading the value; the worker repeats the check and ticks.
 
-- [ ] **Task 5.5: the 200-story sample and its measured cost** (checkpoint) (slot 1 only) — needs: Task 5.2, Task 5.4
+- [ ] **Task 5.5: the 200-story sample and its measured cost** (checkpoint) (slot 1 only) — needs: Task 5.2, Task 5.4 <!-- task id=5.5 needs=5.2,5.4 slot=1 -->
   - Files: create `scripts/label_sample.py`; report `data/reports/label-sample-<date>.md` and
     a copy of its text (no holdings) in `docs/study-results/label-sample.md`.
   - Done when: an estimate is written on the board first (200 stories at the measured mean
@@ -234,7 +234,7 @@ network in tests).
 
 ## Phase 7 – Live labelling and the history (sonnet)
 
-- [ ] **Task 7.1: the watcher labels new linked stories** — needs: Task 5.5
+- [ ] **Task 7.1: the watcher labels new linked stories** — needs: Task 5.5 <!-- task id=7.1 needs=5.5 -->
   - Files: modify `stock_advisor/news_cli.py` / `news/collect.py`, tests.
   - Done when: tests pass (fake client): a new linked story is labelled within one slow-poll
     cycle; a dropped story is never sent; at the monthly ceiling the watcher keeps collecting
@@ -242,14 +242,14 @@ network in tests).
     scheduled task; after one hour `watcher_log.txt` shows labelled stories and no error, and
     the month's cost so far is written on the board.
 
-- [ ] **Task 7.2: the history quote** (checkpoint) — needs: Task 5.5, Task 6.1
+- [ ] **Task 7.2: the history quote** (checkpoint) — needs: Task 5.5, Task 6.1 <!-- task id=7.2 needs=5.5,6.1 -->
   - Done when: `data/reports/label-history-quote-<date>.md` states: linked stories in the
     history per year and source; the cost of labelling all of them as a batch job at the
     sample's measured tokens per story; two cheaper cuts (the last 8 years only; one story per
     event group from `news/events.py`); the run time. The question with the three prices goes
     to `docs/inbox.md`; the task is marked waiting. Nothing paid runs in this task.
 
-- [ ] **Task 7.3: the labelled history** — needs: Task 7.2
+- [ ] **Task 7.3: the labelled history** — needs: Task 7.2 <!-- task id=7.3 needs=7.2 -->
   - Files: create `scripts/label_history.py` (batch API, resumable by batch id, stops at the
     approved amount plus 10 %), tests with a fake client.
   - Done when: the cut Brian approved is labelled through `jobq.ps1` (cpu lane); the log ends
@@ -260,7 +260,7 @@ network in tests).
 
 ## Phase 8 – Dashboard, removal, close (sonnet)
 
-- [ ] **Task 8.1: the News tab shows labelled stories per holding** — needs: Task 7.1
+- [ ] **Task 8.1: the News tab shows labelled stories per holding** — needs: Task 7.1 <!-- task id=8.1 needs=7.1 -->
   - Files: modify `app.py` (`_render_news_tab` and its helpers), tests.
   - Done when: the tab lists, per holding and per driver, the linked stories with event type,
     new or repeat, and severity, newest first, with filters for severity and event type; not
@@ -268,7 +268,7 @@ network in tests).
     IMPACT" prefix are gone. Checked in a real browser on port 8502 with a screenshot in the
     hand-back; first open after a restart stays within the accepted 15 to 25 s.
 
-- [ ] **Task 8.2: `high_impact` removed everywhere** (opus) — needs: Task 7.3, Task 8.1
+- [ ] **Task 8.2: `high_impact` removed everywhere** (opus) — needs: Task 7.3, Task 8.1 <!-- task id=8.2 needs=7.3,8.1 model=opus -->
   - Files: modify `news/events.py`, `model.py`, `notify.py`, `library_snapshot.py`,
     `scripts/recategorize_news.py`, `backfill_news.py`, their tests; a migration that leaves
     the old columns unread (no column or row is dropped from `news.db`).
@@ -279,11 +279,11 @@ network in tests).
     their logs show no error.
   - Notes: no alert rule is tuned here; milestone 4 owns the alert conditions.
 
-- [ ] **Task 8.3: docs** — needs: Task 8.2, Task 6.1, Task 6.2, Task 6.3, Task 6.4
+- [ ] **Task 8.3: docs** — needs: Task 8.2, Task 6.1, Task 6.2, Task 6.3, Task 6.4 <!-- task id=8.3 needs=8.2,6.1,6.2,6.3,6.4 -->
   - Done when: README, `docs/architecture.md` and `docs/known-issues.md` match the code (the
     linker, the labeller and its ceiling, each new source and its terms, the tables added).
 
-- [ ] **Task 8.4: end-of-run review** (fable: end-of-run review) — needs: Task 8.3
+- [ ] **Task 8.4: end-of-run review** (fable: end-of-run review) — needs: Task 8.3 <!-- task id=8.4 needs=8.3 model=fable -->
   - Done when: the review of this plan's commit range is in `docs/reviews/`; plain bugs are
     fixed and verified; judgment calls are in `docs/open-items.md`; the milestone's five lines
     are checked one by one and the milestone card question is in `docs/inbox.md`.
@@ -384,7 +384,7 @@ Shared resources: `news.db` (one writer: the watcher; the adapter writes only th
   - Notes: Task 8.2 later removes `high_impact`; whether Brian's shares become a signal is a
     milestone 3 ledger question, not decided here.
 
-- [ ] **Task 9.3: a real share reaches the store** (checkpoint) (slot 1 only) (waiting: research-inbox Task 3, Brian shares three posts) needs: Task 9.1,
+- [ ] **Task 9.3: a real share reaches the store** (checkpoint) (slot 1 only) (waiting: research-inbox Task 3, Brian shares three posts) needs: Task 9.1, <!-- task id=9.3 needs=9.1,9.2 wait=inbox slot=1 -->
   Task 9.2, research-inbox Plan A Task 3
   - Files: create `scripts/restart_watcher.ps1` (stops the task `stock_advisor_news_watcher`,
     stops the `news_cli --watch` and `run_watcher.ps1` processes, starts the task: the commands
