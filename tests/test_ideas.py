@@ -62,6 +62,10 @@ class FakePost:
         self.calls.append((url.rsplit("/", 1)[-1], kwargs))
         return SimpleNamespace(status_code=200, json=lambda: {"ok": True})
 
+    def transport(self, method, params):  # the tg_bot transport shape: messages arrive here
+        self.calls.append((method, {"json": params}))
+        return {"ok": True}
+
 
 def _close(days=600, seed=None):
     # Up for a year, down for half a year, up again: the 200-day rule steps out of the fall.
@@ -128,7 +132,7 @@ def test_idea_needing_a_new_data_kind_runs_draft_approve_queue_and_test(tmp_path
     folder, post, printed, queued = tmp_path / "ideas", FakePost(), [], []
     client = FakeClient([_answer(VOTE_PLAN), _answer(TONE_PLAN)])
 
-    assert ideas_cli.main(["draft"], client=client, post=post, folder=folder, inbox=inbox,
+    assert ideas_cli.main(["draft"], client=client, post=post, transport=post.transport, folder=folder, inbox=inbox,
                           out=printed.append) == 0
     assert len(client.calls) == 2  # items 20 and 22 only: item 1 is not `stock`, 23 not ready
     assert client.calls[0]["model"] == ideas.MODEL
@@ -145,7 +149,7 @@ def test_idea_needing_a_new_data_kind_runs_draft_approve_queue_and_test(tmp_path
         return "jobq: job 901 queued in lane cpu, 4 threads (x). Check: jobq.ps1 status"
 
     # Approval queues the heavy test instead of running it; the job script calls `run`.
-    assert ideas_cli.main(["approve", "22", "--plan", "1"], post=post, folder=folder,
+    assert ideas_cli.main(["approve", "22", "--plan", "1"], post=post, transport=post.transport, folder=folder,
                           enqueue=enqueue, out=printed.append) == 0
     assert ideas.load_state(folder)[22].status == "queued"
     assert ideas.load_state(folder)[22].job == "901"
@@ -153,7 +157,7 @@ def test_idea_needing_a_new_data_kind_runs_draft_approve_queue_and_test(tmp_path
     assert queued[0][1].startswith("stock idea 22 ")
 
     # The queue job: loads the three kinds of data (faked), tests, sends picture and verdict.
-    assert ideas_cli.main(["run", "22", "--plan", "1"], post=post, folder=folder,
+    assert ideas_cli.main(["run", "22", "--plan", "1"], post=post, transport=post.transport, folder=folder,
                           review_loaders=_synthetic_reviews(), out=printed.append) == 0
     idea = ideas.load_state(folder)[22]
     assert idea.status == "tested" and idea.sent == ["draft", "verdict"]

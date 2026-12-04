@@ -56,13 +56,12 @@ Not applicable: send-only.
 ## Gaps against the skill's rules
 - Rules 1-5 (understanding messages): not applicable, send-only.
 - Rule 6, local record: met since Task R6 (2026-11-28). Each alert logs one line, `alert <event_id> sent|queued|resent|suppressed|failed`, in the watcher log; no token.
-- Rules 10-11, send retries: met since Task R6. `TelegramClient.send_message` tries three times, waiting 1 s then 3 s.
-- Rule 12, outbox: met since Task R6. An alert still unsent after the retries goes to `data\cache
-ews	elegram_outbox.jsonl`, is recorded in `sent_alerts` as kind `queued` (so it is not built again), and is sent at the start of the next notifier call with a "(late, queued <time>)" prefix. Offset: not applicable, send-only. Queued alerts do not count toward the hourly cap.
+- Rules 10-11, send retries: met since Task R6. Since Task R9 (2026-12-04) `TelegramClient.send_message` calls the shared `tg_bot.Telegram.try_send`: it splits long texts and tries four times, waiting 1, 3 and 8 s.
+- Rule 12, outbox: met since Task R6. An alert still unsent after the retries goes to the `tg_bot.Outbox` folder `data/cache/news/telegram-outbox` (Task R9; lines of the old `telegram_outbox.jsonl` are moved in once and the file is renamed `.moved`), is recorded in `sent_alerts` as kind `queued` (so it is not built again), and is sent at the start of the next notifier call with a "(late, queued <time>)" prefix. Offset: not applicable, send-only. Queued alerts do not count toward the hourly cap.
 - Rule 16, restart script: met since Task R6. `scripts
 estart_watcher.ps1` stops the task and the wrapper tree, starts the task and waits up to 6 minutes for "starting the watcher" and "cycle:" lines in the log; exit 0 when both appear.
 - Rule 18, cost ledger and ceiling: not applicable on this path.
-- Rule 19, no test messages to real people: met. `tests/conftest.py` fixture `_no_real_telegram` blanks token and chat id; `tests/news/test_notify.py` fakes `post`.
+- Rule 19, no test messages to real people: met. `tests/conftest.py` fixture `_no_real_telegram` blanks token and chat id; `tests/news/test_notify.py` fakes the `tg_bot` transport.
 - Note: the live phone test (Task 5.4b, 072e46a, 2026-10-28) was done by Brian; "first real alert waits on a proven model" (`docs/known-issues.md`).
 - Rule 21, auto-build requests: not applicable, send-only (it never reads messages); adopt it if the bot ever reads messages (2026-12-04).
 

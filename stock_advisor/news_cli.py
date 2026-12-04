@@ -348,8 +348,12 @@ def main(
     for stream in (sys.stdout, sys.stderr):  # headlines hold characters a Windows console lacks
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    logging.basicConfig(level=logging.INFO if args.verbose or args.watch else logging.WARNING,
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if not logging.getLogger().handlers:  # as basicConfig: only when nothing is set up yet
+        from tg_bot import setup_logging
+
+        from stock_advisor.news import settings
+        setup_logging(None, settings.telegram_bot_token(),  # no token in any log line or traceback
+                      level=logging.INFO if args.verbose or args.watch else logging.WARNING)
 
     holdings: Iterable[str] = ()
     if args.targets:

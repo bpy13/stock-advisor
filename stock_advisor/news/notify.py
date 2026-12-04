@@ -15,9 +15,10 @@ Safety rules kept here:
 * An event is alerted at most once (`sent_alerts` table in the news store).
 * At most `max_per_hour` alerts per rolling hour; the rest are recorded as suppressed and one
   "N more alerts suppressed" message follows.
-* A failed send is retried (waits of 1 s then 3 s). An alert still unsent goes to a JSON-lines
-  outbox on disk, is recorded as 'queued' (so it is not built again) and is sent at the start of
-  the next call, marked late.
+* Sending goes through the shared `tg_bot` package: long texts are split, a failed send is tried
+  4 times (waits 1, 3, 8 s). An alert still unsent goes to a `tg_bot.Outbox` folder on disk, is
+  recorded as 'queued' (so it is not built again) and is sent at the start of the next call,
+  marked late.
 * Each alert logs one line: `alert <event_id> sent|queued|resent|suppressed|failed`.
 * Without a token the notifier logs one warning and does nothing.
 """
@@ -34,6 +35,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
 
+from tg_bot import Outbox, Telegram, http_transport
+
 from stock_advisor.config import NEWS_ACTION_THRESHOLD_PCT
 from stock_advisor.news import settings
 from stock_advisor.news.analysis import EventAnalysis, TargetOutlook, strong_targets
@@ -43,8 +46,10 @@ logger = logging.getLogger(__name__)
 API_URL = "https://api.telegram.org/bot{token}/{method}"
 MAX_MESSAGE_CHARS = 4096
 REQUEST_TIMEOUT = 15
-RETRY_WAITS = (1, 3)  # seconds before the 2nd and 3rd attempt of a send
-DEFAULT_OUTBOX = Path(__file__).resolve().parents[2] / "data" / "cache" / "news" / "telegram_outbox.jsonl"
+RETRY_WAITS = (1, 3)  # seconds before the 2nd and 3rd attempt of a photo (messages: tg_bot)
+_NEWS_CACHE = Path(__file__).resolve().parents[2] / "data" / "cache" / "news"
+DEFAULT_OUTBOX = _NEWS_CACHE / "telegram-outbox"
+OLD_OUTBOX_FILE = _NEWS_CACHE / "telegram_outbox.jsonl"  # before tg_bot (Task R9); moved once
 NO_TOKEN_HELP = "Set TELEGRAM_BOT_TOKEN in .env first (create a bot with @BotFather)."
 
 Post = Callable[..., object]  # requests.post-compatible
@@ -109,16 +114,18 @@ def format_alert(analysis: EventAnalysis, targets: Optional[Sequence[str]] = Non
 
 
 class TelegramClient:
-    """Minimal Bot API client. Failures return None/False and never expose the token."""
+    """Bot API client. Messages go through `tg_bot.Telegram`; photos and `getUpdates` (setup only)
+    use `requests`. Failures return None/False and never expose the token."""
 
     def __init__(self, token: str, post: Optional[Post] = None, get: Optional[Post] = None,
-                 sleep: Callable[[float], None] = time.sleep) -> None:
+                 sleep: Callable[[float], None] = time.sleep, transport=None) -> None:
         import requests
 
         self._sleep = sleep
         self._token = token
         self._post = post or requests.post
         self._get = get or requests.get
+        self._tg = Telegram(transport or http_transport(token), sleep=sleep)
 
     def _call(self, fn: Post, method: str, **kwargs) -> Optional[dict]:
         try:
@@ -138,14 +145,7 @@ class TelegramClient:
         return data
 
     def send_message(self, chat_id: str, text: str) -> bool:
-        payload = {"chat_id": chat_id, "text": text[:MAX_MESSAGE_CHARS],
-                   "disable_web_page_preview": True}
-        for wait in (0,) + RETRY_WAITS:
-            if wait:
-                self._sleep(wait)
-            if self._call(self._post, "sendMessage", json=payload) is not None:
-                return True
-        return False
+        return self._tg.try_send(chat_id, text)
 
     def send_photo(self, chat_id: str, path: Path, caption: str) -> bool:
         """One PNG with a caption (Telegram allows 1024 caption characters), same retries."""
@@ -172,12 +172,24 @@ class TelegramClient:
         return None
 
 
-def queue_message(outbox_path: Path, event_id: str, text: str, when: datetime) -> None:
-    """Append one unsent message to the JSON-lines outbox (sent late by the next notifier call)."""
-    outbox_path.parent.mkdir(parents=True, exist_ok=True)
-    entry = {"event_id": event_id, "text": text, "queued_at": when.isoformat()}
-    with outbox_path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry) + "\n")
+def queue_message(outbox: Outbox, event_id: str, text: str, when: datetime) -> None:
+    """Record one unsent message in the outbox (sent late by the next notifier call)."""
+    outbox.put(text, event_id=event_id, queued_at=when.isoformat())
+
+
+def move_old_outbox(outbox: Outbox, old_file: Path = OLD_OUTBOX_FILE) -> int:
+    """Move the waiting lines of the old JSON-lines outbox into `outbox`, once; returns how many.
+    The old file is renamed `.moved`, not deleted."""
+    if not old_file.exists():
+        return 0
+    moved = 0
+    for line in old_file.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            entry = json.loads(line)
+            outbox.put(entry["text"], event_id=entry["event_id"], queued_at=entry["queued_at"])
+            moved += 1
+    old_file.replace(old_file.with_suffix(".jsonl.moved"))
+    return moved
 
 
 # ---- the notifier -------------------------------------------------------------------------------
@@ -189,8 +201,8 @@ class TelegramNotifier:
     def __init__(self, store, client: Optional[TelegramClient], chat_id: str,
                  max_per_hour: int = 10, threshold_pct: float = NEWS_ACTION_THRESHOLD_PCT,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-                 outbox_path: Optional[Path] = None) -> None:
-        self.outbox_path = outbox_path
+                 outbox: Optional[Outbox] = None) -> None:
+        self.outbox = outbox
         self.store = store
         self.client = client
         self.chat_id = chat_id
@@ -224,7 +236,7 @@ class TelegramNotifier:
                 self.store.record_alert(analysis.event_id, now)
                 sent += 1
                 logger.info("alert %s sent", analysis.event_id)
-            elif self.outbox_path is not None:
+            elif self.outbox is not None:
                 self._queue(analysis.event_id, text, now)
                 self.store.record_alert(analysis.event_id, now, kind="queued")
                 logger.warning("alert %s queued (send failed)", analysis.event_id)
@@ -240,26 +252,22 @@ class TelegramNotifier:
         return sent
 
     def _queue(self, event_id: str, text: str, when: datetime) -> None:
-        queue_message(self.outbox_path, event_id, text, when)
+        queue_message(self.outbox, event_id, text, when)
 
     def _flush_outbox(self) -> None:
         """Send queued alerts (marked late), oldest first; stop at the first failure."""
-        if self.outbox_path is None or not self.outbox_path.exists():
+        if self.outbox is None:
             return
-        lines = [ln for ln in self.outbox_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-        left = list(lines)
-        for line in lines:
-            entry = json.loads(line)
-            late = datetime.fromisoformat(entry["queued_at"]).strftime("%Y-%m-%d %H:%M UTC")
-            if not self.client.send_message(self.chat_id, f"(late, queued {late})\n{entry['text']}"):
-                logger.warning("alert %s still queued", entry["event_id"])
-                break
-            left.pop(0)
-            logger.info("alert %s resent", entry["event_id"])
-        if left:
-            self.outbox_path.write_text("\n".join(left) + "\n", encoding="utf-8")
-        else:
-            self.outbox_path.unlink()
+
+        def send(record: dict) -> bool:
+            late = datetime.fromisoformat(record["queued_at"]).strftime("%Y-%m-%d %H:%M UTC")
+            if not self.client.send_message(self.chat_id, f"(late, queued {late})\n{record['text']}"):
+                logger.warning("alert %s still queued", record["event_id"])
+                return False
+            logger.info("alert %s resent", record["event_id"])
+            return True
+
+        self.outbox.deliver(send)
 
 
 def build_notifier(store, post: Optional[Post] = None,
@@ -268,15 +276,17 @@ def build_notifier(store, post: Optional[Post] = None,
     token = settings.telegram_bot_token()
     chat_id = settings.telegram_chat_id()
     client = TelegramClient(token, post=post, sleep=sleep) if token else None
+    outbox = Outbox(DEFAULT_OUTBOX)
+    move_old_outbox(outbox)
     return TelegramNotifier(store, client, chat_id, settings.telegram_max_alerts_per_hour(),
-                            outbox_path=DEFAULT_OUTBOX)
+                            outbox=outbox)
 
 
 # ---- command line -------------------------------------------------------------------------------
 
 
 def main(argv: Optional[Sequence[str]] = None, post: Optional[Post] = None,
-         get: Optional[Post] = None, env_file=None, out=print) -> int:
+         get: Optional[Post] = None, env_file=None, out=print, transport=None) -> int:
     parser = argparse.ArgumentParser(description="Telegram alert setup and test.")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--setup", action="store_true",
@@ -289,7 +299,7 @@ def main(argv: Optional[Sequence[str]] = None, post: Optional[Post] = None,
     if not token:
         out(NO_TOKEN_HELP)
         return 1
-    client = TelegramClient(token, post=post, get=get)
+    client = TelegramClient(token, post=post, get=get, transport=transport)
 
     if args.setup:
         chat = client.latest_chat()

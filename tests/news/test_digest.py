@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from tg_bot import Outbox
+
 from stock_advisor.news import digest
 from stock_advisor.news.models import Event, ItemScore, NewsItem
 from stock_advisor.news.store import NewsStore
@@ -47,7 +49,7 @@ def make_store(tmp_path):
 
 
 def job(store, client, now, outbox=None):
-    return digest.DigestJob(store, client, "chat", ["0700.HK"], ["AAPL"], outbox_path=outbox,
+    return digest.DigestJob(store, client, "chat", ["0700.HK"], ["AAPL"], outbox=outbox,
                             clock=lambda: now)
 
 
@@ -110,9 +112,9 @@ def test_quiet_day_sends_nothing_but_is_recorded(tmp_path):
 
 def test_failed_send_goes_to_the_outbox_and_is_not_built_again(tmp_path):
     store, client = make_store(tmp_path), FakeClient(ok=False)
-    outbox = tmp_path / "outbox.jsonl"
+    outbox = Outbox(tmp_path / "outbox")
     job(store, client, AFTER, outbox)()
-    assert "digest-2026-12-04" in outbox.read_text(encoding="utf-8")
+    assert "digest-2026-12-04" in "".join(f.read_text(encoding="utf-8") for f in outbox.dir.glob("*.json"))
     job(store, client, LATER, outbox)()
     assert len(client.sent) == 1
 

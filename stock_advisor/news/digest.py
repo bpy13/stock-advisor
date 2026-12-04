@@ -77,11 +77,11 @@ class DigestJob:
     """Called once per watcher cycle; sends the day's digest when it is due."""
 
     def __init__(self, store, client, chat_id: str, holdings: Sequence[str],
-                 watchlist: Sequence[str] = (), outbox_path=None,
+                 watchlist: Sequence[str] = (), outbox=None,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         self.store, self.client, self.chat_id = store, client, chat_id
         self.holdings, self.watchlist = list(holdings), list(watchlist)
-        self.outbox_path = outbox_path
+        self.outbox = outbox
         self.clock = clock
 
     def __call__(self) -> bool:
@@ -104,10 +104,10 @@ class DigestJob:
             self.store.record_alert(key, now, kind="digest")
             logger.info("%s sent", key)
             return True
-        if self.outbox_path is not None:
+        if self.outbox is not None:
             from stock_advisor.news.notify import queue_message
 
-            queue_message(self.outbox_path, key, text, now)
+            queue_message(self.outbox, key, text, now)
             self.store.record_alert(key, now, kind="digest")
             logger.warning("%s queued (send failed)", key)
         else:
@@ -118,6 +118,8 @@ class DigestJob:
 def build_digest_job(store, holdings: Sequence[str], watchlist: Sequence[str] = (),
                      post=None, sleep=None) -> Optional[DigestJob]:
     """Job from the Telegram settings, or None when no token or chat id is set."""
+    from tg_bot import Outbox
+
     from stock_advisor.news import settings
     from stock_advisor.news.notify import DEFAULT_OUTBOX, TelegramClient
 
@@ -129,6 +131,6 @@ def build_digest_job(store, holdings: Sequence[str], watchlist: Sequence[str] = 
     if sleep:
         kwargs["sleep"] = sleep
     job = DigestJob(store, TelegramClient(token, **kwargs), chat_id, holdings, watchlist,
-                    outbox_path=DEFAULT_OUTBOX)
+                    outbox=Outbox(DEFAULT_OUTBOX))
     logger.info("morning digest scheduled for %s Hong Kong time every day", f"{SEND_AT:%H:%M}")
     return job

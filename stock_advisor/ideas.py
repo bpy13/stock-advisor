@@ -575,14 +575,14 @@ def approve(state: dict[int, Idea], item_id: int, plan_number: int, folder: Path
 # ---- Telegram -----------------------------------------------------------------------------------
 
 
-def telegram(post=None):
+def telegram(post=None, transport=None):
     """(client, chat id) from the settings, or (None, "") when the bot is not set up."""
     from stock_advisor.news import notify, settings
 
     token, chat_id = settings.telegram_bot_token(), settings.telegram_chat_id()
     if not (token and chat_id):
         return None, ""
-    return notify.TelegramClient(token, post=post), chat_id
+    return notify.TelegramClient(token, post=post, transport=transport), chat_id
 
 
 def send(idea: Idea, step: str, client, chat_id: str) -> bool:

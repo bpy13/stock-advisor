@@ -22,7 +22,7 @@ from typing import Optional, Sequence
 from stock_advisor import ideas
 
 
-def main(argv: Optional[Sequence[str]] = None, client=None, post=None, loader=None,
+def main(argv: Optional[Sequence[str]] = None, client=None, post=None, transport=None, loader=None,
          folder: Optional[Path] = None, inbox: Optional[Path] = None, out=print,
          enqueue=None, review_loaders=None, inbox_doc: Optional[Path] = None) -> int:
     parser = argparse.ArgumentParser(description="Test stock ideas shared through the inbox.")
@@ -55,7 +55,7 @@ def main(argv: Optional[Sequence[str]] = None, client=None, post=None, loader=No
         out(f"total cost US${sum(i.cost_usd for i in state.values()):.4f}")
         return 0
 
-    tg, chat_id = (None, "") if args.no_send else ideas.telegram(post)
+    tg, chat_id = (None, "") if args.no_send else ideas.telegram(post, transport)
     if not args.no_send and tg is None:
         out("Telegram is not set up (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID); nothing is sent.")
 
