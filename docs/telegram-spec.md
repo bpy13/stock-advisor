@@ -64,6 +64,7 @@ estart_watcher.ps1` stops the task and the wrapper tree, starts the task and wai
 - Rule 18, cost ledger and ceiling: not applicable on this path.
 - Rule 19, no test messages to real people: met. `tests/conftest.py` fixture `_no_real_telegram` blanks token and chat id; `tests/news/test_notify.py` fakes `post`.
 - Note: the live phone test (Task 5.4b, 072e46a, 2026-10-28) was done by Brian; "first real alert waits on a proven model" (`docs/known-issues.md`).
+- Rule 21, auto-build requests: not applicable, send-only (it never reads messages); adopt it if the bot ever reads messages (2026-12-04).
 
 ## Lessons from history
 - Tests must blank Telegram settings so no test alerts the phone (613adc0, 2026-10-27).
