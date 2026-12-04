@@ -5,6 +5,13 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 
 ## Open
 
+**May the news watcher be restarted so it uses the new Telegram code?** (requests Task R9, 2026-12-04)
+- What it is: the alerts and the 11:00 digest now send through the shared `tg-bot` package (pushed; 686 tests and lint pass). The running watcher still holds the old code. A worker's command to stop and restart it was refused, as CLAUDE.md says.
+- Example: you run `powershell -File scripts\restart_watcher.ps1`. It stops the task, starts it and waits up to 6 minutes for a "cycle:" line. The next real alert or digest then goes out through `tg-bot`, and the waiting old outbox file moves into the new folder.
+- Why it matters: until the restart, the running watcher keeps sending the old way, so Task R9 is not live. Task R10 waits on R9.
+- Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
+- Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
+
 ## Answered
 
 **How does Brian approve a drafted idea, and may the real run send the drafts to his phone?** (requests Task R7, 2026-11-29)
