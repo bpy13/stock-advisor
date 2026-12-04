@@ -19,11 +19,6 @@ registered with the orchestrator). Questions for Brian go to `docs/inbox.md`, ne
 - Type the cash balances into `data/accounts.json` once Task 1.4 has created it.
 - `scripts/run_rebuild_backtest.py` has an uncommitted change from 30 Oct: commit or discard.
 
-## Done and carried over
-- The 2026-10-27 news plan is closed (see its banner). Carried into the new plan: the scheduled
-  tasks check (Task 4.1) and the dashboard browser check (Task 4.2). The Telegram live test
-  moves to milestone 4.
-
 ## Results
 - Task R8b (11:00 digest is a few highlights) done by slot 1, 2026-12-04: at most 5 highlights, each ticker, headline and link; no sections, no left-out count; spec and tests updated; 685 pass, ruff clean; no Telegram message sent; cost US$0. The watcher still runs old code until Brian restarts it (`scriptsestart_watcher.ps1`).
 - Task R8 (morning news digest to Telegram, 11:00 Hong Kong time) done by slot 1, 2026-12-04: `stock_advisor/news/digest.py`; the watcher calls it each cycle, it sends once per Hong Kong date (catch-up on a late start), holdings first, max 15 lines, no LLM; 10 new tests, 685 pass, ruff clean; no test message sent; cost US$0. The watcher restart was refused, so the 11:00 job starts after Brian restarts it.
@@ -74,3 +69,6 @@ estart_watcher.ps1` (restarted the watcher; it logged a cycle at 23:31); 3 new t
 - Task 6.1 (EDGAR filings by event type) done by slot 3 (code) and slot 1 (live check), 2026-11-17: 13 Nov fetch gave 101 tickers, 100 CIKs, 5 filings with item numbers, 3.7 s; cost US$0.
 - Task 6.4 (Hong Kong and China feeds) done by slot 4, 2026-11-17: added news.gov.hk Finance, SFC Press Releases and Circulars, CNA Finance and Cross-Strait (live poll stored 72 stories); removed SCMP and Investing.com on their terms; Census and Statistics has no RSS feed; tests pass.
 - Task R3 (Futu order book depth) done by slot 1, 2026-11-26: docs read; HK 10 levels need paid LV2 card, US 60 levels free in promotion; OpenD installed, not running, no sample.
+
+## Results
+One file per finished run: `docs/board/<yyyy-MM-dd>-<task>.md`. Older results: `docs/board/2026-12-04-carried-over.md`.
