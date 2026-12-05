@@ -1,0 +1,3 @@
+Live information just named {name} ({symbol}): "{claim}" ({trigger}, seen {seen} UTC).
+Search the web for the earliest report of a new, specific event about {name} from the last 24 hours that could move its share price.
+Answer in one line only. If you found such a report, write "CLAIM: " and the event in one plain sentence, naming the source and its time if the page gives one. If you found none, write "NOTHING".

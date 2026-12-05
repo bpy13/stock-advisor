@@ -19,3 +19,13 @@ def _no_real_telegram(monkeypatch):
     """
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "")
+
+
+@pytest.fixture(autouse=True)
+def _no_paid_search(monkeypatch):
+    """No test may make a paid web search (Task 3.6): the real client cannot be built. Tests of
+    the search caller pass a fake client."""
+    def refuse():
+        raise RuntimeError("no real web search in tests")
+
+    monkeypatch.setattr("stock_advisor.news.search.make_client", refuse)

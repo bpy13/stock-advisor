@@ -177,9 +177,11 @@ class SlowPoller:
     waits for it. `background=False` runs the job at once (tests).
     """
 
-    def __init__(self, store_path, background: bool = True, labeller=None) -> None:
+    def __init__(self, store_path, background: bool = True, labeller=None,
+                 searcher=None) -> None:
         self.store_path = store_path
         self.labeller = labeller
+        self.searcher = searcher
         self.background = background
         self._thread: Optional[threading.Thread] = None
 
@@ -205,6 +207,8 @@ class SlowPoller:
                             fetched_per_source(results))
                 if self.labeller is not None:  # also labels the fast sources' new linked stories
                     self.labeller.run(store)
+                if self.searcher is not None:  # after labels: a severity-3 label is a trigger
+                    self.searcher.run(store)
         except Exception as exc:
             logger.warning("slow poll failed (%s: %s)", type(exc).__name__, exc)
 
@@ -226,19 +230,21 @@ def watch(
     background_slow: bool = True,
     daily_job: Optional[Callable[[], object]] = None,
     labeller=None,
+    searcher=None,
 ) -> int:
     """Poll until Ctrl+C (or `max_cycles`). Prints only severe events not seen before.
 
     Events already stored when the watch starts count as seen. Each new severe event is
     analyzed, printed and passed to `on_new_events(analyses)` (errors in the hook are logged).
     `daily_job()` runs once per cycle (the 11:00 morning digest decides itself whether it is due).
-    `labeller.run(store)` runs after each slow poll, on the slow thread (Claude labels, Task 7.1).
+    `labeller.run(store)` runs after each slow poll, on the slow thread (Claude labels, Task 7.1),
+    then `searcher.run(store)` (triggered web search, Task 3.6).
     """
     seen = {e.id for e in analyzer.recent_events(hours, severe_only=True)}
     out(f"Watching (Ctrl+C to stop). {len(seen)} severe events already known; "
         "printing only new ones.")
     next_slow = clock()  # the slow group runs on the first cycle
-    slow = SlowPoller(store.path, background_slow, labeller)
+    slow = SlowPoller(store.path, background_slow, labeller, searcher)
     cycles = 0
     try:
         while max_cycles is None or cycles < max_cycles:
@@ -414,6 +420,10 @@ def main(
                 from stock_advisor.news.label import LiveLabeller
 
                 watch_options["labeller"] = LiveLabeller()
+            if "searcher" not in watch_options and not args.no_alerts:
+                from stock_advisor.news.search import LiveSearcher
+
+                watch_options["searcher"] = LiveSearcher()
             return watch(store, analyzer, sources, on_new_events, hours=args.hours,
                          finbert=finbert, embedder=embedder, out=out, **watch_options)
         if args.collect:

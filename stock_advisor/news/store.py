@@ -160,9 +160,35 @@ CREATE TABLE IF NOT EXISTS candidates (
     never_alerts INTEGER NOT NULL DEFAULT 0,
     match_only INTEGER NOT NULL DEFAULT 0,
     weighed_at TEXT,
+    links TEXT,
     UNIQUE (evidence, symbol)
 );
 CREATE INDEX IF NOT EXISTS idx_candidates_status ON candidates (status, raised_at);
+
+-- Triggered web searches (Task 3.6, news/search.py): one row per paid Claude call, keyed by the
+-- story that triggered it and the symbol asked about, so a trigger is searched once. Its tokens,
+-- searches and US$ cost are the log the monthly ceiling sums. status: 'claim' (a candidate of
+-- kind 'search' was raised, candidate_id), 'nothing' (no datable report found) or 'error'.
+-- links holds the cited URLs as JSON.
+CREATE TABLE IF NOT EXISTS searches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    trigger TEXT NOT NULL,
+    asked_at TEXT NOT NULL,
+    model TEXT NOT NULL,
+    question TEXT NOT NULL,
+    status TEXT NOT NULL,
+    claim TEXT,
+    links TEXT NOT NULL DEFAULT '[]',
+    tokens_in INTEGER NOT NULL,
+    tokens_out INTEGER NOT NULL,
+    searches INTEGER NOT NULL,
+    cost_usd REAL NOT NULL,
+    candidate_id INTEGER,
+    UNIQUE (item_id, symbol)
+);
+CREATE INDEX IF NOT EXISTS idx_searches_time ON searches (asked_at);
 """
 
 
@@ -283,7 +309,8 @@ class NewsStore:
                                "WHERE fetched_at IS NOT NULL")
         # Candidate columns of Task 3.4 on a database whose table came from Task 3.3.
         cand_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(candidates)")}
-        for name, ddl in (("match_only", "INTEGER NOT NULL DEFAULT 0"), ("weighed_at", "TEXT")):
+        for name, ddl in (("match_only", "INTEGER NOT NULL DEFAULT 0"), ("weighed_at", "TEXT"),
+                          ("links", "TEXT")):  # links: Task 3.6, cited URLs of a search
             if name not in cand_cols:
                 with self._conn:
                     self._conn.execute(f"ALTER TABLE candidates ADD COLUMN {name} {ddl}")
@@ -536,15 +563,16 @@ class NewsStore:
 
     _CANDIDATE_COLUMNS = (
         "raised_at", "kind", "symbol", "market", "claim", "evidence", "item_id", "page_time",
-        "first_tradable_at", "verify_by_1h", "verify_by_close", "never_alerts",
+        "first_tradable_at", "verify_by_1h", "verify_by_close", "never_alerts", "links",
     )
 
     def add_candidates(self, rows: Iterable[dict]) -> int:
-        """Insert candidates (dicts keyed by `_CANDIDATE_COLUMNS`, datetimes or None), skipping
-        an (evidence, symbol) pair already stored. Returns how many were new."""
+        """Insert candidates (dicts keyed by `_CANDIDATE_COLUMNS`, datetimes or None; `links`
+        may be left out), skipping an (evidence, symbol) pair already stored. Returns how many
+        were new."""
         cols = self._CANDIDATE_COLUMNS
         values = [
-            tuple(_to_text(r[c]) if isinstance(r[c], datetime) else r[c] for c in cols)
+            tuple(_to_text(r.get(c)) if isinstance(r.get(c), datetime) else r.get(c) for c in cols)
             for r in rows
         ]
         before = self._conn.total_changes
@@ -622,6 +650,74 @@ class NewsStore:
                 f"UPDATE candidates SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?",
                 (*values, candidate_id),
             )
+
+    # ---- triggered web searches (news/search.py) -----------------------------------------
+
+    def search_triggers(self, since: datetime, kinds: Iterable[str], prompt_version: str,
+                        published_from: datetime) -> List[dict]:
+        """Live information since `since` that no search has answered yet, newest first:
+        candidates of `kinds` (raised at or after `since`), and stories stored at or after
+        `since` and published at or after `published_from` (a backfilled old story is not live)
+        whose good label says relevant and severity 3 (Brian's shares excluded, as in
+        SEVERE_EVENT_SQL). Each dict: trigger, item_id, symbols (JSON text), claim, at."""
+        names = list(kinds)
+        since_text = _to_text(since)
+        rows = self._conn.execute(
+            "SELECT c.kind AS trigger, c.item_id, json_array(c.symbol) AS symbols, c.claim, "
+            "c.raised_at AS at FROM candidates c "
+            f"WHERE c.raised_at >= ? AND c.kind IN ({','.join('?' * len(names))}) "
+            "AND NOT EXISTS (SELECT 1 FROM searches s WHERE s.item_id = c.item_id "
+            "AND s.symbol = c.symbol) "
+            "UNION ALL "
+            "SELECT 'severe_story', i.id, i.symbols, i.title, i.fetched_at FROM items i "
+            "JOIN labels l ON l.item_id = i.id AND l.prompt_version = ? AND l.status = 'ok' "
+            "WHERE i.fetched_at >= ? AND i.published_at >= ? AND l.relevant = 1 "
+            "AND l.severity = 3 AND i.source <> 'research_inbox' "
+            "ORDER BY at DESC",
+            (since_text, *names, prompt_version, since_text, _to_text(published_from)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def searched(self, item_id: str, symbol: str) -> bool:
+        return self._conn.execute("SELECT 1 FROM searches WHERE item_id = ? AND symbol = ?",
+                                  (item_id, symbol)).fetchone() is not None
+
+    _SEARCH_COLUMNS = ("item_id", "symbol", "trigger", "asked_at", "model", "question", "status",
+                       "claim", "links", "tokens_in", "tokens_out", "searches", "cost_usd",
+                       "candidate_id")
+
+    def add_search(self, row: dict) -> int:
+        """Log one paid search call (keys from `_SEARCH_COLUMNS`); returns its id."""
+        cols = self._SEARCH_COLUMNS
+        values = [_to_text(row.get(c)) if isinstance(row.get(c), datetime) else row.get(c)
+                  for c in cols]
+        with self._conn:
+            cur = self._conn.execute(
+                f"INSERT INTO searches ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                values,
+            )
+        return cur.lastrowid
+
+    def set_search_candidate(self, search_id: int, candidate_id: Optional[int]) -> None:
+        with self._conn:
+            self._conn.execute("UPDATE searches SET candidate_id = ? WHERE id = ?",
+                               (candidate_id, search_id))
+
+    def candidate_id(self, evidence: str, symbol: str) -> Optional[int]:
+        row = self._conn.execute("SELECT id FROM candidates WHERE evidence = ? AND symbol = ?",
+                                 (evidence, symbol)).fetchone()
+        return row[0] if row else None
+
+    def search_month(self, month: str) -> Tuple[float, int, int]:
+        """(US$ cost, calls, web searches) logged in one UTC month 'YYYY-MM'."""
+        row = self._conn.execute(
+            "SELECT COALESCE(SUM(cost_usd), 0), COUNT(*), COALESCE(SUM(searches), 0) "
+            "FROM searches WHERE asked_at LIKE ?", (month + "-%",),
+        ).fetchone()
+        return row[0], row[1], row[2]
+
+    def query_searches(self) -> List[sqlite3.Row]:
+        return self._conn.execute("SELECT * FROM searches ORDER BY asked_at, id").fetchall()
 
     # ---- items -------------------------------------------------------------------------
 

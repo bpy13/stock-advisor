@@ -258,6 +258,7 @@ Copy-Item .env.example .env                  # then fill in the keys below
 | `NYT_API_KEY` | NYT Archive and Top Stories | create an app at developer.nytimes.com, enable the Archive API and the Top Stories API |
 | `ANTHROPIC_API_KEY` | Claude Haiku labelling of linked stories | your Anthropic console key; without it stories are collected and linked but not labelled |
 | `LABEL_MONTHLY_CEILING_USD` | optional, default 10 | the most Claude may cost in one UTC month; at the ceiling labelling stops until next month |
+| `SEARCH_MONTHLY_CEILING_USD` | optional, default 10 | the most the triggered web search may cost in one UTC month; 0 turns it off |
 | `TELEGRAM_BOT_TOKEN` | your alert bot | message @BotFather in Telegram, send `/newbot` |
 | `TELEGRAM_CHAT_ID` | where alerts go | filled in by `notify --setup` |
 | `TELEGRAM_MAX_ALERTS_PER_HOUR` | optional, default 10 | a number |
@@ -295,7 +296,11 @@ python scripts/recategorize_news.py             # update changed rows and their 
 python -m stock_advisor.news_cli                # one-shot, last 24 h from the store
 python -m stock_advisor.news_cli --collect      # fetch and score first
 python -m stock_advisor.news_cli --watch        # keep polling; prints new severe events
-python -m stock_advisor.news_cli --watch --no-alerts   # watch without Telegram
+python -m stock_advisor.news_cli --watch --no-alerts   # watch without Telegram (and without labels and web search)
+
+# Triggered web search (paid, under SEARCH_MONTHLY_CEILING_USD); the watcher runs it after each slow poll
+python -m stock_advisor.search_cli status       # this month's search cost against the ceiling
+python -m stock_advisor.search_cli run --limit 1   # search triggers of the last 2 hours now
 
 # Walk-forward backtest; saves data/cache/news/model/results.json and fitted.pkl
 # (the models the watcher, report and dashboard load; they never fit themselves)

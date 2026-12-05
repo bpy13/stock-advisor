@@ -1,4 +1,4 @@
-﻿# Plan: signals, their honest test, round 1 and the live record (2026-12-05)
+# Plan: signals, their honest test, round 1 and the live record (2026-12-05)
 
 Milestone 3 of `docs/milestones.md`, the part that may start beside milestone 2. Written for
 workers who have not seen the planning chat. Written by requests Task R20.
@@ -288,7 +288,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     Haiku label, confirmation is by symbol match only and marked `match_only`.
   - Notes: reads bars through `price_store.read_bars`; no network call.
 
-- [ ] **Task 3.5: make the watcher changes live** (sonnet) needs: Task 1.4, Task 3.1, Task 3.3, Task 3.4 <!-- task id=3.5 needs=1.4,3.1,3.3,3.4 -->
+- [x] **Task 3.5: make the watcher changes live** (sonnet) needs: Task 1.4, Task 3.1, Task 3.3, Task 3.4 (done 2026-12-06: main checkout was clean at origin/main e16ecf0; restart ready, first `cycle:` line 01:37:59; `select count(*) from candidates` = 0 at 01:40, the first `candidates:` line is still to appear within a day) <!-- task id=3.5 needs=1.4,3.1,3.3,3.4 -->
   - Orchestrator, 2026-12-06: the watcher runs from the main checkout (`repo\stock_advisor`), where the slot 1 worker of Task 1.4 has uncommitted work, so that checkout was 4 commits behind and the first restart ran old code. This task now needs Task 1.4: when its worker has pushed, the checkout is current. Before restarting, check `git -C` that checkout is at `origin/main` with no uncommitted change; if it is not, do not touch it: end blocked and say so.
   - Files: none new; `docs/known-issues.md` if a trap turns up
   - Done when: the watcher runs the new code: `svc.ps1 restart -Project stock -Service watcher`
@@ -297,7 +297,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     this task's line. If the restart is refused, the task adds this restart to the open
     restart question (requests Task R9) in `docs/inbox.md` and is marked waiting on it.
 
-- [ ] **Task 3.6: triggered web search as paid live information** (opus) needs: Task 3.4 <!-- task id=3.6 needs=3.4 model=opus -->
+- [x] **Task 3.6: triggered web search as paid live information** (opus) needs: Task 3.4 (built 2026-12-06: `news/search.py` runs after each slow poll; first real search US$0.024; live after Task 3.5) <!-- task id=3.6 needs=3.4 model=opus -->
   - Why: Brian, 2026-12-06, on "May the tool search the web through Claude's web search tool, as paid live information under a monthly ceiling?": "It's fine to spend money on web search with the monthly API quota from Ultra plan" (option (b)). Added by the orchestrator after the plan's approval; it replaces this plan's "no search caller is built here" line.
   - What: the search caller of `docs/proposals/2026-12-05-main-module-and-experiments.md` section 6: a Claude Haiku 5.5 call with the web search tool, run only when live information arrives (a filing, an official feed item, Brian's share, a severity-3 story), never on a price move and never as a sweep; HKEX domains blocked; each result stored as a candidate with the tool's own clock as its time and its cited links; every call's tokens, searches and cost logged; a monthly ceiling of US$10 enforced in code (the caller refuses once the month's logged cost reaches it) and set in config.
   - Done when: tests cover the triggers, the block list, the ceiling refusal and the cost log (no paid call in tests); one real triggered search is run and its cost is on the board; `python -m` status command prints the month's search cost against the ceiling; tests pass; pushed. Going live in the watcher follows Task 3.5's way.
@@ -305,7 +305,11 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
 
 ## Phase 4 – Round 1 (opus; report tasks sonnet)
 
-- [ ] **Task 4.1: round 1 signals and their ledger rows** (opus) needs: Task 1.4, Task 2.1 <!-- task id=4.1 needs=1.4,2.1 model=opus -->
+- [x] **Task 4.1: round 1 signals and their ledger rows** (opus) needs: Task 1.4, Task 2.1 <!-- task id=4.1 needs=1.4,2.1 model=opus -->
+  - Result (slot 5, 2026-12-06): 8 signals, 18 variants in `bench/signals.py`; ledger rows L0001 to L0036
+    (`planned`, 1d and 5d). No 1-hour rows: no `table_60m.parquet` exists. For Task 4.2a: call
+    `signals.add_filing_column(table, signals.filing_events(conn))` before scoring `filing_8k`;
+    `cftc_positioning` has `time_series=True` (two index rows a date; the rank IC needs five).
   - Files: modify `stock_advisor/bench/signals.py`, `docs/ledger/signals.csv` (through
     `ledger.py`), `tests/test_bench_signals.py`
   - Done when: the tests pass on synthetic tables, and the ledger holds one `planned` row per
