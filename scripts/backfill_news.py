@@ -173,7 +173,8 @@ def processing_counts(store: NewsStore) -> dict:
     one = lambda sql: store._conn.execute(sql).fetchone()[0]  # noqa: E731
     return {
         "unscored": one("SELECT COUNT(*) FROM items i LEFT JOIN scores s ON s.item_id = i.id "
-                        "WHERE s.item_id IS NULL OR s.tone IS NULL"),
+                        "WHERE (s.item_id IS NULL OR s.tone IS NULL) "
+                        "AND i.source <> 'research_inbox'"),
         "uncategorized": one("SELECT COUNT(*) FROM scores WHERE category IS NULL "
                              "AND embedding IS NOT NULL"),
         "unclustered": one("SELECT COUNT(*) FROM scores WHERE event_id IS NULL "

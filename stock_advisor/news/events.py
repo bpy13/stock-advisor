@@ -86,7 +86,6 @@ class ClusterItem:
     source_key: str
     time_precision: str = "exact"
     title: str = ""
-    tone: Optional[float] = None
     category: Optional[str] = None
 
     @property
@@ -293,7 +292,7 @@ def summarize_event(event_id: str, members: Sequence[ClusterItem]) -> Event:
 
 _MEMBER_COLUMNS = (
     "i.id, i.source, i.published_at, i.title, i.url, i.summary, i.time_precision, "
-    "s.embedding, s.tone, s.category, s.event_id"
+    "s.embedding, s.category, s.event_id"
 )
 
 
@@ -305,7 +304,6 @@ def _row_to_cluster_item(row) -> ClusterItem:
         source_key=source_key(row["source"], row["url"], row["summary"]),
         time_precision=row["time_precision"],
         title=row["title"],
-        tone=row["tone"],
         category=row["category"],
     )
 
