@@ -99,7 +99,7 @@ through Task 5.2's migration and the task that names its own new table.
   - Notes: holdings join at run time as in `watchlist.py`; nothing about the holdings is
     written to a tracked file.
 
-- [ ] **Task 5.2: links stored for every story** (slot 1 only) (code done by slot 2 on 2026-11-17; left: the history run through jobq and the watcher restart, both in the main folder) (waiting: link history job 847, one thread, in the cpu queue (queued 2026-12-05 by Task R16; replaces job 276, cancelled; 254 failed 2026-11-20 on "database is locked"); watcher poll not yet confirmed) — needs: Task 5.1 <!-- task id=5.2 needs=5.1 wait=job:847 slot=1 -->
+- [ ] **Task 5.2: links stored for every story** (slot 1 only) (code done by slot 2 on 2026-11-17; left: the history run through jobq and the watcher restart, both in the main folder) (waiting: link history job 847, one thread, in the cpu queue (queued 2026-12-05 by Task R16 in place of the old eight-thread one; an earlier try failed 2026-11-20 on "database is locked"); watcher poll not yet confirmed) — needs: Task 5.1 <!-- task id=5.2 needs=5.1 wait=job:847 slot=1 -->
   - Files: modify `stock_advisor/news/store.py` (migration: `items.drivers` JSON,
     `items.link_state` = linked / dropped, `items.linked_at`), `news/collect.py` (new stories
     are linked on insert; the Yahoo and EDGAR symbols are kept and merged),
