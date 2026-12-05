@@ -6,6 +6,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 ## Open
 
 **Do you approve the milestone 3 plan, so workers may build it?** (requests Task R20, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
 - What it is: the plan `docs/plans/2026-12-05-signals-bench.md` builds the part of milestone 3 you said may start now. It has 19 worker tasks in five phases:
   1. Ledger and test bench: a file records every test before it runs; one command takes a signal through the five gates and writes a report.
   2. The bench is proven first: each statistic must reproduce its source paper's numbers; a random signal must fail and a planted one pass.
