@@ -13,6 +13,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
 
 **May the story-linking job run now, ahead of the game jobs?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
 - What it is: milestone 2 (the news watch) waits on one queued job: cpu job 276 links every stored story to the stocks it names. It has sat in the queue since 20 Nov behind the game projects' jobs, which the queue ranks first. Eleven plan tasks wait on it.
 - Example: today's measurement links 2,200 stories a second on one thread; 2,154,205 stories are unlinked, so the job needs an estimated 1 to 3 hours and 1 thread, not the 8 it asks for. The queue held 22 game jobs ahead of it at 14:40 today.
 - Why it matters: until it runs, no story is tied to a stock, so the paid Haiku sample, the live labelling and the labelled history cannot start. Nothing else in milestone 2 is blocked by anything but this.
@@ -20,6 +21,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: job files 276.json and 254.err.log, the queue's priority rules, the linker's speed and the unlinked count. Inferred: the 1 to 3 hour total (database writes not timed).
 
 **May milestone 3's test bench, signal table, first round and live record start now, beside milestone 2?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
 - What it is: milestone 3 builds the tests that decide whether a trading signal is real (the five gates you approved on 10 Nov) and runs candidate signals through them. Most of it needs only price data and the insider, short-position and CFTC tables already stored. Only per-stock news signals need milestone 2's labelled history. Your rule today is that workers build only toward the current milestone.
 - Example: the price rule the dashboard shows today (buy when a stock is in its cheapest fifth of the past year) has never been tested after costs or on held-out years. Round 1 would put it through the gates with the other price and slow signals; a fail means the dashboard keeps marking it unproven.
 - Why it matters: the proposal (`docs/proposals/2026-12-05-main-module-and-experiments.md`, section 2) estimates that most of milestone 3 can be built while milestone 2 waits, so the two no longer run one after the other. The alternative is weeks of idle time for stock.
@@ -27,6 +29,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: the code has no ledger, no deflated Sharpe ratio and no serial-correlation correction yet; the validate command uses a plain t-test on overlapping days and no costs. Inferred: the effort estimates in the proposal.
 
 **Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
 - What it is: you asked for a Fable session that manages the main module with an open mind, arranging helpers for research and experiments. The orchestrator session already runs on Fable. The proposal (section 5) gives three forms: A, the orchestrator session also leads stock research; B, a second standing Fable session pinned to stock; C, a recurring Fable "round review" worker task that reads the results, writes the next round's tasks and puts promotion choices into the inbox.
 - Example: under C, when round 1 finishes, a Fable worker runs for about 25 minutes (the measured median of Fable runs), judges the gate reports, writes round 2 into the plan and re-adds itself; you get one card per round.
 - Why it matters: B gives you a chat you can talk to about strategy but brings back a pinned session (retired 26 Nov) and a second editor of the plan; C costs an estimated 0.5 to 1.5 Fable hours a week and keeps one contact session; A loads the orchestrator session further.
@@ -34,6 +37,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: `orchestrator-session\.claude\settings.json` model fable; durations.ps1 figures. Inferred: the hours per week.
 
 **Should the live record start now, before any signal is proven?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
 - What it is: every day after each market closes, the tool would store the label it shows for each stock (buy, hold, sell), any forecast, the time it was computed and the first price it could have traded at. Nothing is sent to you. Milestone 3 requires three months of this record before any alert may use a signal; starting it now starts that clock.
 - Example: on 2026-12-05 the rule says BUY on a stock at 16:00 Hong Kong time. The record stores that, with the 09:30 open of 2026-12-08 as the first tradable price. In March the record shows how often such labels were right.
 - Why it matters: without it the three-month clock starts only after milestone 3 ends, and the delay from signal to tradable price stays an estimate (today's store has no fetched-at time and no alert has ever been sent, so it cannot be measured).
@@ -41,6 +45,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: `sent_alerts` holds two digest rows and no alert; `items` has no fetched-at column. Inferred: none.
 
 **Will you start Futu OpenD again, or should Hong Kong hourly bars wait?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
 - What it is: Futu OpenD is the program on your PC that serves Hong Kong prices to the tool. The nightly refresh has failed for every Hong Kong symbol since at least 3 Dec (`store futu: done=0 failed=178` on 3, 4 and 5 Dec), and the newest Futu bar in the store is from 19 Nov. Yahoo still serves daily bars, so only the hourly Hong Kong history is stale.
 - Example: a 1-hour signal on a Hong Kong stock cannot be tested or run while hourly bars stop on 19 Nov; daily and 5-day work is unaffected.
 - Why it matters: the 16 Nov decision said the orchestrator checks after 1 Dec that a Futu fetch still works, and you install the Futu desktop app for a passkey only if it fails. It has failed.
@@ -48,6 +53,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: `recorder_log.txt` lines and the store file dates. Inferred: that OpenD not running is the cause (not tested with the Futu client, which a worker may not log into).
 
 **Should the news model also stop suggesting "add" (buy more), now that it no longer suggests selling?** (requests Task R13, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
 - What it is: the news model predicts each stock's move over the next day from similar past news. Since today it never says "reduce" (sell). When it predicts a rise of 1.5% or more, it still says "add". Once the backtest proves the model for that stock, "add" also moves the report's signal one step up (SELL to HOLD, HOLD to BUY).
 - Example: a story about a chip export deal makes the model predict +2.0% for 0700.HK tomorrow. The alert and dashboard say "action: add" with "exit within 1–3 days". If the model were proven for 0700.HK, the report's HOLD would become BUY.
 - Why it matters: if you want no trading advice from news at all, "add" is the same kind of advice in the other direction. If you only distrust the sell side, keeping "add" leaves the buy hints you get today.
