@@ -351,6 +351,18 @@ class NewsStore:
         ).fetchone()
         return dict(row) if row else None
 
+    def linked_unlabelled(self, since: datetime, prompt_version: str, limit: int = 200):
+        """(story, linked symbols and drivers) for linked stories published since `since` that
+        have no row under this prompt version, oldest first."""
+        rows = self._conn.execute(
+            "SELECT i.* FROM items i WHERE i.link_state = 'linked' AND i.published_at >= ? "
+            "AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.item_id = i.id "
+            "AND l.prompt_version = ?) ORDER BY i.published_at, i.id LIMIT ?",
+            (_to_text(since), prompt_version, limit),
+        ).fetchall()
+        return [(_row_to_item(r), json.loads(r["symbols"] or "[]") + json.loads(r["drivers"] or "[]"))
+                for r in rows]
+
     def label_cost_in_month(self, month: str) -> float:
         """US$ spent on labels in one UTC month, given as 'YYYY-MM'."""
         return self._conn.execute(

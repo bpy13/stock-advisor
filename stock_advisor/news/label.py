@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, List, Mapping, Optional, Sequence
 
 from stock_advisor.news.models import NewsItem
@@ -167,6 +167,7 @@ def label_items(
     ceiling_usd: Optional[float] = None,
     linked: Optional[Callable[[NewsItem], List[str]]] = None,
     now: Optional[Callable[[], datetime]] = None,
+    log_ceiling: bool = True,
 ) -> LabelRun:
     """Label each item that has no label under PROMPT_VERSION yet; stop at the monthly ceiling.
 
@@ -217,9 +218,79 @@ def label_items(
         if run.stopped_at_ceiling:
             break
 
-    if run.stopped_at_ceiling:
+    if run.stopped_at_ceiling and log_ceiling:
         log.warning(
             "labelling stopped: this month's Claude cost reached the US$%.2f ceiling "
             "(LABEL_MONTHLY_CEILING_USD); no paid call until next month", ceiling,
         )
     return run
+
+
+def names_map() -> dict:
+    """Symbol or driver -> a name for the prompt, from the linker's alias file."""
+    from stock_advisor.news.link import ALIASES_PATH, read_aliases
+
+    names: dict = {}
+    for a in read_aliases(ALIASES_PATH):
+        if a.kind in ("name", "driver") and a.target not in names:
+            names[a.target] = a.alias
+    return names
+
+
+class LiveLabeller:
+    """Labels the linked stories the watcher stored since the last run (Task 7.1).
+
+    `run(store)` labels every linked story of the last `lookback` that has no label yet, so a
+    story is labelled within one slow-poll cycle. A dropped story is never selected. At the
+    monthly ceiling it keeps returning quietly and logs that labelling stopped once per month.
+    A missing API key is logged once and turns labelling off for this run of the watcher.
+    """
+
+    def __init__(self, client=None, names: Optional[Mapping[str, str]] = None,
+                 lookback: timedelta = timedelta(days=3), batch: int = 200,
+                 now: Optional[Callable[[], datetime]] = None) -> None:
+        self._client = client
+        self._names = names
+        self.lookback = lookback
+        self.batch = batch
+        self.now = now or (lambda: datetime.now(timezone.utc))
+        self._warned_month: Optional[str] = None
+        self.disabled = False
+
+    def run(self, store: NewsStore) -> LabelRun:
+        run = LabelRun()
+        if self.disabled:
+            return run
+        month = self.now().strftime("%Y-%m")
+        if store.label_cost_in_month(month) >= monthly_ceiling_usd():
+            self._log_stopped(month)
+            run.stopped_at_ceiling = True
+            return run
+        pending = store.linked_unlabelled(self.now() - self.lookback, PROMPT_VERSION, self.batch)
+        if not pending:
+            return run
+        try:
+            if self._client is None:
+                self._client = make_client()
+            if self._names is None:
+                self._names = names_map()
+        except Exception as exc:  # no key, no package or no alias file: collect on without labels
+            log.warning("labelling is off: %s: %s", type(exc).__name__, exc)
+            self.disabled = True
+            return run
+        by_id = {item.id: syms for item, syms in pending}
+        run = label_items(store, [i for i, _ in pending], self._names, client=self._client,
+                          linked=lambda item: by_id[item.id], now=self.now,
+                          log_ceiling=False)
+        if run.stopped_at_ceiling:
+            self._log_stopped(month)
+        if run.labelled or run.errors:
+            log.info("labelled %d stories (%d errors), US$%.4f", run.labelled, run.errors,
+                     run.cost_usd)
+        return run
+
+    def _log_stopped(self, month: str) -> None:
+        if self._warned_month != month:
+            self._warned_month = month
+            log.warning("labelling stopped: this month's Claude cost reached the US$%.2f "
+                        "ceiling; stories are still collected and linked", monthly_ceiling_usd())

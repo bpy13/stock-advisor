@@ -25,7 +25,6 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from stock_advisor.news import label as L  # noqa: E402
-from stock_advisor.news.link import ALIASES_PATH, read_aliases  # noqa: E402
 from stock_advisor.news.store import NewsStore, _to_text  # noqa: E402
 
 EACH = 100
@@ -35,11 +34,7 @@ ANSWER_TOKENS = 30
 
 
 def names_map() -> dict:
-    names: dict = {}
-    for a in read_aliases(ALIASES_PATH):
-        if a.kind in ("name", "driver") and a.target not in names:
-            names[a.target] = a.alias
-    return names
+    return L.names_map()
 
 
 def linked_of(store: NewsStore, item_id: str) -> list:

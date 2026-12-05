@@ -198,3 +198,55 @@ def test_new_prompt_version_labels_again(store, monkeypatch):
     client = FakeClient([GOOD])
     run = _run(store, [item], client)
     assert len(client.requests) == 1 and run.labelled == 1
+
+
+# ---- live labelling in the watcher (Task 7.1) -------------------------------------------------
+
+
+class _Linker:
+    def link(self, title, summary, body):
+        found = ["0700.HK"] if "Tencent" in title else []
+        return SimpleNamespace(symbols=found, drivers=[])
+
+
+def _live(store, titles):
+    store.add_items([_item(title=t, symbols=()) for t in titles], _Linker())
+
+
+def test_live_labeller_labels_new_linked_story_and_never_sends_dropped(store):
+    _live(store, ["Tencent profit beats", "Local bake sale"])
+    client = FakeClient([GOOD])
+    run = lab.LiveLabeller(client, NAMES, now=lambda: NOW).run(store)
+    assert run.labelled == 1 and len(client.requests) == 1
+    assert "Tencent" in client.requests[0]["messages"][0]["content"]
+    # a second cycle sends nothing: the story is labelled, the other was dropped
+    lab.LiveLabeller(client, NAMES, now=lambda: NOW).run(store)
+    assert len(client.requests) == 1
+
+
+def test_live_labeller_logs_the_ceiling_once_and_stops_sending(store, caplog, monkeypatch):
+    monkeypatch.setenv("LABEL_MONTHLY_CEILING_USD", "0.00001")
+    _live(store, ["Tencent one", "Tencent two"])
+    client = FakeClient([GOOD, GOOD])
+    live = lab.LiveLabeller(client, NAMES, now=lambda: NOW)
+    with caplog.at_level(logging.INFO):
+        live.run(store)  # labels the first story, spends over the ceiling, stops
+        live.run(store)
+        live.run(store)
+    assert len(client.requests) == 1
+    assert sum("labelling stopped" in r.message for r in caplog.records) == 1
+
+
+def test_slow_poll_runs_the_labeller_after_collecting(tmp_path):
+    from stock_advisor.news import analysis as A
+    from stock_advisor.news_cli import SlowPoller
+
+    path = tmp_path / "news.db"
+    with NewsStore(path) as s:
+        _live(s, ["Tencent profit beats"])
+    client = FakeClient([GOOD])
+    labeller = lab.LiveLabeller(client, NAMES, now=lambda: NOW)
+    SlowPoller(path, background=False, labeller=labeller).start([SimpleNamespace(name='fake', fetch=lambda *a, **k: [])])
+    with A.open_store(path) as s:
+        item_id = s._conn.execute("SELECT id FROM items").fetchone()[0]
+        assert s.has_label(item_id, lab.PROMPT_VERSION)
