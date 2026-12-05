@@ -305,7 +305,11 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
 
 ## Phase 4 – Round 1 (opus; report tasks sonnet)
 
-- [ ] **Task 4.1: round 1 signals and their ledger rows** (opus) needs: Task 1.4, Task 2.1 <!-- task id=4.1 needs=1.4,2.1 model=opus -->
+- [x] **Task 4.1: round 1 signals and their ledger rows** (opus) needs: Task 1.4, Task 2.1 <!-- task id=4.1 needs=1.4,2.1 model=opus -->
+  - Result (slot 5, 2026-12-06): 8 signals, 18 variants in `bench/signals.py`; ledger rows L0001 to L0036
+    (`planned`, 1d and 5d). No 1-hour rows: no `table_60m.parquet` exists. For Task 4.2a: call
+    `signals.add_filing_column(table, signals.filing_events(conn))` before scoring `filing_8k`;
+    `cftc_positioning` has `time_series=True` (two index rows a date; the rank IC needs five).
   - Files: modify `stock_advisor/bench/signals.py`, `docs/ledger/signals.csv` (through
     `ledger.py`), `tests/test_bench_signals.py`
   - Done when: the tests pass on synthetic tables, and the ledger holds one `planned` row per

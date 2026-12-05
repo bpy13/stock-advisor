@@ -267,6 +267,7 @@ def test_cli_plan_writes_ledger_row(tmp_path, capsys, monkeypatch):
                  "--ledger", str(led)]) == 2
 
 
-def test_registry_holds_only_synthetic_signals():
-    assert set(REGISTRY) == {"synthetic_random", "synthetic_planted", "synthetic_planted_pairs"}
+def test_registry_holds_the_synthetic_signals():
+    synthetic = {n for n, s in REGISTRY.items() if s.family == "synthetic"}
+    assert synthetic == {"synthetic_random", "synthetic_planted", "synthetic_planted_pairs"}
     assert REGISTRY["synthetic_planted_pairs"].pairs
