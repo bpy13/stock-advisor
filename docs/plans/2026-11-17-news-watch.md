@@ -169,7 +169,7 @@ through Task 5.2's migration and the task that names its own new table.
     prints, copies or logs the value, and posts the question to `docs/inbox.md` if it is empty.
   - Notes: Brian (2026-11-17): "done" (he put the key in). The orchestrator found one non-empty `ANTHROPIC_API_KEY` line in that file on 2026-11-17 by counting lines, without reading the value; the worker repeats the check and ticks.
 
-- [ ] **Task 5.5: the 200-story sample and its measured cost** (checkpoint) (slot 1 only) — needs: Task 5.2, Task 5.4 <!-- task id=5.5 needs=5.2,5.4 slot=1 -->
+- [ ] **Task 5.5: the 200-story sample and its measured cost** (checkpoint) (slot 1 only) (waiting: inbox) (built 2026-12-05: 200 labelled, US$0.0196, report `docs/study-results/label-sample.md`; Brian's answer to "Do you approve the cost and the labels of the 200-story Haiku sample?" is left) — needs: Task 5.2, Task 5.4 <!-- task id=5.5 needs=5.2,5.4 slot=1 wait=inbox -->
   - Files: create `scripts/label_sample.py`; report `data/reports/label-sample-<date>.md` and
     a copy of its text (no holdings) in `docs/study-results/label-sample.md`.
   - Done when: an estimate is written on the board first (200 stories at the measured mean
