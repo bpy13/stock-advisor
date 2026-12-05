@@ -266,11 +266,27 @@ def watch(
     return 0
 
 
+def _raise_candidates(store, since: datetime) -> None:
+    """Raise candidates from this cycle's new filings, official feed items and shares. A failure
+    is logged and never stops the cycle."""
+    from stock_advisor.news.candidates import raise_candidates
+
+    try:
+        raised = raise_candidates(store, since)
+    except Exception as exc:
+        logger.warning("candidates failed (%s: %s)", type(exc).__name__, exc)
+        return
+    if raised:
+        logger.info("candidates: %d raised", raised)
+
+
 def _cycle(store, analyzer, group, seen, on_new_events, hours, finbert, embedder, out) -> None:
+    began = datetime.now(timezone.utc)
     results = A.collect_group(store, group, skip_gdelt=A.gdelt_busy())
     for r in results:
         if r.status != "ok":
             logger.warning("%s %s: %s", r.name, r.status, r.error)
+    _raise_candidates(store, began)
     done = process(store, analyzer, finbert, embedder)
     # One line per poll, always: scripts/run_watcher.ps1 restarts a watcher whose log goes quiet.
     logger.info("cycle: %d new, scored %d, clustered %d; %s", sum(r.new for r in results),

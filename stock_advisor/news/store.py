@@ -130,6 +130,36 @@ CREATE TABLE IF NOT EXISTS cot_positions (
     comm_short REAL NOT NULL,
     PRIMARY KEY (contract_code, date)
 );
+
+-- Candidates (Task 3.3, proposal 2026-12-05 section 6.3): live information (a filing, an
+-- official feed item, Brian's share) that names a stock, raised before any news confirms it.
+-- One row per source evidence and symbol. Times are UTC text. raised_at is this PC's clock when
+-- it stored the item; page_time is the source's own time. verify_by_1h is raised_at + 60 min;
+-- verify_by_close is the next close, the deadline for both the 1-day and the 5-day horizon.
+-- status: unverified, confirmed, rejected, expired. never_alerts = 1 for Brian's shares.
+-- move_weight and late are filled by the check of Task 3.4.
+CREATE TABLE IF NOT EXISTS candidates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    raised_at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    market TEXT NOT NULL,
+    claim TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    page_time TEXT,
+    first_tradable_at TEXT,
+    verify_by_1h TEXT NOT NULL,
+    verify_by_close TEXT,
+    status TEXT NOT NULL DEFAULT 'unverified',
+    confirming_item_id TEXT,
+    confirmed_at TEXT,
+    move_weight INTEGER NOT NULL DEFAULT 0,
+    late INTEGER NOT NULL DEFAULT 0,
+    never_alerts INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (evidence, symbol)
+);
+CREATE INDEX IF NOT EXISTS idx_candidates_status ON candidates (status, raised_at);
 """
 
 
@@ -474,6 +504,49 @@ class NewsStore:
 
     def __exit__(self, *exc_info) -> None:
         self.close()
+
+    # ---- candidates (news/candidates.py) ------------------------------------------------
+
+    def items_fetched_since(
+        self, since: datetime, sources: Iterable[str]
+    ) -> List[Tuple[NewsItem, datetime]]:
+        """(story, fetched_at) for stories of these sources stored at or after `since`."""
+        names = list(sources)
+        rows = self._conn.execute(
+            f"SELECT * FROM items WHERE fetched_at >= ? AND source IN ({','.join('?' * len(names))}) "
+            "ORDER BY fetched_at, id",
+            (_to_text(since), *names),
+        )
+        return [(_row_to_item(r), _from_text(r["fetched_at"])) for r in rows]
+
+    _CANDIDATE_COLUMNS = (
+        "raised_at", "kind", "symbol", "market", "claim", "evidence", "item_id", "page_time",
+        "first_tradable_at", "verify_by_1h", "verify_by_close", "never_alerts",
+    )
+
+    def add_candidates(self, rows: Iterable[dict]) -> int:
+        """Insert candidates (dicts keyed by `_CANDIDATE_COLUMNS`, datetimes or None), skipping
+        an (evidence, symbol) pair already stored. Returns how many were new."""
+        cols = self._CANDIDATE_COLUMNS
+        values = [
+            tuple(_to_text(r[c]) if isinstance(r[c], datetime) else r[c] for c in cols)
+            for r in rows
+        ]
+        before = self._conn.total_changes
+        with self._conn:
+            self._conn.executemany(
+                f"INSERT OR IGNORE INTO candidates ({','.join(cols)}) "
+                f"VALUES ({','.join('?' * len(cols))})",
+                values,
+            )
+        return self._conn.total_changes - before
+
+    def query_candidates(self, status: Optional[str] = None) -> List[sqlite3.Row]:
+        """Candidates in raised order, optionally of one status."""
+        sql, args = "SELECT * FROM candidates", ()
+        if status is not None:
+            sql, args = sql + " WHERE status = ?", (status,)
+        return self._conn.execute(sql + " ORDER BY raised_at, id", args).fetchall()
 
     # ---- items -------------------------------------------------------------------------
 

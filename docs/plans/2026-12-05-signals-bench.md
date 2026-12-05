@@ -263,7 +263,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     the symbol and day (Task 3.4), left empty before. The 22:00 task starts the script fresh
     each night, so no restart is needed.
 
-- [ ] **Task 3.3: the candidate table and raising candidates** (opus) needs: Task 3.1 <!-- task id=3.3 needs=3.1 model=opus -->
+- [x] **Task 3.3: the candidate table and raising candidates** (opus) needs: Task 3.1 (built 2026-12-06: one row per evidence and symbol; the watcher cycle raises them and logs `candidates: N raised`; live after Task 3.5) <!-- task id=3.3 needs=3.1 model=opus -->
   - Files: modify `stock_advisor/news/store.py` (table `candidates`, columns of proposal 6.3),
     create `stock_advisor/news/candidates.py`, `tests/test_candidates.py`
   - Done when: the tests pass, covering: an EDGAR 8-K on a watchlist symbol raises one
