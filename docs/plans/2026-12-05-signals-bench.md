@@ -243,7 +243,7 @@ section 0 of the proposal), and Brian's approval card at the end of round 1.
     column and leaves old rows with NULL.
   - Notes: proposal section 4, change 1. Live once the watcher restarts (Task 3.5).
 
-- [ ] **Task 3.2: the live record** (sonnet) `[parallel-ok]` <!-- task id=3.2 parallel=1 -->
+- [x] **Task 3.2: the live record** (sonnet) `[parallel-ok]` (built 2026-12-05; the `live record: N rows` line in recorder_log.txt after the 22:00 run is still to be seen) <!-- task id=3.2 parallel=1 -->
   - Files: create `stock_advisor/live_record.py`, `tests/test_live_record.py`; modify
     `scripts/record_minutes.py` (one step after `refresh_store()`)
   - Done when: the tests pass, and
