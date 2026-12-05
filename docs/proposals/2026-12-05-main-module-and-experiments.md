@@ -210,15 +210,190 @@ Brian's answers below) with the bench, the table, the live record and round 1; i
 `round review (fable)`, which reads the ledger and results, writes round 2's tasks and the next
 review task, and puts the promotion choices, if any, into the inbox.
 
+## 6. An intelligence module: live information first, news as the verification (Task R17)
+
+Brian, 2026-12-05, after reading the above: "In a way the stock should have an intelligence module
+collecting live information, and news would be the verification. So it should search live
+information". Added 2026-12-05 evening; read-only research, nothing built. Figures were measured
+today on the main checkout; the one paid sample cost US$0.54 (details in 6.2).
+
+### 6.1 The idea in plain words, and how it changes the roles
+
+Today the watcher's stored stories are the start of everything: a story is scored, clustered,
+labelled, and only then can it raise a forecast. Brian's idea turns this round:
+
+1. **Live information raises a candidate.** Anything the tool can observe sooner than a news
+   story: a filing, a price or volume move, a share Brian sends, or a search of the web
+   that an agent runs on a schedule or when something fires. The candidate names the stock,
+   the claim ("Berkshire announced its chairman's death"), the time the tool saw it, and the
+   evidence.
+2. **News confirms or rejects the candidate.** The watcher's stored stories, with their links
+   to stocks (Task 5.2) and Haiku labels (Task 5.5), are the check: a story about the same
+   stock and event type inside the window confirms it; silence, or a label of "not relevant" or
+   "repeat", rejects it. Confirmation comes from the sources the project already trusts, so the
+   store's rules (official feeds, nothing paywalled) keep guarding what counts as true.
+3. **Only a confirmed candidate is a signal**, and only if its family has passed the gates
+   (section 3). The unconfirmed candidate still goes into the live record, so the tool learns
+   how often live information was right and how far ahead of the news it was.
+
+The change is to the order and to the clock. Today the clock starts at the story's published
+time. Under this idea it starts at the candidate's raised time, and the live record measures
+the lead: raised time to first confirming story, and raised time to first tradable bar.
+
+### 6.2 What "live information" can be here
+
+Each line names the source, its delay, its cost, its terms, and what the tool already has.
+
+| Kind | Source | Delay | Cost | Terms | What the tool already has |
+|---|---|---|---|---|---|
+| Price and volume moves | Price store: Yahoo daily and hourly (216 symbols), Alpaca US hourly (117), Futu Hong Kong hourly (stale since 19 Nov); the 22:00 minute recorder | Nightly refresh today; an in-session check is a new poll. Yahoo's free intraday lag is not measured here | US$0 | Free tiers in use since milestone 1 | Store, flags (`big_move`), `classify_signal`. No in-session move detector |
+| US company filings | SEC EDGAR, polled every 60 s by the watcher, allowlist of megacaps plus holdings | Minutes after acceptance (poll gap plus one cycle, section 4) | US$0 | Official API; contact email in `.env` | `edgar.py`; 15 8-K filings stored in the last 7 days; `event_items` carries the 8-K item numbers (Task 6.1) |
+| Hong Kong filings | HKEXnews | Would be minutes | US$0 | **Forbidden**: HKEX terms ban scripted access (`docs/known-issues.md`; Brian 2026-11-26 "Skip HKEX") | Nothing. Hong Kong company news arrives only through RSS and Yahoo |
+| Regulator and official feeds | 14 RSS feeds (HKMA, SFC, news.gov.hk, RTHK, BBC, Federal Reserve, CISA, USGS, HKFP, CNA), every 60 s; Guardian, NYT, GDELT every 15 min | 1 to 16 minutes after the feed updates, plus the publisher's own lag (unknown) | US$0 (Guardian and NYT free keys, 480 calls a day) | Official feeds; Guardian shown as headline and link only | `rss_feeds.py`; in the last 7 days: 15,323 GDELT, 1,017 RSS, 526 NYT, 461 Yahoo, 384 Guardian stories |
+| Positions, weekly | SFC short positions (Fridays), CFTC Commitments of Traders (Fridays for Tuesday) | 3 to 7 days | US$0 | Allowed (robots.txt, open data) | `short_selling` 49,992 rows, `cot_positions` 6,839 rows; unused by any signal |
+| Brian's shares | research-inbox items tagged `stock`, read from the local file | Whenever the watcher polls; nothing fetched | US$0 | Brian's own choice of sources (2026-11-26) | Source `research_inbox`: 5 items in the last 7 days; never alerts |
+| A web-searching agent | Claude with Anthropic's `web_search` server tool: Anthropic runs the search and returns cited snippets and page URLs, no page is fetched by this PC | Measured below: 14 to 26 s per question | **US$10 per 1,000 searches plus tokens** (price page read 2026-12-05); measured US$0.11 to 0.16 a question on Sonnet 5.5 | Anthropic's tool, not a site's terms; citations must be shown with any answer shown to a person. Which sites it reads is not under the project's control unless `allowed_domains` or `blocked_domains` is set | Nothing. The `anthropic` client (2.9.0) and the key are in place for labels and idea drafts |
+
+**The sample (measured 2026-12-05, 4 calls, US$0.54 in total, US$0.14 a question on average).**
+Three events the store holds and one live question, each put to Claude Sonnet 5.5 with the
+search tool at most 5 times, asked for the earliest timestamped report. "First story" is the
+earliest `published_at` in the store for the event's cluster (the store has no fetched-at
+time; section 4, change 1).
+
+| Question | First story in the store (UTC) | What the search found | Time, searches, cost |
+|---|---|---|---|
+| Buffett's death, 1 Dec | NYT 23:14:19 on 1 Dec, Guardian 38 s later, RSS 33 min later | Berkshire's own press release on Business Wire and its PDF on berkshirehathaway.com, which the store never had (Berkshire is on the EDGAR allowlist but filed no 8-K the store saw). No page gave a clock time, so it could not say who was first | 23 s, 1 search, US$0.14 |
+| Nvidia's 5% drop, 24 Nov | Guardian live blog 15:36:28 | Yahoo Finance live blog entry stamped 14:37 UTC: **59 minutes before the store's first story** | 14 s, 1 search, US$0.11 |
+| Microsoft "Code Red" memo | GDELT batch stamp 20:15 on 24 Nov | RTÉ's copy of the Reuters story, "updated 25 Nov 10:57", no zone; it never found the Reuters original. The store was earlier | 26 s, 5 searches, US$0.16 |
+| Hong Kong company news in the last 24 hours (Tencent, HSBC, Alibaba) | n/a | Nothing it could date; 5 searches used up, one PR Newswire listing. The same gap Yahoo Search has for Hong Kong tickers (`docs/known-issues.md`) | 19 s, 5 searches, US$0.13 |
+
+What the sample says, and what it cannot:
+
+- **Where the lead can come from.** The search reached two kinds of source the watcher has no
+  feed for: the company's own release (Business Wire) and a finance live blog. On the one event
+  with clock times on both sides the lead was about an hour. One case is not a measurement; it
+  says the lead is worth measuring live.
+- **Cost is tokens, not searches.** Each answer carried 37,000 to 55,000 input tokens of search
+  content (the tool's filtering reads pages on Anthropic's side and bills them as input). At
+  Sonnet 5.5 prices that is US$0.07 to 0.11 of each US$0.14; the searches were US$0.01 to 0.05.
+  On Haiku 5.5 (US$0.10 per million in) the same questions would cost an estimated US$0.015 to
+  0.06 each. So a schedule is expensive and a trigger is cheap: one question per holding every
+  15 minutes through both sessions is an estimated US$30 a day on Haiku; 5 to 20 triggered
+  questions a day is US$0.15 to 0.60 a day, about US$5 to 18 a month.
+- **Hong Kong is thin.** Neither Yahoo Search nor the web search found datable Hong Kong company
+  news. Hong Kong live information would stay filings (forbidden), RSS (HKMA, SFC, RTHK) and
+  price moves.
+- **Timestamps are the weak point.** Three of four answers could not state a publication time.
+  A candidate from search therefore carries the tool's own clock time (when it asked), not the
+  page's.
+- **A search run days later is not the live case.** The index on the day may lag or lead what
+  it holds now. Only a live trigger, recorded with its clock time, measures the lead honestly;
+  that is what 6.3 sets up.
+
+**Decisions this idea needs Brian to change** (each is his; `docs/decisions.md`):
+
+1. *2026-10-27, "use only official feeds, APIs and filings; skip sites whose terms forbid
+   scraping, and skip paywalled articles."* A web search reads whatever the index returns.
+   Anthropic fetches the pages, not this PC, and the tool would store only the URL, the cited
+   snippet and the claim, but the spirit of the rule is about where facts come from. Keeping the
+   rule means `allowed_domains` set to the official list, which loses most of the lead (the
+   Nvidia lead came from Yahoo Finance). Question 6.
+2. *2026-11-10, "free tier news data is sufficient."* Web search is paid: US$10 per 1,000 plus
+   tokens. A monthly ceiling like the one on labels (`LABEL_MONTHLY_CEILING_USD`, default 10)
+   is the natural form. Question 6.
+3. *2026-10-27, "score headlines only; fetch and read the full article only when a headline is
+   high impact."* The search tool reads pages before any headline is scored. Covered by
+   question 6: a yes to search is a yes to this.
+4. *2026-11-10, "Waiting for price to change is already too late, ideally I want to catch the
+   signal before that."* Price and volume moves as a candidate raiser run against this. They are
+   still the cheapest live information and the only kind Hong Kong stocks have in session.
+   Question 7.
+5. *HKEX terms (finding 2026-11-10; "Skip HKEX" 2026-11-26).* Unchanged by default: the search
+   tool gets `blocked_domains: ["hkexnews.hk", "hkex.com.hk"]` so no claim rests on an HKEX
+   page. Brian may lift it; written permission from HKEX would reopen the feed itself.
+6. *Milestone 3 test rules (2026-11-10) and 2026-11-26 "shares never go to Telegram."*
+   Unchanged. A candidate is a signal only after the gates, and a share can confirm a candidate
+   but never alerts on its own.
+
+### 6.3 How a candidate is verified and timestamped, and how it joins the gates
+
+**The record.** One new table, `candidates`, in the news store (or a tracked CSV if the
+bench wants files): candidate id; `raised_at` (the tool's clock, UTC); kind (filing, move,
+share, search); symbols; the claim in one line; evidence (URLs, filing accession, the bar);
+the page's own time if it stated one; `first_tradable_at` (next bar or next open, the rule
+`reactions.py` already uses); `verify_by` (the horizon's deadline, below); status
+`unverified`, `confirmed`, `rejected`, `expired`; the confirming story id and `confirmed_at`.
+Nothing in it names a holding in a tracked file: it lives under `data/`, like the store.
+
+**Verification.** A watcher cycle checks open candidates against new stories:
+
+- *Confirmed* when a story linked to the same symbol (Task 5.2 links) arrives inside the
+  window and its Haiku label (Task 5.5) says relevant, same event type, and new, not repeat. An
+  EDGAR filing on the same symbol and matching 8-K item confirms a filing-kind candidate at once.
+  A research-inbox share about the same symbol confirms too (Brian is the source), but still
+  never alerts.
+- *Rejected* when the window closes with only "not relevant" or "repeat" labels, or when the
+  search's own claim is contradicted by a labelled story.
+- *Expired* when the window closes with no story at all. Expired is recorded, not deleted: a
+  candidate the news never mentioned is the clearest sign the live source is noise.
+
+**Windows by horizon** (section 4 gives the delays today): 1 hour: `verify_by` is 60 minutes
+after `raised_at`, and only fast sources (EDGAR, RSS, a trigger search) may confirm it; 1 day:
+the next close; 5 days: the next close too, the label the dashboard shows. A confirmation after
+`first_tradable_at` plus the window is logged "late" and never acts: the signal was no longer
+tradable. That is Brian's "acted upon within its associated timestamp" as a column, not a hope.
+
+**The same gates and the same live record.** The candidate stream is one more signal family
+in the ledger (section 3): "live-information lead", one row per kind. Filing and move kinds
+have history, so the bench can backtest them (EDGAR 8-K items since 2001 are in the store;
+bars since 2000). The search kind has no history, so it starts in the live record from day one
+and meets gates 2 to 5 on live cases only, once it has enough of them; until then it is
+unproven on the dashboard like everything else. A confirmed candidate from a proven family
+enters `config/signals.json` the same way as any promoted signal, and Telegram stays silent
+until then.
+
+### 6.4 Ways to build it, smallest first
+
+| | Option 1. Candidates from what the tool already has (recommended first) | Option 2. Option 1 plus a triggered web search | Option 3. Option 2 plus a scheduled sweep |
+|---|---|---|---|
+| Live information | EDGAR filings (60 s poll), in-session price and volume moves from the store, research-inbox shares | the same, and one Haiku 5.5 search question (at most 3 searches, HKEX domains blocked) when a candidate fires or a story is labelled high severity | the same, and one question per holding every N minutes in session |
+| News as verification | yes, as 6.3 | yes | yes |
+| Needs milestone 2 | the links (job 847) and labels (Task 5.5) for confirmation; until then confirmation is by symbol match only, marked so | the same | the same |
+| Cost | US$0 | estimated US$5 to 18 a month at 5 to 20 triggers a day, under a ceiling like the labels' | estimated US$30 a day on Haiku for 20 holdings every 15 minutes; about US$2 a day hourly |
+| Decisions to change | question 7 only (price moves as a raiser) | questions 6 and 7 | questions 6 and 7, and the cost allowance |
+| Effort | about 3 worker tasks: the table and move detector, the verifier in the watcher cycle, the live-record and ledger rows | 2 more: the search caller with ceiling and domain lists, the tests | 1 more: the scheduler |
+| What Brian learns | the lead of fast official sources and moves over news, measured live; whether "too late" (decision 4) is true for moves | whether a search adds lead the feeds lack, per US$ spent | whether a sweep catches what triggers miss, at the price above |
+
+**Recommendation.** Build option 1 inside the milestone 3 plan's first phase, beside the live
+record (question 4): it is the live record with a `raised_at` column and a verifier, costs
+nothing, and measures the lead that decides whether search is worth paying for. Build option 2
+behind a setting (off until question 6 is answered yes and a ceiling is set), so it is cheap to
+switch on. Option 3 only if option 2's live record shows a lead that triggers miss.
+
+**Fit with the Fable managing role (section 5).** Under C, the round review reads the
+candidate table with the ledger: the lead by kind, the confirmation rate, the cost per
+confirmed candidate; it writes the next round's search questions and trigger rules and puts
+any change of ceiling into the inbox. Under A or B the same reading happens in the session.
+In every form the search questions are text in a tracked file the review edits, so no
+worker invents a question Brian has not seen.
+
 ## Questions for Brian (also in `docs/inbox.md`)
 
 1. **May the story-linking job run now, ahead of the game jobs?** Default: yes, re-added with
    one thread, in the day.
 2. **May milestone 3's bench, table, round 1 and the live record start now, beside milestone 2?**
-   Default: yes; per-stock news signals still wait for milestone 2.
+   Default: yes; per-stock news signals still wait for milestone 2. The candidate table of
+   section 6 (option 1) joins the first phase.
 3. **Which form should the Fable managing role take?** Default: C, a recurring Fable "round
-   review" task; the orchestrator session stays the one contact.
+   review" task; the orchestrator session stays the one contact. In every form, the review also
+   owns the intelligence module's search questions and trigger rules (section 6.4).
 4. **Should the live record start now, before any signal is proven?** Default: yes; nothing is
-   sent.
+   sent. Each row also gets the candidate's `raised_at` and `confirmed_at` (section 6.3).
 5. **Will you start Futu OpenD again, or should Hong Kong hourly bars wait?** Default: you start
    it; a worker then checks the fetch.
+6. **May the tool search the web through Claude's web search tool, as paid live information
+   under a monthly ceiling?** Default: not yet; option 1 of section 6.4 runs first at US$0, and
+   the search caller is built behind a setting that stays off.
+7. **May a price or volume move raise a candidate, given your rule that waiting for price is
+   too late?** Default: yes, as a candidate only, so the live record can show whether moves
+   ever lead the news.
