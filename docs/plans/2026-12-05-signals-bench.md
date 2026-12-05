@@ -181,7 +181,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
   - Notes: horizons 1 hour, 1 day, 5 days; an event outside trading hours starts at the next
     open (`news/reactions.py` rule).
 
-- [ ] **Task 1.4: gate runner and `bench_cli`** (fable: purged splits, once-only hold-out and the gate-3 portfolio are open method choices) needs: Task 1.1, Task 1.2 <!-- task id=1.4 needs=1.1,1.2 model=fable -->
+- [x] **Task 1.4: gate runner and `bench_cli`** (fable: purged splits, once-only hold-out and the gate-3 portfolio are open method choices) needs: Task 1.1, Task 1.2 <!-- task id=1.4 needs=1.1,1.2 model=fable -->
   - Files: create `stock_advisor/bench/gates.py`, `stock_advisor/bench_cli.py`,
     `tests/test_bench_gates.py`; modify `stock_advisor/fees.py` (moomoo borrow rate, with its
     source page and date beside it)
@@ -288,7 +288,8 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     Haiku label, confirmation is by symbol match only and marked `match_only`.
   - Notes: reads bars through `price_store.read_bars`; no network call.
 
-- [ ] **Task 3.5: make the watcher changes live** (sonnet) needs: Task 3.1, Task 3.3, Task 3.4 <!-- task id=3.5 needs=3.1,3.3,3.4 -->
+- [x] **Task 3.5: make the watcher changes live** (sonnet) needs: Task 1.4, Task 3.1, Task 3.3, Task 3.4 (done 2026-12-06: main checkout was clean at origin/main e16ecf0; restart ready, first `cycle:` line 01:37:59; `select count(*) from candidates` = 0 at 01:40, the first `candidates:` line is still to appear within a day) <!-- task id=3.5 needs=1.4,3.1,3.3,3.4 -->
+  - Orchestrator, 2026-12-06: the watcher runs from the main checkout (`repo\stock_advisor`), where the slot 1 worker of Task 1.4 has uncommitted work, so that checkout was 4 commits behind and the first restart ran old code. This task now needs Task 1.4: when its worker has pushed, the checkout is current. Before restarting, check `git -C` that checkout is at `origin/main` with no uncommitted change; if it is not, do not touch it: end blocked and say so.
   - Files: none new; `docs/known-issues.md` if a trap turns up
   - Done when: the watcher runs the new code: `svc.ps1 restart -Project stock -Service watcher`
     returns ready, and `watcher_log.txt` shows a `cycle:` line after the restart and, within a

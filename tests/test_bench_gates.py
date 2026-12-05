@@ -1,0 +1,272 @@
+"""The gate runner on synthetic data (Task 1.4). No file outside tmp_path, no network."""
+
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from stock_advisor import fees
+from stock_advisor.bench import gates, ledger
+from stock_advisor.bench.config import HOLDOUT_START
+from stock_advisor.bench.signals import REGISTRY, Signal, _planted, _random, synthetic_table
+from stock_advisor.bench_cli import main
+
+HORIZON = "5d"
+
+
+@pytest.fixture(scope="module")
+def table():
+    return synthetic_table(n_symbols=30, start="2017-01-01", end="2026-06-30", seed=1)
+
+
+@pytest.fixture
+def led(tmp_path):
+    path = tmp_path / "signals.csv"
+    path.write_text(",".join(ledger.COLUMNS) + "\n", encoding="utf-8")
+    return path
+
+
+def plan(led, signal, variant="a", horizon=HORIZON, reason="a reason", **kw):
+    return ledger.append_planned(signal.name, signal.family, variant, horizon, "watchlist", reason,
+                                 path=led, transactions_path=led.parent / "no-transactions.csv", **kw)
+
+
+def planted(strength=0.8, pairs=False, name="planted"):
+    return Signal(name=name, family="synthetic", pairs=pairs,
+                  variants={"a": _planted(strength, 1), "b": _planted(strength * 0.9, 2)})
+
+
+def run(signal, led, table, tmp_path, variant="a", **kw):
+    return gates.run_gates(signal, variant, HORIZON, table, led, tmp_path / "out", **kw)
+
+
+# --- Gate 1 -------------------------------------------------------------------------------------
+
+def test_gate1_refuses_signal_without_planned_row(table, led, tmp_path):
+    result = run(planted(), led, table, tmp_path)
+    assert result.stopped_at == 1
+    assert [r.gate for r in result.rows] == [1]
+    assert result.report_path.exists()
+    assert "Stopped at gate 1" in result.report_path.read_text(encoding="utf-8")
+
+
+def test_gate1_refuses_empty_reason(table, led, tmp_path):
+    sig = planted()
+    plan(led, sig, reason="")
+    assert run(sig, led, table, tmp_path).stopped_at == 1
+
+
+def test_gate1_row_with_other_variant_or_horizon_does_not_count(table, led, tmp_path):
+    sig = planted()
+    plan(led, sig, variant="b")
+    plan(led, sig, horizon="1d")
+    assert run(sig, led, table, tmp_path).stopped_at == 1
+
+
+# --- Gate 2 -------------------------------------------------------------------------------------
+
+def test_non_overlapping_periods_step_by_horizon(table):
+    sig = planted()
+    insample, _ = gates.split_holdout(table, HORIZON)
+    panel = gates.non_overlapping(gates.make_panel(insample, sig.variants["a"](table, HORIZON), HORIZON), HORIZON)
+    dates = pd.DatetimeIndex(panel.dates)
+    sessions = pd.DatetimeIndex(sorted(insample["date"].unique()))
+    positions = sessions.get_indexer(dates)
+    assert (np.diff(positions) == 5).all()
+    assert len(panel.dates) == len(sessions[::5])
+
+
+def test_random_signal_fails_gate2_and_report_has_one_row_per_gate(table, led, tmp_path):
+    sig = Signal(name="noise", family="synthetic", variants={"a": _random(7)})
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    assert result.stopped_at == 2
+    assert [r.gate for r in result.rows] == [1, 2]
+    text = result.report_path.read_text(encoding="utf-8")
+    assert "| 2 |" in text and "| 3 |" not in text and "FAIL" in text
+    row = ledger.read_rows(led)[0]
+    assert row["status"] == "failed" and row["gate_reached"] == "2" and row["report_path"]
+
+
+# --- Gate 3 -------------------------------------------------------------------------------------
+
+def test_default_cost_is_the_dearer_broker_on_the_smallest_trade():
+    for market in ("HK", "US"):
+        price, shares = gates.DEFAULT_TRADE[market]
+        dearest = max(fees.round_trip_pct(b, market, "stock", price, shares) for b in fees.BROKERS)
+        assert gates.default_cost_pct(market, "buy") + gates.default_cost_pct(market, "sell") == pytest.approx(dearest)
+    assert gates.DEFAULT_TRADE["HK"][0] * gates.DEFAULT_TRADE["HK"][1] == 10_000
+
+
+def test_period_returns_buys_top_group_against_universe_minus_turnover_cost():
+    # 10 stocks, 2 periods; scores pick the two best forward returns each period.
+    fwd = np.array([[0.10, 0.08, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.05, -0.05],
+                    [0.10, 0.08, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.05, -0.05]])
+    score = np.array([np.arange(10, 0, -1.0), np.r_[np.arange(2, 0, -1.0), 0, 0, 0, 0, 0, 0, 0, 0]])
+    score[1, 2] = 5  # period 2: stock 3 replaces stock 2 in the top group
+    panel = gates.Panel(np.arange(2), np.array([f"s{i}" for i in range(10)]), np.array(["HK"] * 10), score, fwd)
+    net = gates.period_returns(panel, 0.2)
+    buy, sell = gates.default_cost_pct("HK", "buy"), gates.default_cost_pct("HK", "sell")
+    expected0 = (0.10 + 0.08) / 2 - 0.008 - 2 * buy / 2 / 100  # whole group bought
+    expected1 = (0.10 + 0.0) / 2 - 0.008 - (buy + sell) / 2 / 100  # one in, one out
+    assert net[0] == pytest.approx(expected0) and net[1] == pytest.approx(expected1)
+
+
+def test_purged_splits_do_not_overlap_and_purge_around_test_blocks():
+    splits = gates.purged_splits(120)
+    assert len(splits) == 15
+    for train, test in splits:
+        assert not set(train) & set(test)
+        for t in test:
+            assert t - 1 not in train or t - 1 in test  # the period before a test block is purged
+            # the 1% embargo (2 periods) after a test block is purged too
+            assert all(p not in train or p in test for p in (t + 1, t + 2)) or t + 1 in test
+    # every period is held out in exactly C(5,1) = 5 splits
+    counts = np.zeros(120)
+    for _, test in splits:
+        counts[test] += 1
+    assert (counts == 5).all()
+
+
+def test_gate3_deflates_by_ledger_tries_and_first_tradable_open(table, led, tmp_path):
+    sig = planted(0.8)
+    plan(led, sig)
+    # Other families already tried: the deflation benchmark rises with them.
+    for fam in ("price", "insider", "short"):
+        ledger.append_planned(f"{fam}_sig", fam, "v", "1d", "watchlist", "r", path=led,
+                              transactions_path=led.parent / "none.csv")
+    result = run(sig, led, table, tmp_path)
+    row3 = next(r for r in result.rows if r.gate == 3)
+    assert "4 tries" in row3.check
+    assert result.details["dsr"] <= 1.0 and result.stopped_at in (None, 4, 5)
+    # Forward returns in the table run from the next open (first tradable price).
+    one = table[table["symbol"] == table["symbol"].iloc[0]].reset_index(drop=True)
+    assert one["fwd_5d"].iloc[0] == pytest.approx(one["open"].iloc[6] / one["open"].iloc[1] - 1)
+
+
+def test_deflation_lowers_the_pass_probability():
+    rng = np.random.default_rng(0)
+    r = rng.normal(0.002, 0.01, 400)
+    one, _, _ = gates.deflated_sharpe(r, 1)
+    many, _, _ = gates.deflated_sharpe(r, 50)
+    assert many < one
+
+
+def test_pairs_signal_reports_long_short_apart_with_borrow_interest(table, led, tmp_path):
+    sig = planted(0.8, pairs=True)
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    rows3 = [r for r in result.rows if r.gate == 3]
+    assert len(rows3) == 3
+    assert "buy-only" in rows3[0].check and "long-short" in rows3[1].check
+    assert "3.0%/yr assumed" in rows3[1].check and rows3[2].passed is None and "6.8%" in rows3[2].check
+    assert "sharpe_long_short" in result.details
+    assert fees.borrow_interest(10_000, 7, "HK") == pytest.approx(10_000 * 0.03 * 7 / 365)
+    assert fees.borrow_interest(10_000, 7, "US") == pytest.approx(10_000 * 0.03 * 7 / 360)
+
+
+def test_long_short_charges_both_legs_and_the_loan():
+    fwd = np.array([[0.1, 0.0, 0.0, 0.0, -0.1]] * 2)
+    score = np.array([[5.0, 4, 3, 2, 1]] * 2)
+    panel = gates.Panel(np.arange(2), np.array(list("abcde")), np.array(["US"] * 5), score, fwd)
+    loan = np.full(5, 0.05)  # percent per period
+    ls = gates.period_returns(panel, 0.2, long_short=True, borrow=loan)
+    buy, sell = gates.default_cost_pct("US", "buy"), gates.default_cost_pct("US", "sell")
+    assert ls[0] == pytest.approx(0.2 - (buy + sell) / 100 - 0.0005)
+    assert ls[1] == pytest.approx(0.2 - 0.0005)  # no turnover, loan still paid
+
+
+# --- Gate 4 -------------------------------------------------------------------------------------
+
+def test_gate4_checks_halves_markets_double_cost_and_pbo(table, led, tmp_path):
+    sig = planted(0.8)
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    checks = [r.check for r in result.rows if r.gate == 4]
+    assert any("first half" in c for c in checks) and any("second half" in c for c in checks)
+    assert any("HK only" in c for c in checks) and any("US only" in c for c in checks)
+    assert any("double the cost" in c for c in checks)
+    assert any("overfitting probability across 2 variants" in c for c in checks)
+
+
+def test_gate4_fails_when_edge_is_below_double_cost(table, led, tmp_path):
+    sig = planted(0.45)
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    assert result.stopped_at == 4
+    failed = [r for r in result.rows if r.passed is False]
+    assert failed and "double the cost" in failed[0].check
+
+
+def test_one_variant_pbo_is_reported_not_failed(table, led, tmp_path):
+    sig = Signal(name="single", family="synthetic", variants={"a": _planted(0.8, 1)})
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    pbo = next(r for r in result.rows if "overfitting" in r.check)
+    assert pbo.passed is None and "one variant" in pbo.value
+
+
+# --- Gate 5 -------------------------------------------------------------------------------------
+
+def test_holdout_split_leaks_nothing_either_way(table):
+    insample, holdout = gates.split_holdout(table, HORIZON)
+    start = pd.Timestamp(HOLDOUT_START)
+    assert (pd.to_datetime(holdout["date"]) >= start).all()
+    # The in-sample forward window (open at t+1 to open at t+6) ends before the hold-out.
+    for symbol, group in table.groupby("symbol"):
+        group = group.reset_index(drop=True)
+        last = insample[insample["symbol"] == symbol]["date"].max()
+        pos = group.index[group["date"] == last][0]
+        assert group["date"].iloc[pos + 6] < start
+        assert group["date"].iloc[pos + 7] >= start
+
+
+def test_planted_signal_passes_all_gates_and_opens_holdout_once(table, led, tmp_path, caplog):
+    sig = planted(0.9)
+    row_id = plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    assert result.stopped_at is None, [(r.check, r.value) for r in result.rows]
+    assert [r.gate for r in result.rows][-1] == 5
+    row = ledger.read_rows(led)[0]
+    assert row["status"] == "passed" and row["gate_reached"] == "5" and row["holdout_opened_at"]
+    text = result.report_path.read_text(encoding="utf-8")
+    assert "All five gates passed" in text and "flatters the past" in text
+
+    # A second test of the same variant (new row, same variant text) may not open it again.
+    second = plan(led, sig, new_variant=True)
+    assert second != row_id
+    result2 = run(sig, led, table, tmp_path, now=datetime(2026, 12, 7, 9, 0))
+    assert result2.stopped_at == 5
+    last = result2.rows[-1]
+    assert last.passed is False and "already opened" in last.value
+    assert "already opened" in caplog.text
+    assert ledger.read_rows(led)[1]["holdout_opened_at"] == ""
+
+
+# --- CLI ------------------------------------------------------------------------------------------
+
+def test_cli_dry_run_writes_report_and_stops_at_first_fail(tmp_path, capsys):
+    code = main(["run", "--signal", "synthetic_random", "--dry-run", "--out", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 1 and "stopped at gate 2" in out
+    report = next(tmp_path.glob("*-synthetic_random.md"))
+    text = report.read_text(encoding="utf-8")
+    assert text.count("\n| 1 |") == 1 and text.count("\n| 2 |") == 1 and "| 3 |" not in text
+    assert "dry run" in text and "| Pass mark |" in text
+
+
+def test_cli_plan_writes_ledger_row(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(ledger, "DATA_TRANSACTIONS_PATH", tmp_path / "none.csv")
+    led = tmp_path / "signals.csv"
+    led.write_text(",".join(ledger.COLUMNS) + "\n", encoding="utf-8")
+    code = main(["plan", "--signal", "synthetic_planted", "--variant", "ic80", "--reason", "proof",
+                 "--ledger", str(led)])
+    assert code == 0 and ledger.read_rows(led)[0]["status"] == "planned"
+    assert main(["plan", "--signal", "synthetic_planted", "--variant", "ic80", "--reason", "proof",
+                 "--ledger", str(led)]) == 2
+
+
+def test_registry_holds_only_synthetic_signals():
+    assert set(REGISTRY) == {"synthetic_random", "synthetic_planted", "synthetic_planted_pairs"}
+    assert REGISTRY["synthetic_planted_pairs"].pairs
