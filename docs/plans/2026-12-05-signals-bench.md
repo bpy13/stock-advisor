@@ -332,7 +332,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     `HKQ_RUN_DIR`; Task 4.2b copies them into the repo. Hold-out opens only for a signal that
     passed gates 2 to 4.
 
-- [ ] **Task 4.2b: report round 1, price and slow signals** (sonnet) needs: Task 4.2a (waiting: job 895, check with `jobq.ps1 status 895`; output `jobq.ps1 log 895`; results in the job's run folder `HKQ_RUN_DIR`: `result.md`, `signals.csv` (the ledger copy with every round 1 row filled in), one `2026-12-<dd>-<signal>.md` per signal) <!-- task id=4.2b needs=4.2a wait=job:895 -->
+- [ ] **Task 4.2b: report round 1, price and slow signals** (sonnet) needs: Task 4.2a <!-- task id=4.2b needs=4.2a -->
   - Files: copy the job's study results into `docs/study-results/`; `docs/ledger/signals.csv`
     results filled in; `docs/board/<date>-4.2b.md`
   - Done when: each round 1 ledger row is `passed`, `failed` (with the gate it failed) or
