@@ -12,6 +12,13 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
 - Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
 
+**Should the news model also stop suggesting "add" (buy more), now that it no longer suggests selling?** (requests Task R13, 2026-12-05)
+- What it is: the news model predicts each stock's move over the next day from similar past news. Since today it never says "reduce" (sell). When it predicts a rise of 1.5% or more, it still says "add". Once the backtest proves the model for that stock, "add" also moves the report's signal one step up (SELL to HOLD, HOLD to BUY).
+- Example: a story about a chip export deal makes the model predict +2.0% for 0700.HK tomorrow. The alert and dashboard say "action: add" with "exit within 1–3 days". If the model were proven for 0700.HK, the report's HOLD would become BUY.
+- Why it matters: if you want no trading advice from news at all, "add" is the same kind of advice in the other direction. If you only distrust the sell side, keeping "add" leaves the buy hints you get today.
+- Options: **Default:** (a) keep "add" as it is. Or (b) remove "add" too, so news only shows the predicted move, with no action and no signal change.
+- Checked: the code paths (alerts, report, dashboard, news CLI) and tests. Inferred: nothing else reads the action.
+
 ## Answered
 
 **How does Brian approve a drafted idea, and may the real run send the drafts to his phone?** (requests Task R7, 2026-11-29)

@@ -48,8 +48,8 @@ NO_NEWS = "—"  # shown when a symbol has no current news event
 NEWS_LOOKBACK_HOURS = 24
 
 # A proven news action moves the price-based action one step; an unproven one never does.
+# Never toward SELL: the news model gives no sell advice (Brian, decision 2026-12-05).
 _PROVEN_STEP = {
-    "reduce": {"BUY": "HOLD", "HOLD": "SELL"},
     "add": {"SELL": "HOLD", "HOLD": "BUY"},
 }
 
@@ -97,7 +97,7 @@ def news_outlooks(
 
 
 def format_news_cell(category: str, outlook) -> str:
-    """e.g. "⚠ war_conflict: −2.1% 1d (unproven)" or "war_conflict: −2.1% 1d (proven: reduce)"."""
+    """e.g. "⚠ war_conflict: −2.1% 1d (unproven)" or "war_conflict: +2.1% 1d (proven: add)"."""
     text = f"{category}: {_signed_pct(outlook.predicted_action_move)} 1d"
     if outlook.action_proven:
         return f"{text} (proven: {outlook.action})"

@@ -79,7 +79,8 @@ def test_report_with_history_shows_everything(tmp_path):
     assert "sources: guardian" in text
     assert text.count("    20") >= 5  # five similar past events, each starting with its date
     assert "^GSPC: 1m" in text and "1h" in text and "1d" in text and "80% range" in text
-    assert "action: reduce" in text and UNPROVEN in text
+    assert "action: hold" in text and UNPROVEN in text
+    assert "reduce" not in text and "exit within" not in text  # no sell advice from news
     assert "window:" in text
     assert "fitted target/horizon pairs" in text
 
@@ -89,7 +90,7 @@ def test_proven_target_drops_the_warning_on_the_action_line(tmp_path):
     reactions = seed_store(db)
     proven = [(t, h) for t in ("^GSPC", "^HSI") for h in ("1m", "1h", "1d")]
     _, text = run_cli(db, [], reactions, proven=proven)
-    assert "action: reduce" in text
+    assert "action: hold" in text and "reduce" not in text
     assert UNPROVEN not in text
 
 

@@ -11,7 +11,13 @@ from tg_bot import Outbox
 from tg_bot.transport import TelegramError
 
 from stock_advisor.news import notify
-from stock_advisor.news.analysis import EventAnalysis, HorizonForecast, TargetOutlook
+from stock_advisor.news.analysis import (
+    NO_SELL_WINDOW,
+    EventAnalysis,
+    HorizonForecast,
+    TargetOutlook,
+    decide_action,
+)
 from stock_advisor.news.store import NewsStore
 
 TOKEN = "123456:SECRET-TOKEN-VALUE"
@@ -61,8 +67,8 @@ def outlook(target, move, proven=True):
     o = TargetOutlook(target)
     o.forecasts = {"1m": forecast("1m", move / 10, proven), "1h": forecast("1h", move / 3, proven),
                    "1d": forecast("1d", move, proven)}
-    o.action, o.action_proven, o.has_prediction = "reduce", proven, True
-    o.window_text = "sell within 2 h of the event"
+    o.action, o.action_proven, o.has_prediction = decide_action(move), proven, True
+    o.window_text = NO_SELL_WINDOW if move < 0 else "exit within 2 h"
     return o
 
 
@@ -98,7 +104,8 @@ def test_message_has_badge_headline_link_sources_and_only_strong_targets():
     assert "sources: guardian, rss:BBC World" in text
     assert "^GSPC: 1m -0.20% (-1.20% to +0.80%) | 1h -0.67%" in text
     assert "1d -2.00% (-3.00% to -1.00%)" in text
-    assert "action: reduce (unproven); window: sell within 2 h of the event" in text
+    assert f"action: hold (unproven); window: {NO_SELL_WINDOW}" in text
+    assert "reduce" not in text and "exit within" not in text  # no sell advice from news
     assert "^HSI" not in text  # 0.1% move is below the threshold
 
 
