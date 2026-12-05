@@ -5,14 +5,6 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 
 ## Open
 
-**Is milestone 2, the news watch that filters, reached?** (news-watch plan, Task 8.4, 2026-12-05)
-- Card sent 2026-12-05, in the orchestrator chat.
-- What it is: the end-of-run review (`docs/reviews/2026-12-05-news-watch.md`) checked the milestone's six lines against the live store. Five are met in code and data; the sixth (your research-inbox shares feeding the watch) is built and guarded but its live check, Task 9.3, waits for you to share three posts tagged `stock`. Four plain bugs found by the review are fixed; nine judgment calls sit in `docs/open-items.md`.
-- Example: of 2.22 million stored stories, 137,654 are linked to a stock or driver and the rest dropped; 137,615 linked stories carry a Claude Haiku label (US$7.12 in total this month, US$7.04 of it the approved history run). The News tab shows them per target with severity, event type and new-or-repeat. Your 5 earlier shares sit in the store as `research_inbox`, 2 linked and 3 dropped.
-- Why it matters: when you say the milestone is reached, workers move to milestone 3 (signals and their honest test) and stop building toward this one. If you want any judgment call fixed first (the two largest: Yahoo search stories count as linked even when no company name appears in them, and duplicate headlines show several times in the News tab), say which, and it becomes a task before the milestone closes.
-- Options: **Default:** (a) reached; Task 9.3's live check stays open as a carry-over and the judgment calls go to milestone 3's backlog. Or (b) reached once Task 9.3 passes. Or (c) not yet: name the open-items entries to fix first.
-- Checked: the store counts, the watcher log, the code paths and the tests (the test job result is in the Task 8.4 board file). Inferred: nothing.
-
 **May the news watcher be restarted so it uses the new Telegram code?** (requests Task R9, 2026-12-04)
 - What it is: the alerts and the 11:00 digest now send through the shared `tg-bot` package (pushed; 686 tests and lint pass). The running watcher still holds the old code. A worker's command to stop and restart it was refused, as CLAUDE.md says.
 - Example: you run `powershell -File scripts\restart_watcher.ps1`. It stops the task, starts it and waits up to 6 minutes for a "cycle:" line. The next real alert or digest then goes out through `tg-bot`, and the waiting old outbox file moves into the new folder.
@@ -20,16 +12,9 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
 - Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
 
-**May the tool search the web through Claude's web search tool, as paid live information under a monthly ceiling?** (requests Task R17, 2026-12-05)
-- Card sent 2026-12-05, in the orchestrator chat.
-- What it is: your idea of 5 Dec, an intelligence module that collects live information first and uses news as the verification, is written up as section 6 of `docs/proposals/2026-12-05-main-module-and-experiments.md`. One kind of live information is a Claude agent that searches the web when live information arrives (a filing, an official feed item, your share, a high-severity story); a price move never triggers it. Anthropic runs the search and returns cited snippets; this PC fetches no page. Your rules of 27 Oct (official feeds only, headlines only) and 10 Nov (free-tier news is enough) would both change.
-- Example: on 24 Nov the store's first story on Nvidia's 5% drop was the Guardian live blog at 15:36 UTC. A search today found a Yahoo Finance live-blog entry stamped 14:37 UTC, 59 minutes earlier. The sample of 4 questions cost US$0.54 on Sonnet 5.5 (14 to 26 seconds each); on Haiku 5.5 the same would be an estimated US$0.015 to 0.06 a question, so 5 to 20 triggered questions a day is about US$5 to 18 a month. A sweep of every holding every 15 minutes would be about US$30 a day.
-- Why it matters: without search, live information is filings, official feeds and your shares (all US$0); price moves only add weight to a candidate. For Hong Kong stocks in session that leaves only the HKMA, SFC, news.gov.hk and RTHK feeds and your shares. With it, the tool can reach company releases and finance live blogs the feeds miss, at the cost above and with sites the project does not choose (HKEX pages would be blocked by default). Three of the four sample answers could not state a page's publication time, so a search candidate is timestamped by the tool's own clock.
-- Options: **Default:** (a) not yet: build the candidate table and verifier first at US$0 (section 6.4, option 1), and the search caller behind a setting that stays off until you say so. Or (b) yes, triggered searches only, Haiku 5.5, HKEX domains blocked, under a monthly ceiling you name (US$10 suggested). Or (c) yes, restricted to the official domains already in the feeds (keeps the 27 Oct rule; loses most of the lead). Or (d) no search at all.
-- Checked: the sample's four calls, token counts and cost; the price page (US$10 per 1,000 searches plus tokens); the store's first-story times. Inferred: Haiku costs, triggers per day, the 59-minute lead holding on other days.
-
 **Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
+- Brian (2026-12-06): "The Fable session plan to test, that's the whole point." (not yet an option: the orchestrator asked whether the recurring Fable round review (c) is what he means, or a standing Fable session (b).)
 - What it is: you asked for a Fable session that manages the main module with an open mind, arranging helpers for research and experiments. The orchestrator session already runs on Fable. The proposal (section 5) gives three forms: A, the orchestrator session also leads stock research; B, a second standing Fable session pinned to stock; C, a recurring Fable "round review" worker task that reads the results, writes the next round's tasks and puts promotion choices into the inbox.
 - Example: under C, when round 1 finishes, a Fable worker runs for about 25 minutes (the measured median of Fable runs), judges the gate reports, writes round 2 into the plan and re-adds itself; you get one card per round.
 - Why it matters: B gives you a chat you can talk to about strategy but brings back a pinned session (retired 26 Nov) and a second editor of the plan; C costs an estimated 0.5 to 1.5 Fable hours a week and keeps one contact session; A loads the orchestrator session further.
@@ -51,14 +36,6 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Why it matters: the 16 Nov decision said the orchestrator checks after 1 Dec that a Futu fetch still works, and you install the Futu desktop app for a passkey only if it fails. It has failed.
 - Options: **Default:** (a) you open Futu OpenD and log in; a worker then checks one fetch and the next night's refresh. Or (b) Hong Kong hourly bars wait; milestone 3 tests daily horizons for Hong Kong only. Or (c) a worker investigates the cause first (read-only) and reports.
 - Checked: `recorder_log.txt` lines and the store file dates. Inferred: that OpenD not running is the cause (not tested with the Futu client, which a worker may not log into).
-
-**Should the news model also stop suggesting "add" (buy more), now that it no longer suggests selling?** (requests Task R13, 2026-12-05)
-- Card sent 2026-12-05, in the orchestrator chat.
-- What it is: the news model predicts each stock's move over the next day from similar past news. Since today it never says "reduce" (sell). When it predicts a rise of 1.5% or more, it still says "add". Once the backtest proves the model for that stock, "add" also moves the report's signal one step up (SELL to HOLD, HOLD to BUY).
-- Example: a story about a chip export deal makes the model predict +2.0% for 0700.HK tomorrow. The alert and dashboard say "action: add" with "exit within 1–3 days". If the model were proven for 0700.HK, the report's HOLD would become BUY.
-- Why it matters: if you want no trading advice from news at all, "add" is the same kind of advice in the other direction. If you only distrust the sell side, keeping "add" leaves the buy hints you get today.
-- Options: **Default:** (a) keep "add" as it is. Or (b) remove "add" too, so news only shows the predicted move, with no action and no signal change.
-- Checked: the code paths (alerts, report, dashboard, news CLI) and tests. Inferred: nothing else reads the action.
 
 ## Answered
 
@@ -274,3 +251,30 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) approve as written, with its five defaults. Or (b) approve, with changes to named defaults. Or (c) hold it until milestone 2 is done.
 - Checked: the measured run times and timings in the plan's "Time estimate". Inferred: the event study's length (30 to 60 minutes, not measured).
 - Brian (2026-12-05): "approve stock" (option (a), the Default: approved as written, with its five defaults; orchestrator's note).
+
+**Is milestone 2, the news watch that filters, reached?** (news-watch plan, Task 8.4, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: the end-of-run review (`docs/reviews/2026-12-05-news-watch.md`) checked the milestone's six lines against the live store. Five are met in code and data; the sixth (your research-inbox shares feeding the watch) is built and guarded but its live check, Task 9.3, waits for you to share three posts tagged `stock`. Four plain bugs found by the review are fixed; nine judgment calls sit in `docs/open-items.md`.
+- Example: of 2.22 million stored stories, 137,654 are linked to a stock or driver and the rest dropped; 137,615 linked stories carry a Claude Haiku label (US$7.12 in total this month, US$7.04 of it the approved history run). The News tab shows them per target with severity, event type and new-or-repeat. Your 5 earlier shares sit in the store as `research_inbox`, 2 linked and 3 dropped.
+- Why it matters: when you say the milestone is reached, workers move to milestone 3 (signals and their honest test) and stop building toward this one. If you want any judgment call fixed first (the two largest: Yahoo search stories count as linked even when no company name appears in them, and duplicate headlines show several times in the News tab), say which, and it becomes a task before the milestone closes.
+- Options: **Default:** (a) reached; Task 9.3's live check stays open as a carry-over and the judgment calls go to milestone 3's backlog. Or (b) reached once Task 9.3 passes. Or (c) not yet: name the open-items entries to fix first.
+- Checked: the store counts, the watcher log, the code paths and the tests (the test job result is in the Task 8.4 board file). Inferred: nothing.
+- Brian (2026-12-06): "reached" (option (a): Task 9.3's live check carries over and the judgment calls go to milestone 3's backlog; he was told his five shares of 28-29 Nov are in the store, 2 linked and 3 dropped, none sent to Telegram; orchestrator's note).
+
+**May the tool search the web through Claude's web search tool, as paid live information under a monthly ceiling?** (requests Task R17, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: your idea of 5 Dec, an intelligence module that collects live information first and uses news as the verification, is written up as section 6 of `docs/proposals/2026-12-05-main-module-and-experiments.md`. One kind of live information is a Claude agent that searches the web when live information arrives (a filing, an official feed item, your share, a high-severity story); a price move never triggers it. Anthropic runs the search and returns cited snippets; this PC fetches no page. Your rules of 27 Oct (official feeds only, headlines only) and 10 Nov (free-tier news is enough) would both change.
+- Example: on 24 Nov the store's first story on Nvidia's 5% drop was the Guardian live blog at 15:36 UTC. A search today found a Yahoo Finance live-blog entry stamped 14:37 UTC, 59 minutes earlier. The sample of 4 questions cost US$0.54 on Sonnet 5.5 (14 to 26 seconds each); on Haiku 5.5 the same would be an estimated US$0.015 to 0.06 a question, so 5 to 20 triggered questions a day is about US$5 to 18 a month. A sweep of every holding every 15 minutes would be about US$30 a day.
+- Why it matters: without search, live information is filings, official feeds and your shares (all US$0); price moves only add weight to a candidate. For Hong Kong stocks in session that leaves only the HKMA, SFC, news.gov.hk and RTHK feeds and your shares. With it, the tool can reach company releases and finance live blogs the feeds miss, at the cost above and with sites the project does not choose (HKEX pages would be blocked by default). Three of the four sample answers could not state a page's publication time, so a search candidate is timestamped by the tool's own clock.
+- Options: **Default:** (a) not yet: build the candidate table and verifier first at US$0 (section 6.4, option 1), and the search caller behind a setting that stays off until you say so. Or (b) yes, triggered searches only, Haiku 5.5, HKEX domains blocked, under a monthly ceiling you name (US$10 suggested). Or (c) yes, restricted to the official domains already in the feeds (keeps the 27 Oct rule; loses most of the lead). Or (d) no search at all.
+- Checked: the sample's four calls, token counts and cost; the price page (US$10 per 1,000 searches plus tokens); the store's first-story times. Inferred: Haiku costs, triggers per day, the 59-minute lead holding on other days.
+- Brian (2026-12-06): "It's fine to spend money on web search with the monthly API quota from Ultra plan" (option (b): triggered searches only, Haiku 5.5, HKEX domains blocked; ceiling US$10 a month, the card's suggested figure, until he names another; orchestrator's note).
+
+**Should the news model also stop suggesting "add" (buy more), now that it no longer suggests selling?** (requests Task R13, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: the news model predicts each stock's move over the next day from similar past news. Since today it never says "reduce" (sell). When it predicts a rise of 1.5% or more, it still says "add". Once the backtest proves the model for that stock, "add" also moves the report's signal one step up (SELL to HOLD, HOLD to BUY).
+- Example: a story about a chip export deal makes the model predict +2.0% for 0700.HK tomorrow. The alert and dashboard say "action: add" with "exit within 1–3 days". If the model were proven for 0700.HK, the report's HOLD would become BUY.
+- Why it matters: if you want no trading advice from news at all, "add" is the same kind of advice in the other direction. If you only distrust the sell side, keeping "add" leaves the buy hints you get today.
+- Options: **Default:** (a) keep "add" as it is. Or (b) remove "add" too, so news only shows the predicted move, with no action and no signal change.
+- Checked: the code paths (alerts, report, dashboard, news CLI) and tests. Inferred: nothing else reads the action.
+- Brian (2026-12-06): "keep the add advice for when I have cash flow as I decided earlier on" (option (a), the Default).
