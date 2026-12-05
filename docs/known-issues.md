@@ -218,7 +218,7 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 ## Round 1 summary (Task 4.4, 2026-12-06)
 - **`ideas_cli suggest` needs the API key.** A worker checkout has no `.env`, so the call fails there; run it in the project folder (slot 1). The research-inbox path from a worktree was fixed by requests Task R25.
 - **Gate 3 printed "Sharpe n/a" for four rows that cleared gate 2** (L0007, L0011, L0012, L0013; job 895). Cause (requests Task R26): the price store holds opens of 0 for 2800.HK on 19 days in 2009, so `fwd_1d`/`fwd_5d` were inf (entry at 0) or -100% (exit at 0); one inf period made the Sharpe NaN. `table.price_columns` now gives no forward return at an open of 0 or below. The four rows reran gates 1 to 3 on job 895's table with the fix and all fail gate 3 on costs (ledger notes dated 2026-12-06).
-- **`data/bench/table_1d.parquet` still holds the bad 2800.HK returns until it is rebuilt** (`python -m stock_advisor.bench.table`, slot 1). Round 1's other gate 3 rows (12-1 winners, SFC short, 8-K) ran on it with the -100% values; they were not rerun. `hourly_columns` has no such guard yet (hourly bars not checked for zero opens).
+- **`data/bench/table_1d.parquet` was rebuilt on 2026-12-06 (requests Task R27) and holds no inf.** Round 1's other gate 3 rows (12-1 winners, SFC short, 8-K) ran on it with the -100% values; they were not rerun. `hourly_columns` has no zero-open guard; checked 2026-12-06: no hourly bar has an open of 0 or below.
 - **No plotting library in `stock_advisor`** (no matplotlib, no kaleido for plotly). Round summary charts are hand-written SVG.
 
 ## Pre-release review of the signals bench (Task 5.1, 2026-12-06)
