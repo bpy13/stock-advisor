@@ -379,7 +379,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
   - Done when: the pre-release-reviewer report on this plan's commit range is handled: plain
     bugs fixed and their tests pass; full suite and `ruff check .` pass in the queue test job.
 
-- [ ] **Task 5.2: rerun the market news event study after the gap fix** (opus) needs: Task 5.1 <!-- task id=5.2 needs=5.1 model=opus -->
+- [x] **Task 5.2: rerun the market news event study after the gap fix** (opus) needs: Task 5.1 (done 2026-12-06, slot 1: job 917 reported in `docs/study-results/2026-12-06-market-news-events-rerun.md`; 0 of 80 daily rows pass, the 19 first-run passes are gone; L0037 to L0156 corrected, no new try; round 1 summary now 112 failed, 44 skipped) <!-- task id=5.2 needs=5.1 model=opus -->
   - Why: the Task 5.1 review found that every event-study CAR carried minus the mean overnight
     gap (about -0.0005 a day on ^HSI); the 19 rows of L0037 to L0156 that passed gate 2 show that
     bias, not news. Task 5.1 fixed `bench/event_study.py` and date-only starts in
