@@ -28,14 +28,6 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) not yet: build the candidate table and verifier first at US$0 (section 6.4, option 1), and the search caller behind a setting that stays off until you say so. Or (b) yes, triggered searches only, Haiku 5.5, HKEX domains blocked, under a monthly ceiling you name (US$10 suggested). Or (c) yes, restricted to the official domains already in the feeds (keeps the 27 Oct rule; loses most of the lead). Or (d) no search at all.
 - Checked: the sample's four calls, token counts and cost; the price page (US$10 per 1,000 searches plus tokens); the store's first-story times. Inferred: Haiku costs, triggers per day, the 59-minute lead holding on other days.
 
-**May a price or volume move raise a candidate, given your rule that waiting for price is too late?** (requests Task R17, 2026-12-05)
-- Card sent 2026-12-05, in the orchestrator chat.
-- What it is: on 10 Nov you said "Waiting for price to change is already too late, ideally I want to catch the signal before that". In the intelligence module a candidate is not a signal: it is a timestamped note that something happened, which the news must confirm before it can act. An in-session price or volume move is the cheapest live information, and the only kind Hong Kong stocks have in session (HKEX filings are off limits and the search found no datable Hong Kong company news).
-- Example: at 10:05 Hong Kong time a holding falls 4% on five times its usual volume. The tool records a candidate at 10:05. At 10:40 an RTHK story about the company arrives and the Haiku label says relevant and new: the candidate is confirmed, with a 35-minute lead and the first tradable bar at 10:05. If no story ever comes, it expires and the record shows moves were noise for that stock.
-- Why it matters: with moves as candidates, the live record can show within weeks whether a move ever leads the news for your stocks, which decides whether your 10 Nov rule holds or not. Without them, Hong Kong stocks have almost no live information until the news.
-- Options: **Default:** (a) yes, as a candidate only; nothing acts on a move until its family passes the gates and the three-month live record. Or (b) no: moves are never candidates; live information is filings, shares and (if you allow it) search.
-- Checked: HKEX terms, the sample's Hong Kong result, the store's sources. Inferred: the 35-minute example.
-
 **Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
 - What it is: you asked for a Fable session that manages the main module with an open mind, arranging helpers for research and experiments. The orchestrator session already runs on Fable. The proposal (section 5) gives three forms: A, the orchestrator session also leads stock research; B, a second standing Fable session pinned to stock; C, a recurring Fable "round review" worker task that reads the results, writes the next round's tasks and puts promotion choices into the inbox.
@@ -69,6 +61,15 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: the code paths (alerts, report, dashboard, news CLI) and tests. Inferred: nothing else reads the action.
 
 ## Answered
+
+**May a price or volume move raise a candidate, given your rule that waiting for price is too late?** (requests Task R17, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: on 10 Nov you said "Waiting for price to change is already too late, ideally I want to catch the signal before that". In the intelligence module a candidate is not a signal: it is a timestamped note that something happened, which the news must confirm before it can act. An in-session price or volume move is the cheapest live information, and the only kind Hong Kong stocks have in session (HKEX filings are off limits and the search found no datable Hong Kong company news).
+- Example: at 10:05 Hong Kong time a holding falls 4% on five times its usual volume. The tool records a candidate at 10:05. At 10:40 an RTHK story about the company arrives and the Haiku label says relevant and new: the candidate is confirmed, with a 35-minute lead and the first tradable bar at 10:05. If no story ever comes, it expires and the record shows moves were noise for that stock.
+- Why it matters: with moves as candidates, the live record can show within weeks whether a move ever leads the news for your stocks, which decides whether your 10 Nov rule holds or not. Without them, Hong Kong stocks have almost no live information until the news.
+- Options: **Default:** (a) yes, as a candidate only; nothing acts on a move until its family passes the gates and the three-month live record. Or (b) no: moves are never candidates; live information is filings, shares and (if you allow it) search.
+- Checked: HKEX terms, the sample's Hong Kong result, the store's sources. Inferred: the 35-minute example.
+- Brian (2026-12-05): "For the stock questions, it should be the other way round, where the live information (intelligence) would come first before it drives significant price changes. That's the whole point (although you can argue the price change can add weight to the strength of the signal)". Orchestrator: so neither option as written: a price or volume move does not raise a candidate; live information raises it, and a move may add weight to that candidate's strength (requests Task R18 corrects section 6).
 
 **May the story-linking job run now, ahead of the game jobs?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
