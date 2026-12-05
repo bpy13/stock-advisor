@@ -12,14 +12,6 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
 - Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
 
-**May the story-linking job run now, ahead of the game jobs?** (requests Task R14, 2026-12-05)
-- Card sent 2026-12-05, in the orchestrator chat.
-- What it is: milestone 2 (the news watch) waits on one queued job: cpu job 276 links every stored story to the stocks it names. It has sat in the queue since 20 Nov behind the game projects' jobs, which the queue ranks first. Eleven plan tasks wait on it.
-- Example: today's measurement links 2,200 stories a second on one thread; 2,154,205 stories are unlinked, so the job needs an estimated 1 to 3 hours and 1 thread, not the 8 it asks for. The queue held 22 game jobs ahead of it at 14:40 today.
-- Why it matters: until it runs, no story is tied to a stock, so the paid Haiku sample, the live labelling and the labelled history cannot start. Nothing else in milestone 2 is blocked by anything but this.
-- Options: **Default:** (a) a worker re-adds the job with one thread and you let it start now, ahead of the game jobs (in the day, not at 02:00, to stay clear of the backfill's long writes). Or (b) it keeps its place and waits for a gap in the game jobs. Or (c) a worker runs it inside its own task, outside the queue, since it uses one thread.
-- Checked: job files 276.json and 254.err.log, the queue's priority rules, the linker's speed and the unlinked count. Inferred: the 1 to 3 hour total (database writes not timed).
-
 **May milestone 3's test bench, signal table, first round and live record start now, beside milestone 2?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
 - What it is: milestone 3 builds the tests that decide whether a trading signal is real (the five gates you approved on 10 Nov) and runs candidate signals through them. Most of it needs only price data and the insider, short-position and CFTC tables already stored. Only per-stock news signals need milestone 2's labelled history. Your rule today is that workers build only toward the current milestone.
@@ -61,6 +53,15 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: the code paths (alerts, report, dashboard, news CLI) and tests. Inferred: nothing else reads the action.
 
 ## Answered
+
+**May the story-linking job run now, ahead of the game jobs?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: milestone 2 (the news watch) waits on one queued job: cpu job 276 links every stored story to the stocks it names. It has sat in the queue since 20 Nov behind the game projects' jobs, which the queue ranks first. Eleven plan tasks wait on it.
+- Example: today's measurement links 2,200 stories a second on one thread; 2,154,205 stories are unlinked, so the job needs an estimated 1 to 3 hours and 1 thread, not the 8 it asks for. The queue held 22 game jobs ahead of it at 14:40 today.
+- Why it matters: until it runs, no story is tied to a stock, so the paid Haiku sample, the live labelling and the labelled history cannot start. Nothing else in milestone 2 is blocked by anything but this.
+- Options: **Default:** (a) a worker re-adds the job with one thread and you let it start now, ahead of the game jobs (in the day, not at 02:00, to stay clear of the backfill's long writes). Or (b) it keeps its place and waits for a gap in the game jobs. Or (c) a worker runs it inside its own task, outside the queue, since it uses one thread.
+- Checked: job files 276.json and 254.err.log, the queue's priority rules, the linker's speed and the unlinked count. Inferred: the 1 to 3 hour total (database writes not timed).
+- Answer (orchestrator, 2026-12-05, Task R16): option (a). Job 847 (one thread, cpu lane) queued; job 276 cancelled. Task 5.2 now waits on job 847.
 
 **How does Brian approve a drafted idea, and may the real run send the drafts to his phone?** (requests Task R7, 2026-11-29)
 - What it is: Task R7 drafts each shared stock idea as a testable rule and waits for Brian's approval before the backtest. The Telegram bot only sends; it never reads replies.
