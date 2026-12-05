@@ -222,11 +222,14 @@ today on the main checkout; the one paid sample cost US$0.54 (details in 6.2).
 Today the watcher's stored stories are the start of everything: a story is scored, clustered,
 labelled, and only then can it raise a forecast. Brian's idea turns this round:
 
-1. **Live information raises a candidate.** Anything the tool can observe sooner than a news
-   story: a filing, a price or volume move, a share Brian sends, or a search of the web
-   that an agent runs on a schedule or when something fires. The candidate names the stock,
-   the claim ("Berkshire announced its chairman's death"), the time the tool saw it, and the
-   evidence.
+1. **Live information raises a candidate.** Information the tool can observe before it moves
+   the price and before a news story carries it: a filing, an official feed item, a share Brian
+   sends, or a search of the web that an agent runs on a schedule or when such information
+   arrives. The candidate names the stock, the claim ("Berkshire announced its chairman's
+   death"), the time the tool saw it, and the evidence. A price or volume move never raises a
+   candidate (Brian, 2026-12-05: "the live information (intelligence) would come first before
+   it drives significant price changes"). A move only adds weight to a candidate that live
+   information raised (6.3, "Weight from a move").
 2. **News confirms or rejects the candidate.** The watcher's stored stories, with their links
    to stocks (Task 5.2) and Haiku labels (Task 5.5), are the check: a story about the same
    stock and event type inside the window confirms it; silence, or a label of "not relevant" or
@@ -243,10 +246,11 @@ the lead: raised time to first confirming story, and raised time to first tradab
 ### 6.2 What "live information" can be here
 
 Each line names the source, its delay, its cost, its terms, and what the tool already has.
+Price and volume moves are not in this table: they are not live information and raise no
+candidate. They serve only as weight on a raised candidate (6.3).
 
 | Kind | Source | Delay | Cost | Terms | What the tool already has |
 |---|---|---|---|---|---|
-| Price and volume moves | Price store: Yahoo daily and hourly (216 symbols), Alpaca US hourly (117), Futu Hong Kong hourly (stale since 19 Nov); the 22:00 minute recorder | Nightly refresh today; an in-session check is a new poll. Yahoo's free intraday lag is not measured here | US$0 | Free tiers in use since milestone 1 | Store, flags (`big_move`), `classify_signal`. No in-session move detector |
 | US company filings | SEC EDGAR, polled every 60 s by the watcher, allowlist of megacaps plus holdings | Minutes after acceptance (poll gap plus one cycle, section 4) | US$0 | Official API; contact email in `.env` | `edgar.py`; 15 8-K filings stored in the last 7 days; `event_items` carries the 8-K item numbers (Task 6.1) |
 | Hong Kong filings | HKEXnews | Would be minutes | US$0 | **Forbidden**: HKEX terms ban scripted access (`docs/known-issues.md`; Brian 2026-11-26 "Skip HKEX") | Nothing. Hong Kong company news arrives only through RSS and Yahoo |
 | Regulator and official feeds | 14 RSS feeds (HKMA, SFC, news.gov.hk, RTHK, BBC, Federal Reserve, CISA, USGS, HKFP, CNA), every 60 s; Guardian, NYT, GDELT every 15 min | 1 to 16 minutes after the feed updates, plus the publisher's own lag (unknown) | US$0 (Guardian and NYT free keys, 480 calls a day) | Official feeds; Guardian shown as headline and link only | `rss_feeds.py`; in the last 7 days: 15,323 GDELT, 1,017 RSS, 526 NYT, 461 Yahoo, 384 Guardian stories |
@@ -281,8 +285,12 @@ What the sample says, and what it cannot:
   15 minutes through both sessions is an estimated US$30 a day on Haiku; 5 to 20 triggered
   questions a day is US$0.15 to 0.60 a day, about US$5 to 18 a month.
 - **Hong Kong is thin.** Neither Yahoo Search nor the web search found datable Hong Kong company
-  news. Hong Kong live information would stay filings (forbidden), RSS (HKMA, SFC, RTHK) and
-  price moves.
+  news. HKEX filings are forbidden, and moves raise no candidate. So for a Hong Kong stock in
+  session, live information is only: the official RSS feeds (HKMA, SFC, news.gov.hk, RTHK),
+  which carry mostly market-wide and regulator news, rarely one company's; Brian's shares; and,
+  if question 6 allows it, a search, which found nothing datable in the sample. In plain terms,
+  most Hong Kong company events will raise no candidate before the news itself arrives. A Hong
+  Kong move with no candidate behind it is recorded nowhere in this module.
 - **Timestamps are the weak point.** Three of four answers could not state a publication time.
   A candidate from search therefore carries the tool's own clock time (when it asked), not the
   page's.
@@ -305,9 +313,10 @@ What the sample says, and what it cannot:
    high impact."* The search tool reads pages before any headline is scored. Covered by
    question 6: a yes to search is a yes to this.
 4. *2026-11-10, "Waiting for price to change is already too late, ideally I want to catch the
-   signal before that."* Price and volume moves as a candidate raiser run against this. They are
-   still the cheapest live information and the only kind Hong Kong stocks have in session.
-   Question 7.
+   signal before that."* Kept, and confirmed by Brian on 2026-12-05 (question 7, answered): a
+   price or volume move never raises a candidate. It may add weight to a candidate that live
+   information raised, and a move that came before the candidate marks that candidate late
+   (6.3).
 5. *HKEX terms (finding 2026-11-10; "Skip HKEX" 2026-11-26).* Unchanged by default: the search
    tool gets `blocked_domains: ["hkexnews.hk", "hkex.com.hk"]` so no claim rests on an HKEX
    page. Brian may lift it; written permission from HKEX would reopen the feed itself.
@@ -318,11 +327,12 @@ What the sample says, and what it cannot:
 ### 6.3 How a candidate is verified and timestamped, and how it joins the gates
 
 **The record.** One new table, `candidates`, in the news store (or a tracked CSV if the
-bench wants files): candidate id; `raised_at` (the tool's clock, UTC); kind (filing, move,
-share, search); symbols; the claim in one line; evidence (URLs, filing accession, the bar);
+bench wants files): candidate id; `raised_at` (the tool's clock, UTC); kind (filing, official
+feed, share, search); symbols; the claim in one line; evidence (URLs, filing accession, the bar);
 the page's own time if it stated one; `first_tradable_at` (next bar or next open, the rule
 `reactions.py` already uses); `verify_by` (the horizon's deadline, below); status
-`unverified`, `confirmed`, `rejected`, `expired`; the confirming story id and `confirmed_at`.
+`unverified`, `confirmed`, `rejected`, `expired`; the confirming story id and `confirmed_at`;
+the move weight and whether a move came first (below).
 Nothing in it names a holding in a tracked file: it lives under `data/`, like the store.
 
 **Verification.** A watcher cycle checks open candidates against new stories:
@@ -337,6 +347,28 @@ Nothing in it names a holding in a tracked file: it lives under `data/`, like th
 - *Expired* when the window closes with no story at all. Expired is recorded, not deleted: a
   candidate the news never mentioned is the clearest sign the live source is noise.
 
+**Weight from a move.** A price or volume move never raises, confirms or rejects a candidate.
+Once live information has raised a candidate, the tool reads the stock's bars from `raised_at`
+to `verify_by` and compares them with the stock's usual range:
+
+- *Weight added* when the price moves in the claim's direction by more than its usual range for
+  that horizon (for example, twice its median hourly range), or volume runs well above its
+  usual level. The candidate's strength goes up one step; its status does not change.
+- *No weight* when there is no such move, or the move goes against the claim. The candidate
+  stays as it was; news still decides.
+- *Late* when the same kind of move happened in the hour before `raised_at`. The market knew
+  first, so the information was not ahead of the price. The candidate is kept and marked late,
+  which is how the live record tests Brian's 10 Nov rule that waiting for price is too late.
+
+Example: at 10:05 Hong Kong time an SFC feed item names a holding. The tool raises a candidate
+at 10:05. By 10:30 the stock is down 4% on five times its usual volume: weight added. At 10:40
+an RTHK story about the company arrives, labelled relevant and new: confirmed, strength one step
+up. If the 4% fall had come at 09:50, the candidate would be marked late instead.
+
+Whether the weight earns its place is a gate question like any other: the bench compares
+confirmed candidates with and without weight, and the weight counts only if the weighted group
+does better after costs.
+
 **Windows by horizon** (section 4 gives the delays today): 1 hour: `verify_by` is 60 minutes
 after `raised_at`, and only fast sources (EDGAR, RSS, a trigger search) may confirm it; 1 day:
 the next close; 5 days: the next close too, the label the dashboard shows. A confirmation after
@@ -344,9 +376,9 @@ the next close; 5 days: the next close too, the label the dashboard shows. A con
 tradable. That is Brian's "acted upon within its associated timestamp" as a column, not a hope.
 
 **The same gates and the same live record.** The candidate stream is one more signal family
-in the ledger (section 3): "live-information lead", one row per kind. Filing and move kinds
-have history, so the bench can backtest them (EDGAR 8-K items since 2001 are in the store;
-bars since 2000). The search kind has no history, so it starts in the live record from day one
+in the ledger (section 3): "live-information lead", one row per kind. The filing kind has
+history, so the bench can backtest it, with and without move weight (EDGAR 8-K items since
+2001 are in the store; bars since 2000). The search kind has no history, so it starts in the live record from day one
 and meets gates 2 to 5 on live cases only, once it has enough of them; until then it is
 unproven on the dashboard like everything else. A confirmed candidate from a proven family
 enters `config/signals.json` the same way as any promoted signal, and Telegram stays silent
@@ -356,13 +388,13 @@ until then.
 
 | | Option 1. Candidates from what the tool already has (recommended first) | Option 2. Option 1 plus a triggered web search | Option 3. Option 2 plus a scheduled sweep |
 |---|---|---|---|
-| Live information | EDGAR filings (60 s poll), in-session price and volume moves from the store, research-inbox shares | the same, and one Haiku 5.5 search question (at most 3 searches, HKEX domains blocked) when a candidate fires or a story is labelled high severity | the same, and one question per holding every N minutes in session |
+| Live information | EDGAR filings (60 s poll), official RSS feed items naming a watchlist stock, research-inbox shares; in-session bars only as weight on a raised candidate | the same, and one Haiku 5.5 search question (at most 3 searches, HKEX domains blocked) when a filing, feed item or share arrives, or a story is labelled high severity (never on a move) | the same, and one question per holding every N minutes in session |
 | News as verification | yes, as 6.3 | yes | yes |
 | Needs milestone 2 | the links (job 847) and labels (Task 5.5) for confirmation; until then confirmation is by symbol match only, marked so | the same | the same |
 | Cost | US$0 | estimated US$5 to 18 a month at 5 to 20 triggers a day, under a ceiling like the labels' | estimated US$30 a day on Haiku for 20 holdings every 15 minutes; about US$2 a day hourly |
-| Decisions to change | question 7 only (price moves as a raiser) | questions 6 and 7 | questions 6 and 7, and the cost allowance |
-| Effort | about 3 worker tasks: the table and move detector, the verifier in the watcher cycle, the live-record and ledger rows | 2 more: the search caller with ceiling and domain lists, the tests | 1 more: the scheduler |
-| What Brian learns | the lead of fast official sources and moves over news, measured live; whether "too late" (decision 4) is true for moves | whether a search adds lead the feeds lack, per US$ spent | whether a sweep catches what triggers miss, at the price above |
+| Decisions to change | none | question 6 | question 6, and the cost allowance |
+| Effort | about 3 worker tasks: the table with the move-weight check, the verifier in the watcher cycle, the live-record and ledger rows | 2 more: the search caller with ceiling and domain lists, the tests | 1 more: the scheduler |
+| What Brian learns | the lead of fast official sources over news and over the price, measured live; how often a move had already come first (the "late" mark); whether move weight helps | whether a search adds lead the feeds lack, per US$ spent | whether a sweep catches what triggers miss, at the price above |
 
 **Recommendation.** Build option 1 inside the milestone 3 plan's first phase, beside the live
 record (question 4): it is the live record with a `raised_at` column and a verifier, costs
@@ -395,5 +427,6 @@ worker invents a question Brian has not seen.
    under a monthly ceiling?** Default: not yet; option 1 of section 6.4 runs first at US$0, and
    the search caller is built behind a setting that stays off.
 7. **May a price or volume move raise a candidate, given your rule that waiting for price is
-   too late?** Default: yes, as a candidate only, so the live record can show whether moves
-   ever lead the news.
+   too late?** Answered 2026-12-05: no. Live information comes first and raises the candidate;
+   a move only adds weight to its strength, and a move before the candidate marks it late
+   (section 6.3, "Weight from a move").
