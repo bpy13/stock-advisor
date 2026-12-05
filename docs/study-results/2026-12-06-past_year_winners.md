@@ -39,6 +39,7 @@ The universe holds today's watchlist members only, which flatters the past (surv
 | 1 | reason and planned test | ledger L0007 | present | pass |
 | 2 | mean rank IC t-stat (6098 non-overlapping periods, Newey-West lag 1) | t = 3.68 (mean IC 0.0101) | >= 3.0 | pass |
 | 3 | deflated Sharpe, buy-only (top 10%, 6098 periods, 8 tries, round trip HK 2.22%, US 2.31%) | n/a (Sharpe n/a/period) | >= 0.95 | FAIL |
+| 3 | corrected 2026-12-06 (requests Task R26): deflated Sharpe, buy-only (top 20%, 6098 periods, 7 tries, round trip HK 2.22%, US 2.31%); rerun on job 895's table without the 2800.HK opens of 0 that made the first run n/a; not a new try | 0.000 (Sharpe -0.192/period, -3.04/yr) | >= 0.95 | FAIL |
 
 **Stopped at gate 3: failed.**
 

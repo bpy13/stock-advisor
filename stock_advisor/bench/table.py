@@ -82,9 +82,11 @@ def price_columns(bars: pd.DataFrame) -> pd.DataFrame:
         out[f"ret_{n}d"] = close.pct_change(n)
     # A signal read at the close of day t trades at the open of day t+1 (the first tradable
     # open); the forward return of h days runs from that open to the open h sessions later.
-    entry = out["open"].shift(-1)
+    # An open of 0 or below is a data error (2800.HK in 2009): no trade at it, so no return.
+    tradable = out["open"].where(out["open"] > 0)
+    entry = tradable.shift(-1)
     for h in FORWARD_DAYS:
-        out[f"fwd_{h}d"] = out["open"].shift(-1 - h) / entry - 1
+        out[f"fwd_{h}d"] = tradable.shift(-1 - h) / entry - 1
     out["rule_z"], out["rule_pct"] = rule_stats(close)
     out["dist_ma200"] = close / close.rolling(200).mean() - 1
     return out

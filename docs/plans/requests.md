@@ -167,7 +167,13 @@ estart_watcher.ps1`), read its log for a clean start and the next send, then tic
   - What: from the project folder run `python -m stock_advisor.ideas_cli suggest` so every stock-tagged share has its entry (cost about US$0.001 a share; no key is read or printed). Make the research-inbox items path resolve from a worktree too (it should not need `RESEARCH_INBOX_ITEMS` set by hand) and add a test. Say in the Result what share 28's idea is and whether it is testable now.
   - Done when: `docs/suggestions.json` has one entry per stock-tagged share in `items.jsonl`; tests pass; pushed.
 
-- [ ] **Task R26: gate 3 printed "Sharpe n/a" for four round 1 signals that cleared gate 2 (bug)** (opus) `[parallel-ok]` <!-- task id=R26 parallel=1 model=opus -->
+- [x] **Task R26: gate 3 printed "Sharpe n/a" for four round 1 signals that cleared gate 2 (bug)** (opus) `[parallel-ok]` <!-- task id=R26 parallel=1 model=opus -->
+  - Result (slot 3, 2026-12-06): cause: opens of 0 for 2800.HK on 19 days in 2009 gave infinite forward returns; `table.price_columns` now drops them (test `test_zero_open_gives_no_forward_return`). Rerun of gates 1 to 3 on job 895's table with the fix, no new try counted; all four still fail gate 3 on costs:
+    - L0011 reversal 1 week, 1 day: deflated Sharpe 0.000, Sharpe -7.45 a year after costs; failed.
+    - L0012 reversal 1 week, 5 days: deflated Sharpe 0.000, Sharpe -3.90 a year (gate 2 t 5.29 after the fix); failed.
+    - L0007 past-year winners 6-1, 1 day: deflated Sharpe 0.000, Sharpe -3.04 a year; failed.
+    - L0013 200-day rule (above), 1 day: deflated Sharpe 0.000, Sharpe -3.43 a year; failed.
+    - Waits on slot 1: rebuild `data/bench/table_1d.parquet` before round 2 (it still holds the bad returns).
   - Fault: round 1 (`docs/study-results/2026-12-06-round-1.md`, "For round 2"): reversal 1 week at 1 day and 5 days (gate 2 t 7.61 and 5.28), past-year winners 6-1 at 1 day and the 200-day rule at 1 day show "Sharpe n/a" at gate 3 and are recorded as failed, so the round's strongest signal never had a real cost test. `gates.sharpe` returns n/a when the out-of-sample returns are too few, constant or not finite; the cause is not checked.
   - What: find the cause on those four rows (reproduce from job 895's inputs; write the failing test first), fix it, and rerun gate 3 onward for those four rows only. The ledger keeps its history: the four rows get a dated correction note and their real result; no new try is counted for a rerun that fixes a bug, and say so in the ledger note. If a row then passes gate 3, it goes on through gates 4 and 5 by the plan's rules (hold-out opened once, dated). Update the round 1 summary's table and the known-issues entry.
   - Done when: the test passes; the four rows carry real gate 3 numbers; full tests pass; pushed; the Result states each row's result in one line.
