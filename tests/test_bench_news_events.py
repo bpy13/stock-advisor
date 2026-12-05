@@ -89,6 +89,16 @@ def test_event_starts_at_first_open_after_it(world):
     assert (ne.start_bars(early, hk_bars) == -1).all()
 
 
+def test_date_only_event_starts_after_its_date(world):
+    # A date-only story (stamped 00:00 UTC) may come after that day's Hong Kong open
+    # (01:30 UTC), so it starts at the next session, not the same morning (Task 5.1 review).
+    _, bars, _ = world
+    hk_bars = bars[("^HSI", "1d")]
+    day = hk_bars.index[400]
+    ev = pd.DataFrame({"time": [pd.Timestamp(day, tz="UTC")] * 2, "timed": [False, True]})
+    assert ne.start_bars(ev, hk_bars).tolist() == [401, 400]
+
+
 def test_planted_kind_passes_and_null_kinds_fail(world, ledger_path, tmp_path):
     events, bars, _ = world
     table = ne.run(events, bars, _planned(ledger_path, tmp_path)).set_index(

@@ -9,7 +9,11 @@ Pure functions on pandas/numpy; no file or store access. The steps:
    the start bar's open to the close ``horizon - 1`` bars later, minus what a market model
    predicts. The model is fitted by OLS on log close-to-close returns of the ``estimation``
    bars that end before the start bar, so the event never feeds its own benchmark. Without a
-   market series (an index tested on its own) the model is the constant mean.
+   market series (an index tested on its own) the model is the constant mean. The window
+   starts at an open, so it lacks the start bar's overnight gap (previous close to open) that
+   the close-to-close model holds; the expected return adds back the mean gap of the same
+   estimation bars (stock gap minus beta times market gap). Without that, every CAR carried
+   minus the mean gap (Task 5.1 review: about -0.0005 a day on the Hang Seng index).
 3. Each CAR is divided by its forecast-error standard deviation (Campbell, Lo and MacKinlay
    1997, eq. 4.4.14 summed over the window) and the Boehmer-Musumeci-Poulsen (1991) t-stat is
    ``mean(SCAR) * sqrt(N) / sd(SCAR)``.
@@ -120,6 +124,17 @@ def _fit_before(yv: np.ndarray, xv: Optional[np.ndarray], b, si, window: int, mi
     return alpha, beta, np.where(s2 > 0, s2, np.nan), n, xbar, sxx_c
 
 
+def _mean_before(v: np.ndarray, b, si, window: int) -> np.ndarray:
+    """Mean of v[:, si] over bars b - window .. b - 1, ignoring NaN (NaN when none)."""
+    ok = np.isfinite(v)
+    c = np.vstack([np.zeros((1, v.shape[1])), np.cumsum(np.where(ok, v, 0.0), axis=0)])
+    k = np.vstack([np.zeros((1, v.shape[1])), np.cumsum(ok, axis=0)])
+    lo = np.maximum(b - window, 0)
+    n = k[b, si] - k[lo, si]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(n > 0, (c[b, si] - c[lo, si]) / n, np.nan)
+
+
 def _residual_correlation(y: pd.DataFrame, x: Optional[pd.Series]) -> np.ndarray:
     """Correlation between symbols of full-sample market-model residuals (NaN pairs -> 0)."""
     yv = y.to_numpy(float)
@@ -201,13 +216,18 @@ def event_study(
     a, be, var_s, ne, xbar, sxx_c = _fit_before(
         y.to_numpy(float), None if x is None else x.to_numpy(float), b, si,
         estimation, min_estimation)
+    gap_y = _mean_before((np.log(open_) - logc.shift(1)).to_numpy(float), b, si, estimation)
     if x is None:
         rm_w = np.zeros(len(b))
+        gap_x = np.zeros(len(b))
         extra = 0.0
     else:
         rm_w = np.log(market_close.to_numpy()[end]) - np.log(market_open.to_numpy()[b])
+        mgap = (np.log(market_open) - np.log(market_close).shift(1)).to_numpy(float)
+        gap_x = _mean_before(mgap[:, None], b, np.zeros(len(b), int), estimation)
         extra = (rm_w - horizon * xbar) ** 2 / sxx_c
-    car = r_w - horizon * a - be * rm_w
+    # Start-bar gap missing from the window: add back its estimation-window mean.
+    car = r_w - horizon * a - be * rm_w + np.nan_to_num(gap_y - be * gap_x)
     sd = np.sqrt(var_s * (horizon + horizon**2 / ne + extra))
     scar = car / sd
     keep = np.isfinite(scar)

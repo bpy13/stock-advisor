@@ -374,7 +374,20 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
 
 ## Phase 5 – Review (opus)
 
-- [ ] **Task 5.1: pre-release review of this plan's commits** (opus) needs: Task 3.5, Task 4.4 <!-- task id=5.1 needs=3.5,4.4 model=opus -->
+- [x] **Task 5.1: pre-release review of this plan's commits** (opus) needs: Task 3.5, Task 4.4 (done 2026-12-06, slot 1: five plain bugs fixed (event-study gap bias, date-only news start, hold-out reopened on resume, `bench_cli` crash on index rows, atomic ledger write); judgment calls in `docs/open-items.md`; the news study rerun is Task 5.2) <!-- task id=5.1 needs=3.5,4.4 model=opus -->
   - Files: fixes within this plan's scope; judgment calls into `docs/open-items.md`
   - Done when: the pre-release-reviewer report on this plan's commit range is handled: plain
     bugs fixed and their tests pass; full suite and `ruff check .` pass in the queue test job.
+
+- [ ] **Task 5.2: rerun the market news event study after the gap fix** (opus) needs: Task 5.1 <!-- task id=5.2 needs=5.1 model=opus -->
+  - Why: the Task 5.1 review found that every event-study CAR carried minus the mean overnight
+    gap (about -0.0005 a day on ^HSI); the 19 rows of L0037 to L0156 that passed gate 2 show that
+    bias, not news. Task 5.1 fixed `bench/event_study.py` and date-only starts in
+    `bench/news_events.py` (`docs/known-issues.md`, "Pre-release review of the signals bench").
+  - What: queue the study again as Task 4.3a did (cpu lane, read-only store), and when the job
+    has ended report it as Task 4.3b did. The ledger keeps its history: L0037 to L0156 get a dated
+    correction note and their new result; a rerun that fixes a bug counts no new try (as in
+    requests Task R26). Update the round 1 summary's news lines and the known-issues entry.
+  - Done when: the job's results are in `docs/study-results/`; each of the 120 rows carries its
+    corrected result; full tests pass; pushed. If the job is still queued, write its id and check
+    command here, mark the task `(waiting: job)` and end.

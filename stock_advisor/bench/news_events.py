@@ -162,9 +162,15 @@ def hourly_bars(symbol: str) -> pd.DataFrame:
 
 def start_bars(events: pd.DataFrame, bars: pd.DataFrame) -> np.ndarray:
     """Row of ``bars`` whose open is the first after each event; -1 when none is, or when the
-    event is older than the first bar (the bars do not cover it)."""
+    event is older than the first bar (the bars do not cover it).
+
+    An event with a date only (``timed`` false, stamped 00:00 UTC) may have happened late that
+    day, so it starts at the first open after the end of its date, never at that day's own
+    open (Task 5.1 review: Hang Seng mornings were credited with news from later that day)."""
     opens = pd.DatetimeIndex(bars["opens_at"]).as_unit("ns")
     times = pd.DatetimeIndex(events["time"]).as_unit("ns")
+    if "timed" in events:
+        times = times.where(events["timed"].to_numpy(bool), times + pd.Timedelta(days=1))
     return np.where(times >= opens[0], locate_events(opens, times), -1)
 
 

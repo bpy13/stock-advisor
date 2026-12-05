@@ -18,9 +18,17 @@ import pandas as pd
 from .bench import ledger
 from .bench.config import DATA_DIR, LEDGER_PATH
 from .bench.gates import GateError, run_gates
-from .bench.signals import REGISTRY, get, synthetic_table
+from .bench.signals import REGISTRY, get, stock_table, synthetic_table
+from .news.settings import DEFAULT_DB_PATH
 
 STUDY_DIR = Path(__file__).resolve().parent.parent / "docs" / "study-results"
+
+
+def _release(ledger_path: Path, signal: str, variant: str, horizon: str) -> None:
+    """Set a row the failed run left `running` back to `planned`, so it can run again."""
+    for row in ledger.read_rows(ledger_path):
+        if (row["signal"], row["variant"], row["horizon"], row["status"]) == (signal, variant, horizon, "running"):
+            ledger.update_row(row["id"], ledger_path, status="planned")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -45,6 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--table", type=Path, default=DATA_DIR / "table_1d.parquet")
     run.add_argument("--ledger", type=Path, default=LEDGER_PATH)
     run.add_argument("--out", type=Path, default=STUDY_DIR)
+    run.add_argument("--news-db", type=Path, default=DEFAULT_DB_PATH, help="for filing_8k (read-only)")
     run.add_argument("--dry-run", action="store_true", help="synthetic table, throw-away ledger")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -77,12 +86,13 @@ def main(argv: list[str] | None = None) -> int:
         if not args.table.exists():
             print(f"no table at {args.table}; build it with python -m stock_advisor.bench.table", file=sys.stderr)
             return 2
-        table = pd.read_parquet(args.table)
+        table = stock_table(pd.read_parquet(args.table), args.news_db)
         ledger_path = args.ledger
     try:
         result = run_gates(signal, variant, args.horizon, table, ledger_path, args.out, args.universe,
                            dry_run=args.dry_run)
     except GateError as exc:
+        _release(ledger_path, signal.name, variant, args.horizon)
         print(f"cannot run: {exc}", file=sys.stderr)
         return 2
     for row in result.rows:

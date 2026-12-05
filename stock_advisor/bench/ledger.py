@@ -7,6 +7,7 @@ group such as "watchlist" or "HSI members".
 from __future__ import annotations
 
 import csv
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -34,10 +35,14 @@ def read_rows(path: Path = LEDGER_PATH) -> List[Dict[str, str]]:
 
 
 def _write_rows(rows: List[Dict[str, str]], path: Path) -> None:
-    with Path(path).open("w", encoding="utf-8", newline="") as handle:
+    # Write a temporary file, then swap it in: a crash mid-write never truncates the ledger.
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=COLUMNS)
         writer.writeheader()
         writer.writerows(rows)
+    os.replace(tmp, path)
 
 
 def held_symbols(transactions_path: Path = DATA_TRANSACTIONS_PATH) -> Set[str]:

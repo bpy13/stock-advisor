@@ -244,6 +244,18 @@ def test_planted_signal_passes_all_gates_and_opens_holdout_once(table, led, tmp_
     assert ledger.read_rows(led)[1]["holdout_opened_at"] == ""
 
 
+def test_resumed_row_does_not_open_its_holdout_again(table, led, tmp_path):
+    # A job stopped after gate 5 opened the hold-out; the resume sets the row back to planned.
+    sig = planted(0.9)
+    row_id = plan(led, sig)
+    run(sig, led, table, tmp_path)
+    first = ledger.read_rows(led)[0]["holdout_opened_at"]
+    ledger.update_row(row_id, led, status="planned")
+    again = run(sig, led, table, tmp_path, now=datetime(2026, 12, 7, 9, 0))
+    assert again.stopped_at == 5 and "already opened" in again.rows[-1].value
+    assert ledger.read_rows(led)[0]["holdout_opened_at"] == first
+
+
 # --- CLI ------------------------------------------------------------------------------------------
 
 def test_cli_dry_run_writes_report_and_stops_at_first_fail(tmp_path, capsys):
@@ -265,6 +277,35 @@ def test_cli_plan_writes_ledger_row(tmp_path, capsys, monkeypatch):
     assert code == 0 and ledger.read_rows(led)[0]["status"] == "planned"
     assert main(["plan", "--signal", "synthetic_planted", "--variant", "ic80", "--reason", "proof",
                  "--ledger", str(led)]) == 2
+
+
+def test_cli_real_run_drops_index_rows_and_frees_row_on_error(tmp_path, capsys, monkeypatch):
+    # The real table holds index rows (market OTHER), which have no fee table (Task 5.1 review).
+    monkeypatch.setattr(ledger, "DATA_TRANSACTIONS_PATH", tmp_path / "none.csv")
+    table = synthetic_table()
+    index_rows = table[table["symbol"] == table["symbol"].iloc[0]].assign(symbol="^HSI", market="OTHER")
+    path = tmp_path / "table.parquet"
+    pd.concat([table, index_rows]).to_parquet(path)
+    led = tmp_path / "signals.csv"
+    led.write_text(",".join(ledger.COLUMNS) + "\n", encoding="utf-8")
+    common = ["--signal", "synthetic_planted", "--variant", "ic80", "--horizon", "5d"]
+    assert main(["plan", *common, "--reason", "proof", "--ledger", str(led)]) == 0
+    args = ["run", *common, "--table", str(path), "--ledger", str(led), "--out", str(tmp_path),
+            "--news-db", str(tmp_path / "no.db")]
+    assert main(args) in (0, 1)
+    assert "gate 3" in capsys.readouterr().out
+
+    # A run that cannot proceed sets its row back to planned instead of leaving it running.
+    assert main(["plan", *common[:2], "--variant", "ic70", "--horizon", "5d", "--reason", "proof",
+                 "--ledger", str(led)]) == 0
+
+    def boom(*a, **k):
+        ledger.update_row(ledger.read_rows(led)[-1]["id"], led, status="running")
+        raise gates.GateError("no data")
+
+    monkeypatch.setattr("stock_advisor.bench_cli.run_gates", boom)
+    assert main([*args[:4], "ic70", *args[5:]]) == 2
+    assert ledger.read_rows(led)[-1]["status"] == "planned"
 
 
 def test_registry_holds_the_synthetic_signals():

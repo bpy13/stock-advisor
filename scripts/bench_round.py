@@ -25,7 +25,6 @@ import argparse
 import json
 import logging
 import shutil
-import sqlite3
 import sys
 import time
 from datetime import datetime
@@ -52,33 +51,22 @@ from stock_advisor.news.settings import DEFAULT_DB_PATH  # noqa: E402
 log = logging.getLogger("bench_round")
 
 ROUND_ASKED_BY = "plan 2026-12-05 signals bench, Task 4.1"  # the asked_by of round 1's rows
-STOCK_MARKETS = ("HK", "US")
 REPO_STUDY_DIR = "docs/study-results"  # where Task 4.2b puts the per-signal files
 
 
 def load_table(path: Path, n_symbols: int | None, dry_run: bool, news_db: Path) -> pd.DataFrame:
     table = pd.read_parquet(path)
-    table = table[table["market"].isin(STOCK_MARKETS)]
+    table = table[table["market"].isin(signals.STOCK_MARKETS)]
     if n_symbols:
         # Half Hong Kong, half US, so gate 4's per-market check has both.
         keep = []
-        for market in STOCK_MARKETS:
+        for market in signals.STOCK_MARKETS:
             keep += sorted(table.loc[table["market"] == market, "symbol"].unique())[: n_symbols // 2]
         table = table[table["symbol"].isin(keep)]
     if dry_run:
         # A cut run must not see the hold-out: only the real job may open it, once.
         table = table[pd.to_datetime(table["date"]) < pd.Timestamp(HOLDOUT_START)]
-    table = table.reset_index(drop=True)
-    if news_db.exists():
-        conn = sqlite3.connect(f"file:{news_db.as_posix()}?mode=ro", uri=True)
-        try:
-            events = signals.filing_events(conn)
-        finally:
-            conn.close()
-    else:
-        log.warning("no news store at %s: filing_8k scores are all 0", news_db)
-        events = pd.DataFrame(columns=["symbol", "public_at", "items"])
-    return signals.add_filing_column(table, events)
+    return signals.stock_table(table, news_db)
 
 
 def round_rows(ledger_path: Path) -> list[dict]:

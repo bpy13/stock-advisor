@@ -417,9 +417,10 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     if _failed(rows):
         return _finish(result, 4, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
 
-    # Gate 5: the hold-out, opened once per variant.
+    # Gate 5: the hold-out, opened once per variant. The row's own earlier opening counts too:
+    # a resumed job reruns a "running" row, and must not open the hold-out a second time.
     opened = [r for r in ledger_rows if (r["signal"], r["variant"]) == (signal.name, variant)
-              and r["holdout_opened_at"].strip() and r["id"] != result.ledger_id]
+              and r["holdout_opened_at"].strip()]
     if opened:
         when = opened[0]["holdout_opened_at"]
         log.warning("hold-out for %s/%s already opened at %s (ledger %s); refused",

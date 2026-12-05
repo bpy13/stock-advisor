@@ -218,3 +218,25 @@ def test_a_planted_one_percent_jump_reaches_t_3(horizon, n_events):
         open_, close, mopen, mclose = _prices(ret, m)
         res = event_study(open_, close, ev, horizon, mopen, mclose)
         assert res.t_kp > 3, (seed, res.t_kp)
+
+
+def test_overnight_gap_does_not_bias_the_car():
+    # Every bar opens 0.3% above the previous close and drifts down 0.3% in session, so
+    # close-to-close returns average zero. The window starts at an open and lacks the start
+    # bar's gap; the model adds back the mean gap, so a no-news CAR stays near zero
+    # (Task 5.1 review: before the fix each CAR carried minus the mean gap).
+    rng = np.random.default_rng(7)
+    n, gap, b, h, L = 400, 0.003, 300, 5, 250
+    intraday = -gap + rng.normal(0, 0.001, n)
+    logc = np.cumsum(gap + intraday)
+    close = pd.DataFrame({"S0": np.exp(logc)})
+    open_ = pd.DataFrame({"S0": np.exp(np.r_[0.0, logc[:-1]] + gap)})
+    res = event_study(open_, close, pd.DataFrame({"symbol": ["S0"], "bar": [b]}), h,
+                      estimation=L)
+    cc = np.diff(np.r_[0.0, logc])[b - L:b]
+    r_w = logc[b + h - 1] - (logc[b - 1] + gap)
+    expected = r_w - h * cc.mean() + gap
+    assert res.events["car"].iloc[0] == pytest.approx(expected, abs=1e-12)
+    assert abs(res.events["car"].iloc[0]) < 0.01  # without the fix: about -gap = -0.003 off
+    biased = r_w - h * cc.mean()
+    assert abs(expected - biased) == pytest.approx(gap)

@@ -12,13 +12,18 @@ The synthetic signals prove the bench (Task 1.4); round 1's real signals follow 
 from __future__ import annotations
 
 import json
+import logging
+import sqlite3
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
 from .table import price_columns
+
+log = logging.getLogger(__name__)
 
 ScoreFn = Callable[[pd.DataFrame, str], pd.Series]
 
@@ -321,6 +326,27 @@ def add_filing_column(table: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame
     joined = hit.groupby("row")["items"].agg(",".join)
     out.loc[joined.index.astype(table.index.dtype), FILING_COLUMN] = joined.to_numpy()
     return out
+
+
+STOCK_MARKETS = ("HK", "US")  # the gate runner ranks stocks; index rows (market OTHER) are dropped
+
+
+def stock_table(table: pd.DataFrame, news_db) -> pd.DataFrame:
+    """Hong Kong and US stock rows of ``table`` with the `filing_8k` column, as a real run needs.
+
+    ``news_db``: the news store, opened read-only; when missing, every filing score is 0.
+    """
+    table = table[table["market"].isin(STOCK_MARKETS)].reset_index(drop=True)
+    if Path(news_db).exists():
+        conn = sqlite3.connect(f"file:{Path(news_db).as_posix()}?mode=ro", uri=True)
+        try:
+            events = filing_events(conn)
+        finally:
+            conn.close()
+    else:
+        log.warning("no news store at %s: filing_8k scores are all 0", news_db)
+        events = pd.DataFrame(columns=["symbol", "public_at", "items"])
+    return add_filing_column(table, events)
 
 
 def _filed(table: pd.DataFrame, items: Optional[Tuple[str, ...]]) -> pd.Series:
