@@ -276,7 +276,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
   - Notes: called from the watcher cycle after new items are stored. Symbol naming uses the
     linker of milestone 2 (`news/link.py`).
 
-- [ ] **Task 3.4: checking candidates against news, move weight and the "late" mark** (opus) needs: Task 3.3 <!-- task id=3.4 needs=3.3 model=opus -->
+- [x] **Task 3.4: checking candidates against news, move weight and the "late" mark** (opus) needs: Task 3.3 (built 2026-12-06: `check_candidates` runs in the watcher cycle after raising; live after Task 3.5) <!-- task id=3.4 needs=3.3 model=opus -->
   - Files: modify `stock_advisor/news/candidates.py`, `tests/test_candidates.py`
   - Done when: the tests pass, covering each case of proposal 6.3: confirmed by a linked story
     on the same symbol inside the window labelled relevant, same event type and new; confirmed

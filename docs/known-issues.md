@@ -182,3 +182,8 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Publication days are inferred.** SFC rows are dated position date + 5 days (kept at most 14 days); CFTC rows Tuesday + 3 days (the Friday release, at most 21 days); insiders by filing date. The store keeps no fetch time.
 - **The table reads `STOCK_DATA_ROOT`** (default: the checkout's `data/`). A worker checkout has no data, so set it to the main checkout's `data` folder.
 - The refresh log is UTF-16; read it with that encoding.
+
+## Candidate check (Task 3.4, 2026-12-06)
+- **Assumed readings (orchestrator's call, Brian may change them).** The claim's direction is the sign of the raising story's FinBERT tone; with no tone, only volume can add weight. An unlabelled story decides nothing while the window is open; if the window (to the next close) ends with no labelled confirmation, it confirms by symbol match only (`match_only = 1`).
+- **Weight waits for bars.** Hourly bars reach the store only with the 22:00 refresh, so `move_weight` and `late` are filled a day or so after the window closes (`weighed_at` NULL until then; after 7 days the check weighs with what there is). Hong Kong hourly bars stop while Futu OpenD is down: such candidates get no weight.
+- **First open after the update reads the whole items table once.** `NewsStore` builds the partial index `idx_items_fetched` (stories with a `fetched_at`); on the 6 GB store that takes a while at the watcher restart (Task 3.5). Without it, the candidate queries by `fetched_at` scanned the table every cycle.

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple, Union
 
@@ -137,7 +137,8 @@ CREATE TABLE IF NOT EXISTS cot_positions (
 -- it stored the item; page_time is the source's own time. verify_by_1h is raised_at + 60 min;
 -- verify_by_close is the next close, the deadline for both the 1-day and the 5-day horizon.
 -- status: unverified, confirmed, rejected, expired. never_alerts = 1 for Brian's shares.
--- move_weight and late are filled by the check of Task 3.4.
+-- move_weight, late, match_only and weighed_at are filled by the check of Task 3.4
+-- (news/candidates.py check_candidates); weighed_at is NULL until the bars were read.
 CREATE TABLE IF NOT EXISTS candidates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     raised_at TEXT NOT NULL,
@@ -157,6 +158,8 @@ CREATE TABLE IF NOT EXISTS candidates (
     move_weight INTEGER NOT NULL DEFAULT 0,
     late INTEGER NOT NULL DEFAULT 0,
     never_alerts INTEGER NOT NULL DEFAULT 0,
+    match_only INTEGER NOT NULL DEFAULT 0,
+    weighed_at TEXT,
     UNIQUE (evidence, symbol)
 );
 CREATE INDEX IF NOT EXISTS idx_candidates_status ON candidates (status, raised_at);
@@ -272,6 +275,18 @@ class NewsStore:
             if name not in columns:
                 with self._conn:
                     self._conn.execute(f"ALTER TABLE items ADD COLUMN {name} {ddl}")
+        # The candidate checks select stories by fetched_at every cycle. Only rows stored since
+        # the column exists have a value, so a partial index stays small; building it reads the
+        # table once.
+        with self._conn:
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_items_fetched ON items (fetched_at) "
+                               "WHERE fetched_at IS NOT NULL")
+        # Candidate columns of Task 3.4 on a database whose table came from Task 3.3.
+        cand_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(candidates)")}
+        for name, ddl in (("match_only", "INTEGER NOT NULL DEFAULT 0"), ("weighed_at", "TEXT")):
+            if name not in cand_cols:
+                with self._conn:
+                    self._conn.execute(f"ALTER TABLE candidates ADD COLUMN {name} {ddl}")
         # GDELT stamps seendate per crawl batch, so its times are not story times. Cheap and
         # idempotent: once no 'exact' GDELT rows remain the UPDATE matches nothing.
         with self._conn:
@@ -547,6 +562,66 @@ class NewsStore:
         if status is not None:
             sql, args = sql + " WHERE status = ?", (status,)
         return self._conn.execute(sql + " ORDER BY raised_at, id", args).fetchall()
+
+    def candidates_to_check(self, now: datetime, late_for: timedelta) -> List[sqlite3.Row]:
+        """Candidates the check still has work on: open ones; closed ones with no confirming
+        story whose window ended less than `late_for` ago (a late story is still logged); and
+        closed ones whose bars were not read yet, for the same span."""
+        cutoff = _to_text(now - late_for)
+        return self._conn.execute(
+            "SELECT * FROM candidates WHERE status = 'unverified' "
+            "OR (COALESCE(verify_by_close, verify_by_1h) >= ? "
+            "AND (confirmed_at IS NULL OR weighed_at IS NULL)) ORDER BY raised_at, id",
+            (cutoff,),
+        ).fetchall()
+
+    def stories_on_symbol(
+        self, symbol: str, after: datetime, prompt_version: str, published_from: datetime
+    ) -> List[dict]:
+        """Linked stories naming `symbol` stored after `after`, oldest stored first, each with
+        its label under `prompt_version` (label_status NULL when unlabelled) and FinBERT tone.
+        `published_from` bounds the story time too, so the time index narrows the scan."""
+        rows = self._conn.execute(
+            "SELECT i.id, i.source, i.url, i.event_items, i.fetched_at, l.status AS label_status, "
+            "l.relevant, l.event_type, l.novelty FROM items i "
+            "LEFT JOIN labels l ON l.item_id = i.id AND l.prompt_version = ? "
+            "WHERE i.fetched_at > ? AND i.published_at >= ? "
+            "AND EXISTS (SELECT 1 FROM json_each(i.symbols) WHERE value = ?) "
+            "ORDER BY i.fetched_at, i.id",
+            (prompt_version, _to_text(after), _to_text(published_from), symbol),
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["fetched_at"] = _from_text(r["fetched_at"])
+            d["event_items"] = json.loads(r["event_items"] or "[]")
+            out.append(d)
+        return out
+
+    def story_tone_and_label(self, item_id: str, prompt_version: str) -> Tuple[Optional[float], Optional[str]]:
+        """(FinBERT tone, Haiku event type) of one story; None where not computed."""
+        row = self._conn.execute(
+            "SELECT s.tone, l.event_type FROM items i LEFT JOIN scores s ON s.item_id = i.id "
+            "LEFT JOIN labels l ON l.item_id = i.id AND l.prompt_version = ? AND l.status = 'ok' "
+            "WHERE i.id = ?",
+            (prompt_version, item_id),
+        ).fetchone()
+        return (row["tone"], row["event_type"]) if row else (None, None)
+
+    _CANDIDATE_UPDATES = ("status", "confirming_item_id", "confirmed_at", "match_only",
+                          "move_weight", "late", "weighed_at")
+
+    def update_candidate(self, candidate_id: int, **fields) -> None:
+        """Set check results on one candidate (keys from `_CANDIDATE_UPDATES`)."""
+        bad = set(fields) - set(self._CANDIDATE_UPDATES)
+        if bad:
+            raise ValueError(f"not a check column: {sorted(bad)}")
+        values = [_to_text(v) if isinstance(v, datetime) else v for v in fields.values()]
+        with self._conn:
+            self._conn.execute(
+                f"UPDATE candidates SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?",
+                (*values, candidate_id),
+            )
 
     # ---- items -------------------------------------------------------------------------
 

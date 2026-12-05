@@ -267,17 +267,20 @@ def watch(
 
 
 def _raise_candidates(store, since: datetime) -> None:
-    """Raise candidates from this cycle's new filings, official feed items and shares. A failure
-    is logged and never stops the cycle."""
-    from stock_advisor.news.candidates import raise_candidates
+    """Raise candidates from this cycle's new filings, official feed items and shares, then
+    check open ones against the stories that followed (Task 3.4). A failure is logged and never
+    stops the cycle."""
+    from stock_advisor.news.candidates import check_candidates, raise_candidates
 
     try:
         raised = raise_candidates(store, since)
+        checked = check_candidates(store)
     except Exception as exc:
         logger.warning("candidates failed (%s: %s)", type(exc).__name__, exc)
         return
-    if raised:
-        logger.info("candidates: %d raised", raised)
+    if raised or checked:
+        logger.info("candidates: %d raised; %s", raised,
+                    ", ".join(f"{n} {k}" for k, n in sorted(checked.items())) or "none changed")
 
 
 def _cycle(store, analyzer, group, seen, on_new_events, hours, finbert, embedder, out) -> None:
