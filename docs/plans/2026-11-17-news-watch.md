@@ -261,7 +261,7 @@ network in tests).
 
 ## Phase 8 – Dashboard, removal, close (sonnet)
 
-- [ ] **Task 8.1: the News tab shows labelled stories per holding** — needs: Task 7.1 <!-- task id=8.1 needs=7.1 -->
+- [x] **Task 8.1: the News tab shows labelled stories per holding** — needs: Task 7.1 <!-- task id=8.1 needs=7.1 -->
   - Files: modify `app.py` (`_render_news_tab` and its helpers), tests.
   - Done when: the tab lists, per holding and per driver, the linked stories with event type,
     new or repeat, and severity, newest first, with filters for severity and event type; not
