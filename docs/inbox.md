@@ -156,3 +156,4 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Why it matters: CI stays red until you choose. This repo is public, so the package cannot be copied in without publishing its code.
 - Options: **Default:** (a) you create a read-only deploy token for `claude-workflow` and add it as a GitHub Actions secret `FRAMEWORK_TOKEN`; the worker then makes CI install through https with it (you add the secret yourself; workers never handle secrets). Or (b) make `claude-workflow` public. Or (c) copy `tg-bot` into this public repo (publishes its code). Or (d) CI skips the tests that import `tg-bot` (not recommended).
 - Checked: the repo is private (`gh repo view`); the tag exists. Inferred: the https install works once a token exists.
+- 2026-12-05: Brian on the R12 CI question (how CI gets tg-bot): "Probably a, Sunday evening". Not final; R12 keeps waiting until he adds the FRAMEWORK_TOKEN secret or says otherwise.
