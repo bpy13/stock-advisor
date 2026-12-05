@@ -63,7 +63,7 @@ sent to Telegram. Per-stock news signals wait for milestone 2.
 ## Questions still open with Brian: this plan assumes no answer
 - **The Fable managing role** (requests Task R14): who writes round 2. This plan ends at
   round 1's card; round 2 is planned by whichever form Brian chooses.
-- **Paid web search** (requests Task R17): no search caller is built here, not even behind a
+- **Paid web search** (requests Task R17; ANSWERED 2026-12-06, see Task 3.6): at approval no search caller was built here, not even behind a
   setting. If Brian says yes, its tasks are added then.
 - **Futu OpenD** (requests Task R14): Hong Kong hourly rows are built from whatever bars the
   store holds (Futu's newest is 2026-11-19). Hong Kong 1-hour tests run only if those bars are
@@ -292,6 +292,12 @@ section 0 of the proposal), and Brian's approval card at the end of round 1.
     day, a `candidates:` line; `select count(*) from candidates` is read and written into
     this task's line. If the restart is refused, the task adds this restart to the open
     restart question (requests Task R9) in `docs/inbox.md` and is marked waiting on it.
+
+- [ ] **Task 3.6: triggered web search as paid live information** (opus) needs: Task 3.4 <!-- task id=3.6 needs=3.4 model=opus -->
+  - Why: Brian, 2026-12-06, on "May the tool search the web through Claude's web search tool, as paid live information under a monthly ceiling?": "It's fine to spend money on web search with the monthly API quota from Ultra plan" (option (b)). Added by the orchestrator after the plan's approval; it replaces this plan's "no search caller is built here" line.
+  - What: the search caller of `docs/proposals/2026-12-05-main-module-and-experiments.md` section 6: a Claude Haiku 5.5 call with the web search tool, run only when live information arrives (a filing, an official feed item, Brian's share, a severity-3 story), never on a price move and never as a sweep; HKEX domains blocked; each result stored as a candidate with the tool's own clock as its time and its cited links; every call's tokens, searches and cost logged; a monthly ceiling of US$10 enforced in code (the caller refuses once the month's logged cost reaches it) and set in config.
+  - Done when: tests cover the triggers, the block list, the ceiling refusal and the cost log (no paid call in tests); one real triggered search is run and its cost is on the board; `python -m` status command prints the month's search cost against the ceiling; tests pass; pushed. Going live in the watcher follows Task 3.5's way.
+  - Files: `stock_advisor/news/` (search caller), tests, `docs/board/<date>-3.6.md`.
 
 ## Phase 4 – Round 1 (opus; report tasks sonnet)
 
