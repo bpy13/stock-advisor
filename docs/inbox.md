@@ -12,6 +12,41 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
 - Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
 
+**May the story-linking job run now, ahead of the game jobs?** (requests Task R14, 2026-12-05)
+- What it is: milestone 2 (the news watch) waits on one queued job: cpu job 276 links every stored story to the stocks it names. It has sat in the queue since 20 Nov behind the game projects' jobs, which the queue ranks first. Eleven plan tasks wait on it.
+- Example: today's measurement links 2,200 stories a second on one thread; 2,154,205 stories are unlinked, so the job needs an estimated 1 to 3 hours and 1 thread, not the 8 it asks for. The queue held 22 game jobs ahead of it at 14:40 today.
+- Why it matters: until it runs, no story is tied to a stock, so the paid Haiku sample, the live labelling and the labelled history cannot start. Nothing else in milestone 2 is blocked by anything but this.
+- Options: **Default:** (a) a worker re-adds the job with one thread and you let it start now, ahead of the game jobs (in the day, not at 02:00, to stay clear of the backfill's long writes). Or (b) it keeps its place and waits for a gap in the game jobs. Or (c) a worker runs it inside its own task, outside the queue, since it uses one thread.
+- Checked: job files 276.json and 254.err.log, the queue's priority rules, the linker's speed and the unlinked count. Inferred: the 1 to 3 hour total (database writes not timed).
+
+**May milestone 3's test bench, signal table, first round and live record start now, beside milestone 2?** (requests Task R14, 2026-12-05)
+- What it is: milestone 3 builds the tests that decide whether a trading signal is real (the five gates you approved on 10 Nov) and runs candidate signals through them. Most of it needs only price data and the insider, short-position and CFTC tables already stored. Only per-stock news signals need milestone 2's labelled history. Your rule today is that workers build only toward the current milestone.
+- Example: the price rule the dashboard shows today (buy when a stock is in its cheapest fifth of the past year) has never been tested after costs or on held-out years. Round 1 would put it through the gates with the other price and slow signals; a fail means the dashboard keeps marking it unproven.
+- Why it matters: the proposal (`docs/proposals/2026-12-05-main-module-and-experiments.md`, section 2) estimates that most of milestone 3 can be built while milestone 2 waits, so the two no longer run one after the other. The alternative is weeks of idle time for stock.
+- Options: **Default:** (a) yes: a plan for the bench, the table, round 1 (price and slow signals, plus a market-level news event study) and the live record is written for your approval; per-stock news signals wait for milestone 2. Or (b) no: milestone 3 starts after milestone 2 is reached. Or (c) only the bench and the live record now, no round 1.
+- Checked: the code has no ledger, no deflated Sharpe ratio and no serial-correlation correction yet; the validate command uses a plain t-test on overlapping days and no costs. Inferred: the effort estimates in the proposal.
+
+**Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
+- What it is: you asked for a Fable session that manages the main module with an open mind, arranging helpers for research and experiments. The orchestrator session already runs on Fable. The proposal (section 5) gives three forms: A, the orchestrator session also leads stock research; B, a second standing Fable session pinned to stock; C, a recurring Fable "round review" worker task that reads the results, writes the next round's tasks and puts promotion choices into the inbox.
+- Example: under C, when round 1 finishes, a Fable worker runs for about 25 minutes (the measured median of Fable runs), judges the gate reports, writes round 2 into the plan and re-adds itself; you get one card per round.
+- Why it matters: B gives you a chat you can talk to about strategy but brings back a pinned session (retired 26 Nov) and a second editor of the plan; C costs an estimated 0.5 to 1.5 Fable hours a week and keeps one contact session; A loads the orchestrator session further.
+- Options: **Default:** (c) the recurring Fable round review. Or (a) the orchestrator session leads. Or (b) a second standing Fable session, with the rule that only it writes the rounds plan.
+- Checked: `orchestrator-session\.claude\settings.json` model fable; durations.ps1 figures. Inferred: the hours per week.
+
+**Should the live record start now, before any signal is proven?** (requests Task R14, 2026-12-05)
+- What it is: every day after each market closes, the tool would store the label it shows for each stock (buy, hold, sell), any forecast, the time it was computed and the first price it could have traded at. Nothing is sent to you. Milestone 3 requires three months of this record before any alert may use a signal; starting it now starts that clock.
+- Example: on 2026-12-05 the rule says BUY on a stock at 16:00 Hong Kong time. The record stores that, with the 09:30 open of 2026-12-08 as the first tradable price. In March the record shows how often such labels were right.
+- Why it matters: without it the three-month clock starts only after milestone 3 ends, and the delay from signal to tradable price stays an estimate (today's store has no fetched-at time and no alert has ever been sent, so it cannot be measured).
+- Options: **Default:** (a) yes, start it as part of the milestone 3 plan's first phase. Or (b) wait until a signal passes the gates.
+- Checked: `sent_alerts` holds two digest rows and no alert; `items` has no fetched-at column. Inferred: none.
+
+**Will you start Futu OpenD again, or should Hong Kong hourly bars wait?** (requests Task R14, 2026-12-05)
+- What it is: Futu OpenD is the program on your PC that serves Hong Kong prices to the tool. The nightly refresh has failed for every Hong Kong symbol since at least 3 Dec (`store futu: done=0 failed=178` on 3, 4 and 5 Dec), and the newest Futu bar in the store is from 19 Nov. Yahoo still serves daily bars, so only the hourly Hong Kong history is stale.
+- Example: a 1-hour signal on a Hong Kong stock cannot be tested or run while hourly bars stop on 19 Nov; daily and 5-day work is unaffected.
+- Why it matters: the 16 Nov decision said the orchestrator checks after 1 Dec that a Futu fetch still works, and you install the Futu desktop app for a passkey only if it fails. It has failed.
+- Options: **Default:** (a) you open Futu OpenD and log in; a worker then checks one fetch and the next night's refresh. Or (b) Hong Kong hourly bars wait; milestone 3 tests daily horizons for Hong Kong only. Or (c) a worker investigates the cause first (read-only) and reports.
+- Checked: `recorder_log.txt` lines and the store file dates. Inferred: that OpenD not running is the cause (not tested with the Futu client, which a worker may not log into).
+
 ## Answered
 
 **How does Brian approve a drafted idea, and may the real run send the drafts to his phone?** (requests Task R7, 2026-11-29)
