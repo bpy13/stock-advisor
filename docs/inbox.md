@@ -149,3 +149,10 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - 2026-12-04: Brian, on the 11:00 digest line (headline vs written one-sentence summary): "headline" -> keep the headline as the one sentence (R8b as built).
 - 2026-12-05: Brian, 2026-12-05, asked "may workers restart the stock watcher and 8020 now?": "restart them now if you can". -> Task R9 unblocked (worker restarts the watcher), R10 follows.
 - 2026-12-05: Brian: "Stock CI failed, please check. Also I asked before the gap for it to not provide sell recommendations based on news regression, tell me about it" -> Tasks R12 (CI), R13 (no news-based sell).
+
+**How should GitHub's CI get the `tg-bot` package, which lives in a private repo?** (requests Task R12, 2026-12-05)
+- What it is: CI installs `tg-bot` from `bpy13/claude-workflow` (tag `tg-bot-v0.2.0`). That repo is private, so GitHub's machine cannot read it without a secret. `requirements.txt` also points at a path that exists only on your PC, which is why every CI run since 4 Dec fails in 10 seconds.
+- Example: CI runs `pip install git+https://github.com/bpy13/claude-workflow.git@tg-bot-v0.2.0#subdirectory=packages/tg-bot`. GitHub answers "repository not found" because the run has no login.
+- Why it matters: CI stays red until you choose. This repo is public, so the package cannot be copied in without publishing its code.
+- Options: **Default:** (a) you create a read-only deploy token for `claude-workflow` and add it as a GitHub Actions secret `FRAMEWORK_TOKEN`; the worker then makes CI install through https with it (you add the secret yourself; workers never handle secrets). Or (b) make `claude-workflow` public. Or (c) copy `tg-bot` into this public repo (publishes its code). Or (d) CI skips the tests that import `tg-bot` (not recommended).
+- Checked: the repo is private (`gh repo view`); the tag exists. Inferred: the https install works once a token exists.
