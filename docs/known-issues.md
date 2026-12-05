@@ -216,6 +216,6 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - Event study (bench/news_events, job 899): event kinds that cover nearly every daily bar (all categories, tones, 1 source) all show the same CAR and t, about -0.0005 and -5 on ^HSI 1d, and pass gate 2 by the rule. The test cannot tell such a kind from any day; require kinds with events on well under half the bars, or compare against non-event days, before trusting a pass (Task 4.3b, 2026-12-06).
 
 ## Round 1 summary (Task 4.4, 2026-12-06)
-- **`ideas_cli suggest` fails in a worker checkout.** The research-inbox default path is wrong from `.worktrees\stock-<n>` (set `RESEARCH_INBOX_ITEMS` to `...\repo\research-inbox\data\shared\items.jsonl`), and the checkout has no `.env`, so the Claude call has no key. Run it in the project folder (slot 1); requests Task R25.
+- **`ideas_cli suggest` needs the API key.** A worker checkout has no `.env`, so the call fails there; run it in the project folder (slot 1). The research-inbox path from a worktree was fixed by requests Task R25.
 - **Gate 3 printed "Sharpe n/a" for four rows that cleared gate 2** (L0007, L0011, L0012, L0013; job 895). The cause is not checked; the ledger records them as failed at gate 3.
 - **No plotting library in `stock_advisor`** (no matplotlib, no kaleido for plotly). Round summary charts are hand-written SVG.
