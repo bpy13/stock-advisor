@@ -332,7 +332,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     `HKQ_RUN_DIR`; Task 4.2b copies them into the repo. Hold-out opens only for a signal that
     passed gates 2 to 4.
 
-- [ ] **Task 4.2b: report round 1, price and slow signals** (sonnet) needs: Task 4.2a <!-- task id=4.2b needs=4.2a -->
+- [x] **Task 4.2b: report round 1, price and slow signals** (sonnet) needs: Task 4.2a (done 2026-12-06, slot 1: job 895 results copied to `docs/study-results/`, ledger L0001 to L0036 filled: 28 failed, 4 skipped, 0 passed; `past_year_winners` and `reversal` cleared gate 2 but failed gate 3) <!-- task id=4.2b needs=4.2a -->
   - Files: copy the job's study results into `docs/study-results/`; `docs/ledger/signals.csv`
     results filled in; `docs/board/<date>-4.2b.md`
   - Done when: each round 1 ledger row is `passed`, `failed` (with the gate it failed) or
