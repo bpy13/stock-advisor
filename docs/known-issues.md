@@ -71,6 +71,20 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Census and Statistics Department.** No RSS feed exists; it offers a JSON statistics API only.
 - Paywalled articles are never fetched. Sites whose terms forbid scraping are skipped.
 
+## Linker and labeller (Tasks 5.2, 7.1, 7.3)
+- **Linking is name matching, not understanding.** `config/aliases.csv` decides. Common words are `weak` aliases that need a cue word ("Apple shares"), one- and two-letter tickers link only as "$LOW" or "NYSE: LOW", and an alias followed by "Building" or "大廈" is an address. A company missing from the file links only by a drafted ticker alias, so its stories are dropped. A dropped story is never labelled and never severe.
+- **Labels are Claude Haiku 5.5 judgements.** About a quarter of the 200-story sample was called not relevant (48 of 200; report `docs/study-results/label-sample.md`). The model sees only the title, summary and linked names.
+- **The labeller's ceiling.** `LABEL_MONTHLY_CEILING_USD` (default US$10, read from `.env` at start) caps each UTC month's Claude spend, summed from `labels.cost_usd`. At the ceiling the watcher logs "labelling stopped" once a month and goes on collecting and linking; new stories then stay unlabelled and not severe until the next month. A missing API key turns labelling off for that run of the watcher. Changing `PROMPT_VERSION` labels every story again under the new version (history: US$6.72 quoted, US$7.04 real, batch).
+- **Cost measured.** Sample: US$0.000098 a story. History: 136,818 of 137,582 linked stories labelled for US$7.04 (job 855), 0 errors.
+- **`event_items`** holds the 8-K item numbers only for 2004-08-23 onward; older filings carry free-text names in the title.
+
+## Sources added in milestone 2 (terms read)
+- **EDGAR 8-Ks and Form 4** (sec.gov, public): User-Agent "stock_advisor <email>" from `SEC_CONTACT_EMAIL`, 0.15 s between requests (SEC limit 10 a second). Without the email the adapter logs one warning and returns nothing. 100 of 101 US watchlist tickers had a CIK on 2026-11-13; the log lists the one without.
+- **Form 4 history** loads from the SEC insider data sets (2006 onward); the quarters after 2026 Q1 returned 404 when loaded. The 10b5-1 flag exists only for filings from April 2023 (older rows hold NULL). The live day (`scripts/load_insider.py --day`) is **not** wired into the watcher or the 02:00 backfill; run it by hand.
+- **Short selling.** SFC weekly files are loaded (section above). FINRA is not loaded (terms).
+- **Hong Kong and China feeds** (terms read 2026-11-17, details in the `rss_feeds.py` header): news.gov.hk Finance (personal use, credit), SFC press releases and circulars (personal use), CNA Finance and Cross-Strait (personal non-commercial use, headline, lead and link only; its robots.txt says `ai-train=no`, so stories must never train a model). Chinese feeds are stored as published; Simplified is not converted. Rejected feeds and reasons are in the file's comment. HKEXnews stays out.
+- **research_inbox.** Brian's shares tagged `stock`, read from a local file (nothing is fetched). Stored once, linked and labelled like any story, never scored, clustered, put in the digest or sent to Telegram.
+
 ## Approximations in the model
 
 - **Reaction start.** An event outside trading hours starts at the next session's open. The 60m

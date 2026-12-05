@@ -280,7 +280,7 @@ network in tests).
     their logs show no error.
   - Notes: no alert rule is tuned here; milestone 4 owns the alert conditions.
 
-- [ ] **Task 8.3: docs** — needs: Task 8.2, Task 6.1, Task 6.2, Task 6.3, Task 6.4 <!-- task id=8.3 needs=8.2,6.1,6.2,6.3,6.4 -->
+- [x] **Task 8.3: docs** (built 2026-12-05) — needs: Task 8.2, Task 6.1, Task 6.2, Task 6.3, Task 6.4 <!-- task id=8.3 needs=8.2,6.1,6.2,6.3,6.4 -->
   - Done when: README, `docs/architecture.md` and `docs/known-issues.md` match the code (the
     linker, the labeller and its ceiling, each new source and its terms, the tables added).
 

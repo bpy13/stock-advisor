@@ -201,11 +201,17 @@ wars, security vulnerabilities, crashes). For each event it:
 3. predicts today's move for `^HSI`, `^GSPC`, sector funds and your holdings at the 1-minute,
    1-hour and 1-day horizons, with an 80% range;
 4. suggests an action (add or hold; never sell advice) and a profitable window, such as "exit within 1-3 days";
-5. sends a Telegram alert for high-impact events that need attention.
+5. sends a Telegram alert for severe events that need attention.
 
-Headlines are scored for tone with FinBERT and for meaning with a small sentence-embedding model,
-both running on the CPU. Headlines about one story merge into one event. Full articles are
-fetched only for high-impact events.
+The News tab of the dashboard lists the labelled stories per holding and driver, newest first, with
+filters for severity and event type. Not-relevant stories are hidden unless you tick "Show not
+relevant".
+
+Each new story is linked to the watchlist stocks and drivers it concerns (or dropped), and Claude
+Haiku labels each linked story (relevant, event type, new or repeat, severity 1 to 3). Headlines are
+scored for tone with FinBERT and for meaning with a small sentence-embedding model, both running on
+the CPU. Headlines about one story merge into one event. An event is severe when a member story is
+labelled relevant with severity 3; full articles are fetched only for severe events.
 
 **Honest caveat.** News effects on prices are small, and professionals price most of them in
 within seconds. The aim is to beat ordinary investors who read the news late, not trading
@@ -222,7 +228,13 @@ personal research tool and not financial advice.
 | Guardian Open Platform | kept | 1990-02 onward | Free key; 500 calls a day; headline and link only |
 | New York Times Archive and Top Stories | kept | 1990 onward | Free key; 500 calls a day |
 | Yahoo Finance headlines (yfinance) | kept | recent only | Per symbol, through the Search fallback |
-| Public RSS feeds (12) | kept | recent only | RTHK, SCMP, BBC, Investing.com, HKFP, Federal Reserve, HKMA, CISA, USGS earthquakes |
+| Public RSS feeds (14) | kept | recent only | RTHK, BBC, news.gov.hk, SFC, CNA, HKFP, Federal Reserve, HKMA, CISA, USGS earthquakes. SCMP and Investing.com were removed (terms) |
+| SEC EDGAR 8-K item numbers | kept | 1994 onward | Every US watchlist stock; item numbers (2.02 results, 5.02 officer change) from 2004-08 |
+| SEC Form 4 insider trades | kept | 2006 onward | Table `insider_trades`; run `scripts/load_insider.py --day <date>` by hand for a live day |
+| SFC weekly short positions | kept | 2012 onward | Table `short_selling`; fetched in the 02:00 backfill |
+| CFTC Commitments of Traders | kept | 1986 onward | Table `cot_positions`; fetched in the 02:00 backfill |
+| research-inbox shares tagged `stock` | kept | from the file | Your own shares; never sent to Telegram |
+| FINRA short volume and interest | skipped | n/a | FINRA terms forbid scraping and building a database |
 | Google News RSS | skipped | n/a | Its robots.txt disallows `/rss` for every crawler |
 | HKEXnews | skipped | n/a | HKEX Terms of Use (section 5) forbid scripted access and data mining |
 
@@ -243,6 +255,8 @@ Copy-Item .env.example .env                  # then fill in the keys below
 | `SEC_CONTACT_EMAIL` | contact address EDGAR requires in the User-Agent | your own email |
 | `GUARDIAN_API_KEY` | Guardian Open Platform | register for a free developer key at open-platform.theguardian.com |
 | `NYT_API_KEY` | NYT Archive and Top Stories | create an app at developer.nytimes.com, enable the Archive API and the Top Stories API |
+| `ANTHROPIC_API_KEY` | Claude Haiku labelling of linked stories | your Anthropic console key; without it stories are collected and linked but not labelled |
+| `LABEL_MONTHLY_CEILING_USD` | optional, default 10 | the most Claude may cost in one UTC month; at the ceiling labelling stops until next month |
 | `TELEGRAM_BOT_TOKEN` | your alert bot | message @BotFather in Telegram, send `/newbot` |
 | `TELEGRAM_CHAT_ID` | where alerts go | filled in by `notify --setup` |
 | `TELEGRAM_MAX_ALERTS_PER_HOUR` | optional, default 10 | a number |
@@ -279,7 +293,7 @@ python scripts/recategorize_news.py             # update changed rows and their 
 # Current events, similar past events, predicted moves, actions
 python -m stock_advisor.news_cli                # one-shot, last 24 h from the store
 python -m stock_advisor.news_cli --collect      # fetch and score first
-python -m stock_advisor.news_cli --watch        # keep polling; prints new high-impact events
+python -m stock_advisor.news_cli --watch        # keep polling; prints new severe events
 python -m stock_advisor.news_cli --watch --no-alerts   # watch without Telegram
 
 # Walk-forward backtest; saves data/cache/news/model/results.json and fitted.pkl
@@ -368,12 +382,13 @@ saves no results file, so no numbers from it are listed here.
 app.py                  Streamlit interactive app (report + Portfolio tab + News tab + per-symbol trend charts)
 scripts/
   backfill_news.py       resumable news history backfill (+ --status)
+  link_history.py, label_history.py, load_insider.py   one-time history jobs: links, Haiku labels (batch), Form 4
   record_minutes.py      daily 1m and 60m price recorder
   register_*_task.ps1    register the timed tasks; run_watcher.ps1 / run_dashboard.ps1 are the wrappers service.json runs
 docs/                    architecture.md, known-issues.md, decisions.md, open-items.md, plans/
 stock_advisor/
-  news/                  news module: sources/, store, scoring, categories, events, reactions,
-                         model, window, analysis, collect, notify
+  news/                  news module: sources/, store, link, label, scoring, categories, events,
+                         reactions, model, window, analysis, collect, notify, digest
   news_cli.py            current events, predictions, --watch
   news_backtest_cli.py   walk-forward backtest of the news model
   market_data.py       Yahoo Finance loading (yfinance), with a local disk cache
