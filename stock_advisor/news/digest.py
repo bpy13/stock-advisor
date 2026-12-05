@@ -10,6 +10,7 @@ The watcher calls `DigestJob` once per cycle. The job sends when it is 11:00 or 
 Kong and no digest was recorded for today's Hong Kong date, so a PC that was off at 11:00 sends
 once on its next start that day and a second call the same day sends nothing. The record is a
 `sent_alerts` row with event id `digest-<date>` (kind 'digest'; the hourly alert cap ignores it).
+One story per symbol, and symbols from the last few digests rotate down (Task R11).
 A failed send goes to the Telegram outbox like an alert.
 """
 
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 HK = ZoneInfo("Asia/Hong_Kong")
 SEND_AT = dtime(11, 0)
 MAX_LINES = 5  # highlights per message (Task R8b)
+RECENT_DIGESTS = 3  # a symbol in the last 3 digests is moved down (Task R11)
 FIRST_WINDOW = timedelta(hours=24)  # when no digest was ever sent
 SKIP_SOURCES = ("research_inbox",)  # Brian's own shares are never sent to Telegram (Task 9.2)
 
@@ -38,22 +40,28 @@ def _story_line(label: str, title: str, url: str) -> str:
     return f"{label}: {title.strip()}" + (f"\n{url}" if url else "")
 
 
-def build_digest(store, since: datetime, until: datetime, holdings: Iterable[str],
-                 watchlist: Iterable[str] = ()) -> Optional[str]:
-    """Message text for stories in [since, until), or None when there is nothing to say."""
+def pick_lines(store, since: datetime, until: datetime, holdings: Iterable[str],
+               watchlist: Iterable[str] = (), recent: Iterable[str] = ()) -> list[tuple[str, str, str]]:
+    """Up to `MAX_LINES` (label, title, url) highlights: one story per symbol, mixed.
+
+    Round-robin over holdings, watchlist and market stories so the highlights cover different
+    stocks and topics. A symbol in `recent` (it led the last few digests) goes after all the
+    others and is used only when nothing else is left (Task R11).
+    """
     mine = {s.strip().upper() for s in holdings if s.strip()}
     watched = {s.strip().upper() for s in watchlist if s.strip()} - mine
+    stale = {s.strip().upper() for s in recent}
     items = [i for i in store.query_items(since, until) if i.source not in SKIP_SOURCES]
     items.sort(key=lambda i: i.published_at, reverse=True)
 
-    personal, seen_titles = [], set()
-    for rank, group in enumerate((mine, watched)):
+    seen_titles: set[str] = set()
+    per_symbol: dict[str, tuple[str, str, str]] = {}  # newest story per symbol
+    for group in (mine, watched):
         for item in items:
-            hit = [s for s in item.symbols if s.upper() in group]
-            if hit and item.title not in seen_titles:
+            hit = [s.upper() for s in item.symbols if s.upper() in group]
+            if hit and item.title not in seen_titles and hit[0] not in per_symbol:
                 seen_titles.add(item.title)
-                personal.append((rank, item, hit[0].upper()))
-    personal.sort(key=lambda t: t[0])  # stable: holdings first, newest first within each group
+                per_symbol[hit[0]] = (hit[0], item.title, item.url)
 
     market = []
     for event in sorted(store.query_events(since, until, high_impact_only=True),
@@ -64,13 +72,28 @@ def build_digest(store, since: datetime, until: datetime, holdings: Iterable[str
         seen_titles.add(event.title)
         market.append(("Market", event.title, stories[0].url))
 
-    lines = [_story_line(sym, item.title, item.url) for _, item, sym in personal]
-    lines += [_story_line(label, title, url) for label, title, url in market]
-    if not lines:
+    def line_of(group: set[str], fresh: bool) -> list[tuple[str, str, str]]:
+        return [v for k, v in per_symbol.items() if k in group and (k in stale) != fresh]
+
+    queues = [line_of(mine, True), line_of(watched, True), market,
+              line_of(mine, False), line_of(watched, False)]
+    picked: list[tuple[str, str, str]] = []
+    for tier in ([queues[0], queues[1], queues[2]], [queues[3], queues[4]]):
+        while any(tier) and len(picked) < MAX_LINES:
+            for q in tier:
+                if q and len(picked) < MAX_LINES:
+                    picked.append(q.pop(0))
+    return picked
+
+
+def build_digest(store, since: datetime, until: datetime, holdings: Iterable[str],
+                 watchlist: Iterable[str] = (), recent: Iterable[str] = ()) -> Optional[str]:
+    """Message text for stories in [since, until), or None when there is nothing to say."""
+    picked = pick_lines(store, since, until, holdings, watchlist, recent)
+    if not picked:
         return None
-    # Holdings first, then watchlist, then market; only the first few are highlights.
     head = f"Morning news {until.astimezone(HK):%Y-%m-%d}"
-    return "\n\n".join([head, *lines[:MAX_LINES]])[:4096]
+    return "\n\n".join([head, *(_story_line(*p) for p in picked)])[:4096]
 
 
 class DigestJob:
@@ -95,13 +118,20 @@ class DigestJob:
         if self.store.alert_handled(key):
             return False
         since = self.store.last_digest_at() or now - FIRST_WINDOW
-        text = build_digest(self.store, since, now, self.holdings, self.watchlist)
+        recent = self.store.recent_digest_symbols(local.date(), RECENT_DIGESTS)
+        picked = pick_lines(self.store, since, now, self.holdings, self.watchlist, recent)
+        text = None
+        if picked:
+            head = f"Morning news {now.astimezone(HK):%Y-%m-%d}"
+            text = "\n\n".join([head, *(_story_line(*p) for p in picked)])[:4096]
+        symbols = [p[0] for p in picked if p[0] != "Market"]
         if text is None:
             self.store.record_alert(key, now, kind="digest")
             logger.info("%s skipped (no stories)", key)
             return False
         if self.client.send_message(self.chat_id, text):
             self.store.record_alert(key, now, kind="digest")
+            self.store.record_digest_symbols(local.date(), symbols, now)
             logger.info("%s sent", key)
             return True
         if self.outbox is not None:
@@ -109,6 +139,7 @@ class DigestJob:
 
             queue_message(self.outbox, key, text, now)
             self.store.record_alert(key, now, kind="digest")
+            self.store.record_digest_symbols(local.date(), symbols, now)
             logger.warning("%s queued (send failed)", key)
         else:
             logger.warning("%s failed (will retry next cycle)", key)

@@ -66,9 +66,9 @@ def test_message_has_holdings_first_then_watchlist_then_market(tmp_path):
 def test_message_holds_at_most_five_highlights_each_with_a_link(tmp_path):
     store = NewsStore(tmp_path / "news.db")
     for n in range(30):
-        add(store, f"Story {n}", ["0700.HK"], 1)
-    text = digest.build_digest(store, datetime(2026, 12, 3, tzinfo=UTC), AFTER, ["0700.HK"])
-    assert text.count("0700.HK: Story") == 5
+        add(store, f"Story {n}", [f"S{n}"], 1)
+    text = digest.build_digest(store, datetime(2026, 12, 3, tzinfo=UTC), AFTER,
+                               [f"S{n}" for n in range(30)])
     assert text.count("https://") == 5
     assert "left out" not in text and "Market:" not in text
 
@@ -122,3 +122,61 @@ def test_failed_send_goes_to_the_outbox_and_is_not_built_again(tmp_path):
 def test_no_token_means_no_job(monkeypatch, tmp_path):
     monkeypatch.setattr("stock_advisor.news.settings.telegram_bot_token", lambda: "")
     assert digest.build_digest_job(make_store(tmp_path), ["0700.HK"]) is None
+
+
+def busy_store(tmp_path):
+    store = NewsStore(tmp_path / "busy.db")
+    for n in range(8):
+        add(store, f"NVDA story {n}", ["NVDA"], 1 + n)
+    add(store, "Tencent beats", ["0700.HK"], 1)
+    add(store, "Apple phone", ["AAPL"], 2)
+    add(store, "Tesla news", ["TSLA"], 3)
+    add(store, "Meta news", ["META"], 4)
+    return store
+
+
+def test_one_headline_per_symbol(tmp_path):
+    text = digest.build_digest(busy_store(tmp_path), datetime(2026, 12, 3, tzinfo=UTC), LATER,
+                               ["NVDA", "0700.HK"], ["AAPL", "TSLA", "META"])
+    assert text.count("NVDA:") == 1
+    assert "NVDA story 7" in text  # the newest one
+    assert len({ln.split(":")[0] for ln in text.splitlines()[2:] if ": " in ln}) == 5
+
+
+def test_recent_symbol_moves_down(tmp_path):
+    store = busy_store(tmp_path)
+    add(store, "Amazon news", ["AMZN"], 5)
+    text = digest.build_digest(store, datetime(2026, 12, 3, tzinfo=UTC), LATER,
+                               ["NVDA", "0700.HK"], ["AAPL", "TSLA", "META", "AMZN"],
+                               recent=["NVDA"])
+    assert "NVDA:" not in text
+
+
+def test_recent_symbol_used_when_nothing_else(tmp_path):
+    store = NewsStore(tmp_path / "one.db")
+    add(store, "NVDA only", ["NVDA"], 1)
+    text = digest.build_digest(store, datetime(2026, 12, 3, tzinfo=UTC), AFTER, ["NVDA"],
+                               recent=["NVDA"])
+    assert "NVDA: NVDA only" in text
+
+
+def test_digests_rotate_across_days(tmp_path):
+    store = busy_store(tmp_path)
+    client = FakeClient()
+    watch = ["AAPL", "TSLA", "META", "AMZN", "GOOG", "MSFT", "JPM", "IBM"]
+
+    def mk(now):
+        return digest.DigestJob(store, client, "c", ["NVDA", "0700.HK"], watch,
+                                clock=lambda: now)
+
+    assert mk(LATER)()
+    assert "NVDA:" in client.sent[0]
+    assert store.recent_digest_symbols(NEXT_DAY.date(), 3) >= {"NVDA", "0700.HK"}
+    add(store, "NVDA again", ["NVDA"], 5, day=5)
+    add(store, "Amazon news", ["AMZN"], 6, day=5)
+    add(store, "Google news", ["GOOG"], 6, day=5)
+    add(store, "MSFT news", ["MSFT"], 6, day=5)
+    add(store, "JPM news", ["JPM"], 6, day=5)
+    add(store, "IBM news", ["IBM"], 6, day=5)
+    assert mk(NEXT_DAY.replace(hour=12))()
+    assert "NVDA:" not in client.sent[1] and "AMZN:" in client.sent[1]

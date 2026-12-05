@@ -249,6 +249,19 @@ class NewsStore:
             "SELECT MAX(sent_at) FROM sent_alerts WHERE kind = 'digest'").fetchone()
         return _from_text(row[0]) if row[0] else None
 
+    def record_digest_symbols(self, day, symbols: Iterable[str], when: datetime) -> None:
+        """Remember which symbols the digest of `day` sent, so the next ones can rotate (R11)."""
+        for sym in symbols:
+            self.record_alert(f"digestsym-{day.isoformat()}-{sym}", when, kind="digest_symbol")
+
+    def recent_digest_symbols(self, today, n: int) -> set[str]:
+        """Symbols sent in the last `n` digests before `today` (a date)."""
+        rows = self._conn.execute(
+            "SELECT event_id FROM sent_alerts WHERE kind = 'digest_symbol'").fetchall()
+        parsed = [(r[0][10:20], r[0][21:]) for r in rows]
+        days = sorted({d for d, _ in parsed if d < today.isoformat()}, reverse=True)[:n]
+        return {sym for d, sym in parsed if d in days}
+
     def alerts_sent_since(self, since: datetime) -> int:
         """Number of messages actually sent (kind 'alert') at or after `since`."""
         return self._conn.execute(
