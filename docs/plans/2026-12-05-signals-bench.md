@@ -200,7 +200,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     signal is a function `table -> score per (symbol, date)` registered by name in
     `bench/signals.py` (created here, empty but for the synthetic ones).
 
-- [ ] **Task 1.5: prove the bench end to end** (opus) needs: Task 1.3, Task 1.4 <!-- task id=1.5 needs=1.3,1.4 model=opus -->
+- [x] **Task 1.5: prove the bench end to end** (opus) needs: Task 1.3, Task 1.4 <!-- task id=1.5 needs=1.3,1.4 model=opus -->
   - Files: create `tests/test_bench_proof.py`, `docs/study-results/bench-proof.md`
   - Done when: `pytest -q tests/test_bench_proof.py` passes: on a synthetic 200-stock, 15-year
     panel, a random signal fails at gate 2 in at least 95 of 100 seeds; a planted signal
