@@ -25,7 +25,9 @@ sent to Telegram. Per-stock news signals wait for milestone 2.
    exist) with price inputs and slow signals, each slow signal dated by when it was public, not
    by the period it describes. News columns join after milestone 2.
 4. **Round 1** runs as queue jobs (build-and-queue task, then a report task), one gate report
-   per signal under `docs/study-results/`, and one card to Brian for the whole round.
+   per signal under `docs/study-results/`, and one round summary for the standing Fable
+   session, which reports to Brian weekly (`docs/fable-session.md`; changed by requests Task
+   R23 on 2026-12-06 from "one card to Brian for the whole round").
 5. **Live record and candidates** run inside things that already run: the nightly 22:00
    recorder writes the live record; the watcher raises and checks candidates. Both are US$0.
 6. **Separation** (proposal section 3): the watcher, report and dashboard never import
@@ -61,8 +63,9 @@ sent to Telegram. Per-stock news signals wait for milestone 2.
 - 2026-11-26 (Brian, defaults): these items [research-inbox shares] never go to Telegram.
 
 ## Questions still open with Brian: this plan assumes no answer
-- **The Fable managing role** (requests Task R14): who writes round 2. This plan ends at
-  round 1's card; round 2 is planned by whichever form Brian chooses.
+- **The Fable managing role** (requests Task R14; ANSWERED 2026-12-06, requests Task R23): a
+  standing Fable session, the stock lead (`docs/fable-session.md`), owns this plan from now on
+  and writes round 2. This plan ends at round 1's summary (Task 4.4), not a card.
 - **Paid web search** (requests Task R17; ANSWERED 2026-12-06, see Task 3.6): at approval no search caller was built here, not even behind a
   setting. If Brian says yes, its tasks are added then.
 - **Futu OpenD** (requests Task R14): Hong Kong hourly rows are built from whatever bars the
@@ -131,7 +134,7 @@ overfitting test (12,870 splits, 20 variants) 76 s. Round 1's price and slow job
 signals x (3 horizons x 11 s + 76 s + about 30 s for gate 3), about 20 to 30 minutes. The event
 study over 1.84 M events: not measured, estimated 30 to 60 minutes.
 Waits named apart: queue time behind the game jobs (cpu lane, rank 3; job 276 waited days in
-section 0 of the proposal), and Brian's approval card at the end of round 1.
+section 0 of the proposal); round 1 ends with a summary for the stock lead, not a card.
 
 ## Phase 1 – Ledger and test bench (opus; Task 1.1 sonnet)
 
@@ -347,12 +350,18 @@ section 0 of the proposal), and Brian's approval card at the end of round 1.
     or fail) and says how its method differs from `results.json` of 2026-10-28 (0 of 271
     proven); ledger rows filled; ticked.
 
-- [ ] **Task 4.4: round 1 summary and Brian's card** (opus) (checkpoint) needs: Task 4.2b, Task 4.3b <!-- task id=4.4 needs=4.2b,4.3b model=opus -->
+- [ ] **Task 4.4: round 1 summary for the stock lead** (opus) needs: Task 4.2b, Task 4.3b <!-- task id=4.4 needs=4.2b,4.3b model=opus -->
   - Files: create `docs/study-results/<date>-round-1.md` (one table: signal, gate reached,
-    key number; one phone-readable picture), add one question to `docs/inbox.md`
+    key number; one phone-readable picture). No card and no inbox question: the summary goes
+    to the standing Fable session (`docs/fable-session.md`, section 7), which plans round 2 and
+    puts the round into its weekly report (requests Task R23, Brian 2026-12-06: a weekly
+    report, not a report each round).
   - Done when: the summary states the survivorship caveat, counts passed and failed, names
-    any signal ready for the three-month live record, and the inbox question asks Brian what
-    round 2 should test (what is learnt, options, default); ticked.
+    any signal ready for the three-month live record, and ends with a section "For round 2":
+    what is learnt, the candidates it suggests with one line why each, and every
+    `docs/suggestions.json` entry still `new`; the worker's final text carries one line
+    `ORCHESTRATOR: round 1 summary at docs/study-results/<date>-round-1.md for the stock lead`;
+    ticked.
   - Input: Brian's suggestions list `docs/suggestions.json` (requests Task R22). Run
     `python -m stock_advisor.ideas_cli suggest` first (adds new shares, about US$0.001 each),
     commit the file, and list every entry still `new` among the round 2 options.

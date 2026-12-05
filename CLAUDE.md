@@ -9,6 +9,8 @@ Read these before substantial changes:
 - `docs/decisions.md` – what was decided and why (don't re-litigate without a reason)
 - `docs/open-items.md` – pending work and questions waiting on the user
 - `docs/plans/` – the latest plan
+- `docs/fable-session.md` – charter of the stock lead, the standing Fable session that writes the
+  round plans and reports weekly (`docs/reports/`); its notes are `docs/fable-session-notes.md`
 - `docs/architecture.md` – modules, data flow, where things live (once it exists)
 - `docs/known-issues.md` – limits and traps found so far (once it exists)
 - `README.md` – user-facing setup and commands
