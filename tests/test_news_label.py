@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -250,3 +250,34 @@ def test_slow_poll_runs_the_labeller_after_collecting(tmp_path):
     with A.open_store(path) as s:
         item_id = s._conn.execute("SELECT id FROM items").fetchone()[0]
         assert s.has_label(item_id, lab.PROMPT_VERSION)
+
+
+def test_live_labeller_selects_by_the_time_a_story_was_stored_not_published(store):
+    """A story published long ago but stored now (a backfill, a watcher outage) is labelled."""
+    old = NewsItem(source="yahoo", published_at=NOW - timedelta(days=10),
+                   title="Tencent profit beats", url="https://x/old", symbols=[])
+    store.add_items([old], _Linker())
+    client = FakeClient([GOOD])
+    run = lab.LiveLabeller(client, NAMES, now=lambda: NOW).run(store)
+    assert run.labelled == 1 and len(client.requests) == 1
+
+
+class _FailingThenGoodClient(FakeClient):
+    """Raises on the first story's request, answers the rest."""
+
+    def _create(self, **kwargs):
+        if not self.requests:
+            self.requests.append(kwargs)
+            raise RuntimeError("HTTP 400: bad request")
+        return super()._create(**kwargs)
+
+
+def test_an_api_error_on_one_story_skips_it_and_labels_the_rest(store, caplog):
+    first, second = _item(title="Tencent story one"), _item(title="Tencent story two")
+    store.add_items([first, second])
+    with caplog.at_level(logging.WARNING, logger="stock_advisor.news.label"):
+        run = _run(store, [first, second], _FailingThenGoodClient([GOOD]))
+    assert (run.errors, run.labelled) == (1, 1)
+    assert store.get_label(first.id, lab.PROMPT_VERSION) is None  # tried again next run
+    assert store.get_label(second.id, lab.PROMPT_VERSION)["status"] == "ok"
+    assert "skipped this run" in caplog.text

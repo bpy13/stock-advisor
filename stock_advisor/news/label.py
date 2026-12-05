@@ -189,13 +189,21 @@ def label_items(
         prompt = build_prompt(item, linked(item), names)
         tokens_in = tokens_out = 0
         label: Optional[Label] = None
+        failed = False
         for _attempt in range(2):
             month = now().strftime("%Y-%m")
             spent = store.label_cost_in_month(month)
             if spent >= ceiling:
                 run.stopped_at_ceiling = True
                 break
-            text, used_in, used_out = _ask(client, prompt)
+            try:
+                text, used_in, used_out = _ask(client, prompt)
+            except Exception as exc:  # noqa: BLE001 - one bad story must not stop the batch
+                # Skipped for this run and stored as nothing, so the next run tries it again;
+                # the stories after it are still labelled now.
+                log.warning("label error for %s: %s; skipped this run", item.id, exc)
+                failed = True
+                break
             tokens_in += used_in
             tokens_out += used_out
             label = parse_label(text) if text is not None else None
@@ -204,6 +212,9 @@ def label_items(
         if run.stopped_at_ceiling and tokens_in == 0:
             # Stopped before any call for this item: nothing was spent, nothing is stored.
             break
+        if failed and tokens_in == 0:
+            run.errors += 1
+            continue
         cost = cost_usd(tokens_in, tokens_out)
         store.add_label(
             item.id, PROMPT_VERSION, MODEL, label.__dict__ if label else None,
