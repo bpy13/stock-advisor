@@ -349,7 +349,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     Benjamini-Yekutieli across all event kinds of the round. 1-hour tests use Yahoo's 60m
     index bars (two years).
 
-- [ ] **Task 4.3b: report the news event study** (sonnet) needs: Task 4.3a (waiting: job 899, check `jobq.ps1 status 899`, output `jobq.ps1 log 899`; `result.md` and `results.csv` are in the job's run folder) <!-- task id=4.3b needs=4.3a wait=job:899 -->
+- [ ] **Task 4.3b: report the news event study** (sonnet) needs: Task 4.3a <!-- task id=4.3b needs=4.3a -->
   - Files: `docs/study-results/<date>-market-news-events.md`, ledger results,
     `docs/board/<date>-4.3b.md`
   - Done when: the report has one row per event kind and horizon (t-stat, corrected t, pass
