@@ -284,7 +284,7 @@ network in tests).
   - Done when: README, `docs/architecture.md` and `docs/known-issues.md` match the code (the
     linker, the labeller and its ceiling, each new source and its terms, the tables added).
 
-- [ ] **Task 8.4: end-of-run review** (fable: end-of-run review) — needs: Task 8.3 <!-- task id=8.4 needs=8.3 model=fable -->
+- [x] **Task 8.4: end-of-run review** (fable: end-of-run review) (built 2026-12-05: review `docs/reviews/2026-12-05-news-watch.md`; 4 plain bugs fixed, 9 judgment calls in open-items, milestone card in the inbox) — needs: Task 8.3 <!-- task id=8.4 needs=8.3 model=fable -->
   - Done when: the review of this plan's commit range is in `docs/reviews/`; plain bugs are
     fixed and verified; judgment calls are in `docs/open-items.md`; the milestone's five lines
     are checked one by one and the milestone card question is in `docs/inbox.md`.

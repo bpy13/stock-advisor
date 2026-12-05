@@ -1,0 +1,75 @@
+import csv
+
+import pytest
+
+from stock_advisor.bench import ledger
+from stock_advisor.bench.config import HOLDOUT_START
+from stock_advisor.bench.ledger import COLUMNS, LedgerError
+
+
+@pytest.fixture
+def paths(tmp_path):
+    led = tmp_path / "signals.csv"
+    led.write_text(",".join(COLUMNS) + "\n", encoding="utf-8")
+    tx = tmp_path / "transaction.csv"
+    tx.write_text(
+        "#date,name,ticker,currency,price,quantity\n"
+        "01-02-2024,Acme,ZZZQ,USD,10,5\n"
+        "01-02-2024,Tencent,00700,HKD,300,100\n",
+        encoding="utf-8",
+    )
+    return led, tx
+
+
+def add(paths, **kw):
+    led, tx = paths
+    args = dict(signal="mom", family="price", variant="v1", horizon="1d", universe="watchlist")
+    args.update(kw)
+    return ledger.append_planned(path=led, transactions_path=tx, **args)
+
+
+def test_holdout_constant():
+    assert HOLDOUT_START == "2024-12-01"
+
+
+def test_planned_then_result_leaves_other_rows(paths):
+    led, _ = paths
+    first = add(paths)
+    second = add(paths, signal="rev")
+    before = ledger.read_rows(led)[1]
+    ledger.update_row(first, path=led, status="failed", gate_reached="2", result="t=1.2")
+    rows = ledger.read_rows(led)
+    assert rows[0]["status"] == "failed" and rows[0]["result"] == "t=1.2"
+    assert rows[1] == before and rows[1]["id"] == second and rows[1]["status"] == "planned"
+
+
+def test_duplicate_planned_refused_unless_new_variant(paths):
+    add(paths)
+    with pytest.raises(LedgerError):
+        add(paths)
+    add(paths, new_variant=True)
+    assert len(ledger.read_rows(paths[0])) == 2
+
+
+def test_counts(paths):
+    add(paths, signal="mom", family="price", variant="a")
+    add(paths, signal="mom", family="price", variant="b")
+    add(paths, signal="mom", family="price", variant="c")
+    add(paths, signal="rev", family="price", variant="a")
+    add(paths, signal="news", family="event", variant="a")
+    assert ledger.count_tries(path=paths[0]) == 2
+    assert ledger.count_tries("price", path=paths[0]) == 2
+    assert ledger.count_variants("mom", path=paths[0]) == 3
+    assert ledger.count_variants("rev", path=paths[0]) == 1
+
+
+def test_universe_naming_holding_refused(paths):
+    for universe in ("watchlist, ZZZQ", "0700.HK", "00700"):
+        with pytest.raises(LedgerError):
+            add(paths, universe=universe)
+    assert ledger.read_rows(paths[0]) == []
+
+
+def test_header_only_file_has_columns():
+    with open(ledger.LEDGER_PATH, encoding="utf-8", newline="") as handle:
+        assert next(csv.reader(handle)) == COLUMNS

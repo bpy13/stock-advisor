@@ -145,9 +145,10 @@ def _from_text(text: str) -> datetime:
 # version that says relevant and severity 3. A story without a label counts as not severe.
 SEVERE_EVENT_SQL = (
     "EXISTS (SELECT 1 FROM scores sv JOIN labels lv ON lv.item_id = sv.item_id "
+    "JOIN items iv ON iv.id = sv.item_id "
     "WHERE sv.event_id = e.id AND lv.prompt_version = ? AND lv.status = 'ok' "
-    "AND lv.relevant = 1 AND lv.severity = 3)"
-)
+    "AND lv.relevant = 1 AND lv.severity = 3 AND iv.source <> 'research_inbox')"
+)  # Brian's shares (research_inbox) never make an event severe, so they never reach Telegram
 
 
 def _prompt_version() -> str:
@@ -371,10 +372,12 @@ class NewsStore:
         return dict(row) if row else None
 
     def linked_unlabelled(self, since: datetime, prompt_version: str, limit: int = 200):
-        """(story, linked symbols and drivers) for linked stories published since `since` that
-        have no row under this prompt version, oldest first."""
+        """(story, linked symbols and drivers) for stories linked (stored) since `since` that
+        have no row under this prompt version, oldest first. Selecting by `linked_at`, not
+        `published_at`, keeps a story stored late (a backfill, a watcher outage) labelled."""
         rows = self._conn.execute(
-            "SELECT i.* FROM items i WHERE i.link_state = 'linked' AND i.published_at >= ? "
+            "SELECT i.* FROM items i WHERE i.link_state = 'linked' "
+            "AND COALESCE(i.linked_at, i.published_at) >= ? "
             "AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.item_id = i.id "
             "AND l.prompt_version = ?) ORDER BY i.published_at, i.id LIMIT ?",
             (_to_text(since), prompt_version, limit),
@@ -641,10 +644,12 @@ class NewsStore:
         return _row_to_score(row) if row else None
 
     def unscored_items(self, limit: Optional[int] = None) -> List[NewsItem]:
-        """Items with no tone yet (no score row, or a row whose tone is still NULL)."""
+        """Items with no tone yet (no score row, or a row whose tone is still NULL). Brian's
+        shares (research_inbox) are never scored or clustered (Task 9.2)."""
         sql = (
             "SELECT i.* FROM items i LEFT JOIN scores s ON s.item_id = i.id "
-            "WHERE s.item_id IS NULL OR s.tone IS NULL ORDER BY i.published_at, i.id"
+            "WHERE (s.item_id IS NULL OR s.tone IS NULL) AND i.source <> 'research_inbox' "
+            "ORDER BY i.published_at, i.id"
         )
         params: list = []
         if limit is not None:
@@ -743,8 +748,9 @@ class NewsStore:
         """Ids of every severe event (see `SEVERE_EVENT_SQL`), in one pass over the labels."""
         rows = self._conn.execute(
             "SELECT DISTINCT s.event_id FROM labels l JOIN scores s ON s.item_id = l.item_id "
+            "JOIN items i ON i.id = l.item_id "
             "WHERE l.prompt_version = ? AND l.status = 'ok' AND l.relevant = 1 "
-            "AND l.severity = 3 AND s.event_id IS NOT NULL",
+            "AND l.severity = 3 AND s.event_id IS NOT NULL AND i.source <> 'research_inbox'",
             (_prompt_version(),),
         )
         return {r[0] for r in rows}
