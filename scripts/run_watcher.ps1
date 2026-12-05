@@ -3,8 +3,7 @@
 #
 # Two ways the watcher can stop, both seen (Task 5.2b, 2026-11-17):
 # - dead: the watcher and this wrapper ended on 2026-11-11 without a line. The scheduled task's
-#   15-minute repeat (register_watcher_task.ps1) starts this wrapper again; while it runs, the
-#   repeat does nothing (MultipleInstances IgnoreNew).
+#   health watch (orchestrator health.ps1, service.json) starts the task again.
 # - stuck or starved: the watcher logs a "cycle:" line every poll (about once a minute), so a log
 #   that has not grown for $QuietMinutes means it is stuck. This wrapper then kills it and starts
 #   it again.

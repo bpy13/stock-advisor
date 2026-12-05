@@ -297,18 +297,18 @@ of `streamlit run app.py`.
 
 ### Scheduled tasks (Windows)
 
-Four scripts register Windows scheduled tasks. Each replaces its task if you run it again.
+The watcher and dashboard tasks come from `service.json` through the shared service script (`install`, `restart`, `status`: `C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 <action> -Project stock [-Service watcher|dashboard]`). Two scripts register the timed tasks; each replaces its task if you run it again.
 All run headless (`conhost.exe --headless`, no window) and need no administrator rights.
 
 | Script | Task name | When |
 |---|---|---|
-| `scripts\register_dashboard_task.ps1` | `stock_advisor_dashboard` | at login, `streamlit run app.py` on fixed port 8502 (hk-estate holds 8501), restarted if it stops |
+| `service.json` (`dashboard`) | `stock_advisor_dashboard` | at login, `streamlit run app.py` on fixed port 8502 (hk-estate holds 8501), restarted if it stops |
 | `scripts\register_recorder_task.ps1` | `stock_advisor_minute_recorder` | daily 22:00, saves minute bars |
 | `scripts\register_backfill_task.ps1` | `stock_advisor_news_backfill` | daily 02:00, continues the backfill |
-| `scripts\register_watcher_task.ps1` | `stock_advisor_news_watcher` | at login, runs `news_cli --watch`, logs to `data\cache\news\watcher_log.txt` |
+| `service.json` (`watcher`) | `stock_advisor_news_watcher` | at login, runs `news_cli --watch`, logs to `data\cache\news\watcher_log.txt` |
 
 ```powershell
-powershell -File scripts\register_watcher_task.ps1
+powershell -NoProfile -File C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 install -Project stock -Service watcher
 Start-ScheduledTask -TaskName stock_advisor_news_watcher
 Get-ScheduledTask stock_advisor_news_watcher
 # remove a task
@@ -369,7 +369,7 @@ app.py                  Streamlit interactive app (report + Portfolio tab + News
 scripts/
   backfill_news.py       resumable news history backfill (+ --status)
   record_minutes.py      daily 1m and 60m price recorder
-  register_*_task.ps1    register the scheduled tasks; run_watcher.ps1 is the watcher's wrapper
+  register_*_task.ps1    register the timed tasks; run_watcher.ps1 / run_dashboard.ps1 are the wrappers service.json runs
 docs/                    architecture.md, known-issues.md, decisions.md, open-items.md, plans/
 stock_advisor/
   news/                  news module: sources/, store, scoring, categories, events, reactions,

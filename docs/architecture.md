@@ -85,8 +85,7 @@ and link only, never the stored summary.
 | `stock_advisor_news_backfill` | daily 02:00, no time limit | `scripts/backfill_news.py` |
 | `stock_advisor_news_watcher` | at login, no time limit | `scripts/run_watcher.ps1`, which runs `news_cli --watch` in a loop |
 
-Each register script finds the conda env's python at registration time and replaces an existing
-task of the same name.
+The watcher and dashboard tasks are made by `svc.ps1 install` from `service.json`; the two timed tasks by their register scripts.
 
 The watcher and the dashboard (`stock_advisor_dashboard`, `scripts/run_dashboard.ps1`) each start
 `memory_guard.py`, a daemon thread that reads the process's private bytes every 15 s. Above the

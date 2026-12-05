@@ -38,9 +38,9 @@ Not applicable: send-only.
 | `--test` (manual) | one fixed test sentence | same chat |
 
 ## Schedule and process
-- Long-running watcher `news_cli --watch` (feeds about every 15 min, a cycle log line about every minute). Scheduled task `stock_advisor_news_watcher` (`scripts/register_watcher_task.ps1`): at logon plus a 15-minute repeat, IgnoreNew, priority 4, restart 5 times at 2 min; runs `conhost.exe --headless` then `scripts/run_watcher.ps1`.
+- Long-running watcher `news_cli --watch` (feeds about every 15 min, a cycle log line about every minute). Scheduled task `stock_advisor_news_watcher` (from `service.json` via the shared `svc.ps1 install`): at logon, runs `conhost.exe --headless` then `svc.ps1 run`, which runs `scripts/run_watcher.ps1`.
 - `run_watcher.ps1` loops: restarts after a non-zero exit (60 s), kills and restarts when its log is quiet for 30 min; the memory guard exits at 8 GB (code 86).
-- Restart: Brian types the stop command (a worker's kill command is refused by Claude Code's check); the wrapper then the task restart it in about 60 s (`docs/known-issues.md`, 2026-10-28, 2026-11-11). `register_watcher_task.ps1` prints the stop recipe (the wrapper tree must be killed too, seen 2026-11-17). No `tools\restart-*.ps1`.
+- Restart: `svc.ps1 restart -Project stock -Service watcher` (stops the task tree, starts it, waits for the first `cycle:` line).
 - Offset: not applicable: send-only. Dedup state is `sent_alerts`; unsent alerts wait in the outbox file (see Gaps).
 - Runs only while Brian is logged in (`docs/known-issues.md`).
 
@@ -70,7 +70,7 @@ estart_watcher.ps1` stops the task and the wrapper tree, starts the task and wai
 - Task Scheduler restart-on-failure covers only a failed launch, not a crash; add a wrapper loop (5790dcf, 2026-10-27).
 - The watcher died on 2026-11-11 and nothing restarted it for six days: add a 15-min repeat trigger with IgnoreNew, plus a quiet-log kill (66fa1e3, Task 5.2b, 2026-11-17).
 - Priority 7 starved watcher start-up for 20+ min: use priority 4 (66fa1e3, 2026-11-17).
-- Stop-ScheduledTask ends only the outer conhost; kill the wrapper tree too (register_watcher_task.ps1, 2026-11-17).
+- Stop-ScheduledTask ends only the outer conhost; `svc.ps1 stop` ends the wrapper tree too (2026-11-17).
 - A worker's kill command is refused, so Brian types the stop; `.env` is read only at start (known-issues, 2026-10-28 and 2026-11-11).
 - Telegram keeps updates 24 h and only for messages sent to that bot itself (known-issues, 2026-10-28).
 - Alert bar is strict: only a clear buy or sell signal, with opportunity cost; other news goes to the dashboard (Brian, 2026-11-10).

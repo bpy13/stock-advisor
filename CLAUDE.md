@@ -43,8 +43,9 @@ Read these before substantial changes:
 - Four Windows scheduled tasks run on Brian's PC: `stock_advisor_news_watcher` and
   `stock_advisor_dashboard` (at login, port 8502), `stock_advisor_news_backfill` (02:00) and
   `stock_advisor_minute_recorder` (22:00). Commands are in README "Scheduled tasks".
-- A running service keeps old code and old `.env` values until it restarts. A worker's command to
-  stop a process is refused, so Brian stops it and the task restarts it in about 60 s.
+- A running service keeps old code and old `.env` values until it restarts. The one way to restart
+  is `powershell -NoProfile -File C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 restart -Project stock -Service watcher` (or `dashboard`);
+  it waits until ready and watches the log. Services are described in `service.json`; `status` lists them.
 - Futu OpenD must run on this PC (127.0.0.1:11111) for Hong Kong hourly prices. Check it with the
   real client, not `netstat`; see `docs/known-issues.md`.
 - Never ask Brian to paste a token or key into chat; he edits `.env` himself.
