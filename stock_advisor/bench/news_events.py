@@ -187,14 +187,15 @@ def study(start_bar: np.ndarray, bars: pd.DataFrame, horizon: str, symbol: str):
 
 
 def run(events: pd.DataFrame, bars: Dict[tuple, pd.DataFrame],
-        ledger_rows: List[Dict[str, str]]) -> pd.DataFrame:
+        ledger_rows: List[Dict[str, str]], rerun: bool = False) -> pd.DataFrame:
     """One row per index, horizon and kind with the test, the BY decision and the pass mark.
 
     ``bars`` maps (index symbol, interval) to frames from ``daily_bars`` / ``hourly_bars``.
-    Kinds without a ``planned`` ledger row are reported as ``skipped`` (gate 1).
+    Kinds without a ``planned`` ledger row are reported as ``skipped`` (gate 1). ``rerun``
+    re-tests rows that already hold a result: a rerun that fixes a bug, which counts no new try.
     """
     planned = {(r["variant"], r["horizon"]): r["id"] for r in ledger_rows
-               if r["signal"] == SIGNAL and r["status"] == "planned"}
+               if r["signal"] == SIGNAL and (rerun or r["status"] == "planned")}
     masks = {kind: kind_mask(events, kind) for kind in KINDS}
     out = []
     for index in INDEXES:
@@ -270,6 +271,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     r.add_argument("--out", required=True, help="output folder (the job's HKQ_RUN_DIR)")
     r.add_argument("--start", help="first event date (dry run: one month)")
     r.add_argument("--end", help="end date of the events, exclusive")
+    r.add_argument("--rerun", action="store_true",
+                   help="re-test the rows that already hold a result (a bug-fix rerun)")
     args = ap.parse_args(argv)
 
     if args.cmd == "plan":
@@ -301,7 +304,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 last = frame.index[-1] if len(frame) else "-"
                 print(f"bars {index} {interval}: {len(frame)} ({first} to {last})", flush=True)
 
-    table = run(events, bars, ledger.read_rows())
+    table = run(events, bars, ledger.read_rows(), rerun=args.rerun)
     span = (f"{events['time'].min():%Y-%m-%d} to {events['time'].max():%Y-%m-%d}"
             if len(events) else "none")
     header = [

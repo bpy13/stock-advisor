@@ -134,6 +134,15 @@ def test_kind_without_planned_row_is_skipped(world, ledger_path, tmp_path):
     assert row["status"] == "skipped" and row["note"] == "no planned ledger row"
 
 
+def test_rerun_retests_rows_that_hold_a_result(world, ledger_path, tmp_path):
+    # Task 5.2: the bug-fix rerun found every row already failed or passed, so all were skipped
+    events, bars, _ = world
+    rows = [{**r, "status": "failed"} for r in _planned(ledger_path, tmp_path)]
+    assert set(ne.run(events, bars, rows)["status"]) == {"skipped"}
+    table = ne.run(events, bars, rows, rerun=True).set_index(["index", "horizon", "kind"])
+    assert table.loc[("^HSI", "1d", "category=war_conflict"), "status"] == "passed"
+
+
 def test_load_events_reads_tone_sources_and_timing():
     conn = sqlite3.connect(":memory:")
     conn.executescript("""
