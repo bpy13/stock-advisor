@@ -62,15 +62,6 @@ here; a limit or trap we live with goes in `known-issues.md`. Each item in one p
   uses the `yf.Search` fallback. Re-check after a yfinance upgrade. Search finds no headlines
   for 2800.HK and 3033.HK; Task 2.2 decides whether they stay as price targets (they still
   have prices; only headlines are missing).
-- Yahoo news returns nothing in the watcher (found in Task 5.2b, 2026-11-17). Every symbol
-  logs "Yahoo news for X failed (YFDataException)", so each poll fetches "yahoo 0". First day
-  in `watcher_log.txt` (which starts 28 Oct): 3 Nov, with 7,592 YFDataException; then 10,895
-  (4 Nov), 11,740 (5 Nov), 12,629 (6 Nov), 18,648 (7 Nov), 19,297 (8 Nov), 15,025 (9 Nov),
-  10,419 (10 Nov), plus 400 to 960 IncompleteRead a day. Before 3 Nov: a few timeouts and
-  HTTP errors a day only. Still failing after the 17 Nov restart. Each symbol waits about
-  2.6 s, so a poll takes about 2.5 minutes instead of 60 s (about 1.5 minutes extra).
-  Code fixed by Task 5.2c (slot 2, 2026-11-17; the adapter calls Search only). The live
-  watcher check waits for slot 1 after the next watcher restart.
 - RSS feeds (Task 1.10; terms read in Task 6.4, 2026-11-17: SCMP and Investing.com removed, see rss_feeds.py). Still to do: check whether Dow Jones terms allow MarketWatch feeds;
   find working Yahoo, Nasdaq and US Treasury feed URLs. Poll
   CISA (5.7 MB per fetch) at most every 15 minutes.
@@ -89,12 +80,11 @@ here; a limit or trap we live with goes in `known-issues.md`. Each item in one p
   borderline: "Society for Hong Kong Studies to disband" → geopolitical_tension. Revisit after
   the backfill, using which categories the backtest shows actually move prices.
 
-- Events (Task 3.3): 19% of events are high impact on the live sample, mostly lone headlines
-  with strong tone; financial_crisis is over-assigned. Alerts still filter on a predicted move
-  of at least 1.5%; tighten the rule with the `market_moving` hook once the backtest shows
-  which categories move prices. Syndicated GDELT copies inflate source counts. `events.py`
+- Events (Task 3.3): financial_crisis is over-assigned. Alerts still filter on a predicted move
+  of at least 1.5%. Syndicated GDELT copies inflate source counts. `events.py`
   runs its own SQL; store methods to add later: event_members, pending query, event-context
-  query, batch save.
+  query, batch save. (The "19% high impact" note and the `market_moving` hook are void since
+  Task 8.2, 2026-12-05: an event is severe when a member story is labelled relevant, severity 3.)
 - Cluster parameters chosen on real data: similarity ≥ 0.60, 12 h window (same day for
   date-only items), events span at most 48 h. The plan's 0.75 merged too little.
 
@@ -106,9 +96,13 @@ here; a limit or trap we live with goes in `known-issues.md`. Each item in one p
   30-minute turns; Guardian and NYT stop at 480 calls a day; GDELT history from 2017 needs
   ~2 calls per day-window, so it takes a day or more. Wikipedia, NYT and EDGAR adapters
   swallow some per-page download errors, so history may have gaps: check the status file's
-  last-error column after the first full pass. `fetch_high_impact_bodies` has no retry cap.
-- CPU is shared with other projects' long jobs (hk-estate backfill, holdem benchmark), so
-  FinBERT scoring of the backfill runs slower than the measured 24 headlines/s.
+  last-error column after the first full pass. `fetch_severe_bodies` has no retry cap.
+- Backfill still on old code (end-of-run review, 2026-12-05): the backfill process started
+  2026-12-02 02:00 (pid 23912) runs the code from before Task 8.2, so it still scores with
+  FinBERT and writes the retired `high_impact` column (unread; harmless). The 02:00 task on 3,
+  4 and 5 Dec was refused (result 2147946720) because that run holds `backfill.lock`. The next
+  start uses the new code. Nobody restarted it on purpose; the orchestrator decides whether to
+  stop it (by its pid) so tonight's 02:00 run starts fresh.
 - Full live backtest (Task 4.4) and window check (Task 4.5) wait for the backfill to score
   and cluster events; rerun `python -m stock_advisor.news_backtest_cli` then.
 
@@ -145,7 +139,20 @@ here; a limit or trap we live with goes in `known-issues.md`. Each item in one p
   right after `Stop-Process` exited at once with result 0 and no log line; a second start
   worked. Watch for this after a restart.
 - Re-categorize rows categorized before commit 0fbfdf1: now Task 6.2e (use
-  `store.set_category`, not `update_scores`, which resets high_impact).
+  `store.set_category`, not `update_scores`).
+
+## Left by the news-watch plan (end-of-run review, 2026-12-05; report `docs/reviews/2026-12-05-news-watch.md`)
+- Task 9.3 (a real share reaches the store) waits on Brian sharing three posts tagged `stock` from research-inbox; the store already holds 5 `research_inbox` items (2 linked, 3 dropped) from earlier shares.
+- README gives no run commands for the one-time history scripts (`link_history.py`, `label_history.py run|status`, `label_sample.py`, `label_history_quote.py`); they are listed in the file tree only. Add a "History jobs" block if they are to be rerun.
+- `docs/board.md` (Task 3.5 line) says "22 holdings (19 priced, 3 unpriced)": a count only, in a public repo. Drop it if Brian wants no holding counts tracked.
+- CI cannot install `tg-bot` from a `git+file:///C:/Users/brian/...` URL (requirements.txt, environment.yml); tracked as requests Task R12 (waiting on the inbox). The same line puts a personal path in two tracked files.
+- Yahoo search symbols skip the linker: `add_items` keeps the symbol a Yahoo story arrives with, so every Yahoo story counts as linked (1,769 linked, 0 dropped). In 1,123 of them the linker itself finds no name ("Chicago couple lost $350K in a gold bar scam" linked to a search symbol), and Haiku called 623 of those relevant, so they reach the News tab. Option: for `yahoo`, keep a search symbol only when the linker also finds it. Weakens criterion A at the edges.
+- Duplicate headlines inflate the News tab: in the last 7 days 1,007 relevant rows but 739 distinct titles (one Disney headline stored 12 times by GDELT shows 12 times under DIS); each copy was labelled and paid for. Option: one row per title and target in `_group_labelled` (`app.py`), and skip labelling a title already labelled that day.
+- The history run's cost counts against the live monthly ceiling: `label_cost_in_month` sums every label row, so December holds US$7.12 of the US$10 ceiling (US$7.04 of it the one-off history job). Live labelling costs about US$0.45 a month, so December is safe; a re-label run (a new prompt version) would stop live labelling for the rest of that month. Option: leave batch rows out of the sum, or raise the ceiling for such a month.
+- The News tab groups by every watchlist target (74 expanders in a 7-day window), holdings not first; the milestone line says "per holding". Option: list holdings first or add a "holdings only" filter (`holdings_symbols()` exists).
+- Form 4 insider trades: the live day (`scripts/load_insider.py --day`) is not called by the watcher or the 02:00 backfill, so `insider_trades` stops at the last hand run (2026-11-13). Some rows carry a trade date after the filing date (newest 2028-05-24, a source typo): ignore trade dates later than the filing date. Milestone 2 asked for the source; a signal from it is milestone 3's.
+- Minor: if the ceiling is reached between a story's first answer and its retry, the story is stored as `error` and never retried under v1; an unreadable `items.jsonl` line logs a warning on every 60-second poll of `research_inbox`; every queue job script, including `label_history_job.ps1`, holds a full `C:\Users\brian\...` path (a tracked file in a public repo; the pattern is shared, so change them together or not at all).
+- Dead code the reviewer named and this task left: `MACRO_CATEGORIES` (`news/categories.py`) and `BacktestResults.market_moving()` (`news_backtest_cli.py`) are used only by tests since Task 8.2. Delete them with their tests, or keep them for milestone 3's category study.
 
 ## Later
 
@@ -156,7 +163,7 @@ here; a limit or trap we live with goes in `known-issues.md`. Each item in one p
   recorded for months before it can be backtested.
 
 ## Carried over from the pinned session (2026-11-26, Task R1)
-- Brian's 2026-11-17 request "strategies should include market position data" has no plan task yet. Data in hand: SFC short positions and insider trades. Question for Brian is in `docs/inbox.md` (which kind of position data).
+- Brian's 2026-11-17 request "strategies should include market position data" has no signal task yet. Data in hand (milestone 2): SFC short positions (`short_selling`, weekly, about a one-week lag), CFTC positions (`cot_positions`) and Form 4 insider trades (`insider_trades`; the live day is not wired into the watcher or the backfill, see known-issues). A signal from them belongs to milestone 3.
 - Tauric Research (Brian, 2026-11-17: "look up tauric research and see if there is anything we can adopt"). The session found TradingAgents (Apache-2.0) and proposed four items, none approved or built: (1) a Reddit source (its terms for the free API not yet checked; StockTwits terms unchecked); (2) a bull-versus-bear LLM explainer beside our number signal, which keeps the number signal as the decision; (3) its backtest scoring, grouping calls by type against the index; (4) FRED economic data, which would suit a whole-market trend input. Not adopted on purpose: using its LLM output as the signal (answers differ run to run) and backtesting an LLM on past dates (it may know the outcome).
 - Social-media idea testing (Brian, 2026-11-17): the research-inbox route covers shared posts as news. Still unbuilt: turning a post into a testable rule (the session proposed the Claude API drafting it, about US$0.01 to 0.05 an idea, with Brian approving each rule before the backtest) and running it through the existing validation code. Built 2026-11-29 (requests Task R7, `ideas_cli`); approval is a command on the PC, not a Telegram reply.
 - The 2026-10-29 design questions (which factors, severity grading, Claude for severity) were answered on 2026-10-29 and 2026-10-30; nothing else was left open in that session.
