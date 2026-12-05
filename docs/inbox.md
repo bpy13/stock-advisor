@@ -6,6 +6,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 ## Open
 
 **Is milestone 2, the news watch that filters, reached?** (news-watch plan, Task 8.4, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
 - What it is: the end-of-run review (`docs/reviews/2026-12-05-news-watch.md`) checked the milestone's six lines against the live store. Five are met in code and data; the sixth (your research-inbox shares feeding the watch) is built and guarded but its live check, Task 9.3, waits for you to share three posts tagged `stock`. Four plain bugs found by the review are fixed; nine judgment calls sit in `docs/open-items.md`.
 - Example: of 2.22 million stored stories, 137,654 are linked to a stock or driver and the rest dropped; 137,615 linked stories carry a Claude Haiku label (US$7.12 in total this month, US$7.04 of it the approved history run). The News tab shows them per target with severity, event type and new-or-repeat. Your 5 earlier shares sit in the store as `research_inbox`, 2 linked and 3 dropped.
 - Why it matters: when you say the milestone is reached, workers move to milestone 3 (signals and their honest test) and stop building toward this one. If you want any judgment call fixed first (the two largest: Yahoo search stories count as linked even when no company name appears in them, and duplicate headlines show several times in the News tab), say which, and it becomes a task before the milestone closes.
