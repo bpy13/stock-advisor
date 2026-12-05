@@ -167,7 +167,7 @@ section 0 of the proposal), and Brian's approval card at the end of round 1.
     did not open), the test uses a second source's number and says which; record it in
     `docs/known-issues.md`. Pure functions on numpy arrays; no file or store access.
 
-- [ ] **Task 1.3: event-study statistics** (opus) `[parallel-ok]` <!-- task id=1.3 model=opus parallel=1 -->
+- [x] **Task 1.3: event-study statistics** (opus) `[parallel-ok]` <!-- task id=1.3 model=opus parallel=1 -->
   - Files: create `stock_advisor/bench/event_study.py`, `tests/test_bench_event_study.py`
   - Done when: `pytest -q tests/test_bench_event_study.py` passes, with tests that: abnormal
     returns against a market model on an estimation window ending before the event; the
