@@ -242,7 +242,7 @@ network in tests).
     scheduled task; after one hour `watcher_log.txt` shows labelled stories and no error, and
     the month's cost so far is written on the board.
 
-- [ ] **Task 7.2: the history quote** (checkpoint) (built 2026-12-05: report `docs/study-results/label-history-quote.md`, card "Which cut of the news history should Claude Haiku label": answered from decisions.md, option (a) all stories, batch, US$6.72; tick this task) — needs: Task 5.5, Task 6.1 <!-- task id=7.2 needs=5.5,6.1 -->
+- [x] **Task 7.2: the history quote** (checkpoint) (built 2026-12-05: report `docs/study-results/label-history-quote.md`, card "Which cut of the news history should Claude Haiku label": answered from decisions.md, option (a) all stories, batch, US$6.72) — needs: Task 5.5, Task 6.1 <!-- task id=7.2 needs=5.5,6.1 -->
   - Done when: `data/reports/label-history-quote-<date>.md` states: linked stories in the
     history per year and source; the cost of labelling all of them as a batch job at the
     sample's measured tokens per story; two cheaper cuts (the last 8 years only; one story per
