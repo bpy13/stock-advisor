@@ -598,7 +598,8 @@ def market_moving_from_rows(categories: Iterable[dict],
                             indices: Sequence[str] = MARKET_INDICES,
                             horizon: str = "1d",
                             min_days: int = MIN_PROVEN_DAYS) -> List[str]:
-    """Categories that move at least one main index at `horizon` (for events.py's hook).
+    """Categories that move at least one main index at `horizon` (reported by the backtest;
+    since Task 8.2 no alert rule reads it).
 
     A row also needs `n_days` >= min_days; rows without it (older files) never count.
     """

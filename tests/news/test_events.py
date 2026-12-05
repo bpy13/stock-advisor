@@ -27,7 +27,7 @@ def story_vector(story: int, variant: int = 0) -> np.ndarray:
     return (vec / np.linalg.norm(vec)).astype(np.float32)
 
 
-def item(n, story, hours=0.0, source="nyt", precision="exact", tone=0.0, category="war_conflict",
+def item(n, story, hours=0.0, source="nyt", precision="exact", category="war_conflict",
          when=None):
     when = when or T0 + timedelta(hours=hours)
     return ClusterItem(
@@ -37,7 +37,6 @@ def item(n, story, hours=0.0, source="nyt", precision="exact", tone=0.0, categor
         source_key=source,
         time_precision=precision,
         title=f"story {story} headline {n}",
-        tone=tone,
         category=category,
     )
 
