@@ -5,6 +5,7 @@ analyzer; milestone 1 reached 2026-11-17, milestone 2 news watch approved). Plan
 registered with the orchestrator). Questions for Brian go to `docs/inbox.md`, never here.
 
 ## Workers
+- slot 1: requests Task R23, the standing Fable session's charter and brief (writing docs; 2026-12-06)
 - none (slot 2 finished the code of Task 5.2, 2026-11-17; its history run waits for slot 1). (slot 4 finished the code of Task 6.2, 2026-11-17; its history load waits for slot 1)
 - none (slot 2 finished the code of Task 5.2c, Yahoo news, 2026-11-17: the adapter calls Search only and returned 94 stories live; the watcher log check waits for slot 1).
 
@@ -20,7 +21,8 @@ registered with the orchestrator). Questions for Brian go to `docs/inbox.md`, ne
 - `scripts/run_rebuild_backtest.py` has an uncommitted change from 30 Oct: commit or discard.
 
 ## Results
-- Task R8b (11:00 digest is a few highlights) done by slot 1, 2026-12-04: at most 5 highlights, each ticker, headline and link; no sections, no left-out count; spec and tests updated; 685 pass, ruff clean; no Telegram message sent; cost US$0. The watcher still runs old code until Brian restarts it (`scriptsestart_watcher.ps1`).
+- Task R8b (11:00 digest is a few highlights) done by slot 1, 2026-12-04: at most 5 highlights, each ticker, headline and link; no sections, no left-out count; spec and tests updated; 685 pass, ruff clean; no Telegram message sent; cost US$0. The watcher still runs old code until Brian restarts it (`scripts
+estart_watcher.ps1`).
 - Task R8 (morning news digest to Telegram, 11:00 Hong Kong time) done by slot 1, 2026-12-04: `stock_advisor/news/digest.py`; the watcher calls it each cycle, it sends once per Hong Kong date (catch-up on a late start), holdings first, max 15 lines, no LLM; 10 new tests, 685 pass, ruff clean; no test message sent; cost US$0. The watcher restart was refused, so the 11:00 job starts after Brian restarts it.
 - Task R7a (every shared idea is tested) done by slot 1, 2026-12-03: "not testable" removed; plans of kinds price_rule, signal_vote (new: three analysts and a vote, for idea 20) and review_tone (new: Amazon review tone, SEC revenue, prices, run as a queue job, for idea 22); needs_module and needs_paid (inbox question) for the rest. Items 20 and 22 re-drafted and sent to Telegram, awaiting Brian's `ideas_cli approve`. 11 new or changed tests, 675 pass, ruff clean. Cost US$0.036 for the real drafts plus US$0.033 for a no-send preview (about US$0.01 and US$0.03 an idea).
 - Task R7 (test shared stock ideas) done by slot 1, 2026-11-29: `ideas_cli draft|approve|status`; Claude Sonnet 5.5 drafts, Brian approves on the PC, backtest with Task R5's code, verdict and picture to Telegram. Items 20 and 22: both not testable (an AI-bot layout; review sentiment needs non-price data), two real Telegram lines sent; cost US$0.006 (about US$0.003 an idea). 7 new test cases, a fake item runs draft, approve, backtest.
