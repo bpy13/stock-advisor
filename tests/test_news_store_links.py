@@ -98,3 +98,21 @@ def test_report_has_counts_and_samples(tmp_path):
     assert path.name == "news-links-2026-11-17.md"
     assert "Stories total: 2" in text and "Tencent up" in text and "Dog show" in text
     assert "- 0700.HK: 1" in text
+
+
+def test_fetched_at_is_set_on_insert_and_old_rows_stay_null(tmp_path):
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE items (id TEXT PRIMARY KEY, source TEXT NOT NULL, published_at TEXT NOT NULL,"
+                 " title TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '',"
+                 " symbols TEXT NOT NULL DEFAULT '[]', language TEXT NOT NULL DEFAULT 'en', body TEXT,"
+                 " time_precision TEXT NOT NULL DEFAULT 'exact', event_items TEXT NOT NULL DEFAULT '[]')")
+    conn.execute("INSERT INTO items (id, source, published_at, title) VALUES "
+                 "('old', 's', '2026-11-01T00:00:00.000000+00:00', 'x')")
+    conn.commit()
+    conn.close()
+    with NewsStore(path) as store:
+        store.add_items([_item(1, "Tencent up")])
+        rows = {r['id']: r['fetched_at'] for r in store._conn.execute("SELECT id, fetched_at FROM items")}
+    assert rows['old'] is None
+    assert rows['id001'].endswith('+00:00') and rows['id001'] >= '2026-12'

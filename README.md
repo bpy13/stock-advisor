@@ -180,6 +180,7 @@ python -m stock_advisor.ideas_cli draft [--items 20 22] [--redo] [--no-send]  # 
 python -m stock_advisor.ideas_cli approve 20 --plan 1 [--no-send]   # run that plan (or queue a heavy one); verdict and picture to Telegram
 python -m stock_advisor.ideas_cli run 22 --plan 1 [--no-send]       # what the queue job runs
 python -m stock_advisor.ideas_cli status                            # every idea, its state, queue job and cost
+python -m stock_advisor.ideas_cli suggest                           # add new shares to docs/suggestions.json, the bench's suggestion list (about US$0.001 each)
 ```
 
 Test kinds: `price_rule` (price above its average, or an average crossover, against holding),
@@ -403,6 +404,7 @@ stock_advisor/
   price_compare.py       the price store (see docs/architecture.md)
   accounts.py, fees.py, analyzer.py, risk.py, analyze_cli.py   the portfolio analyzer
   ideas.py, ideas_cli.py, rule_backtest.py   draft, approve and test shared stock ideas
+  suggestions.py                             shared stock ideas as suggestions for the signals bench
   signal_vote.py, review_tone.py             test kinds for layered setups and review tone
   report.py             orchestrates the pipeline into a report DataFrame
   cli.py                command-line entrypoint

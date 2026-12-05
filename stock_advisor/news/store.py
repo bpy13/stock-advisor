@@ -236,7 +236,9 @@ class NewsStore:
         # Links (Task 5.2): drivers (JSON), link_state 'linked' / 'dropped' (NULL = not linked
         # yet), linked_at. Adding a column is instant, even on the 6 GB table.
         for name, ddl in (("drivers", "TEXT NOT NULL DEFAULT '[]'"), ("link_state", "TEXT"),
-                          ("linked_at", "TEXT")):
+                          ("linked_at", "TEXT"),
+                          # When this PC stored the story (UTC); NULL on older rows.
+                          ("fetched_at", "TEXT")):
             if name not in columns:
                 with self._conn:
                     self._conn.execute(f"ALTER TABLE items ADD COLUMN {name} {ddl}")
@@ -494,15 +496,15 @@ class NewsStore:
             rows.append((
                 i.id, i.source, _to_text(i.published_at), i.title, i.url, i.summary,
                 json.dumps(symbols), i.language, i.body, i.time_precision,
-                json.dumps(list(i.event_items)), json.dumps(drivers), state, linked_at,
+                json.dumps(list(i.event_items)), json.dumps(drivers), state, linked_at, now,
             ))
         before = self._conn.total_changes
         with self._conn:
             self._conn.executemany(
                 "INSERT OR IGNORE INTO items "
                 "(id, source, published_at, title, url, summary, symbols, language, body, "
-                "time_precision, event_items, drivers, link_state, linked_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "time_precision, event_items, drivers, link_state, linked_at, fetched_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 rows,
             )
         return self._conn.total_changes - before
