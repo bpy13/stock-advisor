@@ -1,0 +1,503 @@
+"""The five gates of milestone 3, run in order on one signal variant; a fail stops the signal.
+
+Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file sections
+2a to 3f give the rules, this module the details):
+
+- **Periods.** Gates 2 to 5 read the table every `horizon` sessions, so no two forward returns
+  overlap. The t-stat still uses Newey-West errors with one lag.
+- **Hold-out.** Rows dated from `HOLDOUT_START` on are the hold-out. A row is in-sample only if
+  its whole forward window ends before `HOLDOUT_START`, so nothing leaks either way. The
+  ledger records the opening; a second opening of the same variant is refused.
+- **Gate 3 portfolio.** Each period, buy the top group (a fraction of the universe ranked by
+  the signal) at the next open and hold it for the horizon; the return is the group's mean
+  forward return minus the universe's mean forward return minus trading cost. Cost is charged
+  on turnover only: the buy-side cost on names that enter the group and the sell-side cost on
+  names that leave, at the dearer broker's rate for the smallest real trade
+  (`default_cost_pct`). The top fraction is the one free choice, fitted on the training
+  blocks of a combinatorial purged cross-validation (6 blocks, 2 held out, 15 splits; one
+  period purged each side of a test block plus a 1% embargo). Each period's out-of-sample
+  return is the mean over the splits that held it out. The Sharpe of that series is deflated
+  by the ledger's count of tries (distinct signal families).
+- **Pairs.** A pairs signal also runs long-short: buy the top group, short the bottom group
+  through moomoo, both legs' costs plus the stock-loan interest. It is reported apart; a
+  pairs signal passes gate 3 if either version meets the mark.
+- **Gate 4.** Mean out-of-sample return positive in both halves of the in-sample history, in
+  each market with at least `MIN_MARKET_SYMBOLS` symbols, and at double the cost; the
+  probability of backtest overfitting across the signal's variants at most 0.05 (not defined
+  for a signal with one variant: the row says so and does not fail the gate).
+- **Gate 5.** The effect is the mean out-of-sample return per period; the hold-out must keep
+  its sign and at least half its size.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from dataclasses import dataclass, field
+from datetime import datetime
+from functools import lru_cache
+from itertools import combinations
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence
+
+import numpy as np
+import pandas as pd
+from scipy import stats as sps
+
+from .. import fees
+from . import ledger as ledger_mod
+from . import stats
+from .config import (
+    GATE_DEFLATED_SHARPE,
+    GATE_HOLDOUT_SIZE,
+    GATE_OVERFITTING,
+    GATE_T_STAT,
+    HOLDOUT_START,
+)
+from .signals import Signal, forward_column
+
+log = logging.getLogger(__name__)
+
+TOP_FRACTIONS = (0.1, 0.2, 0.3)
+CV_BLOCKS, CV_TEST_BLOCKS = 6, 2
+EMBARGO = 0.01  # share of periods dropped after a test block (Lopez de Prado 2018)
+MIN_MARKET_SYMBOLS = 5
+MIN_PERIODS = 12
+# The smallest real trade (milestone 4 minimum): HK$10,000, or US$1,300 for US stocks.
+DEFAULT_TRADE = {"HK": (50.0, 200.0), "US": (100.0, 13.0)}  # market -> (price, shares)
+UNIVERSE_NOTE = ("The universe holds today's watchlist members only, which flatters the "
+                 "past (survivors only).")
+
+
+class GateError(ValueError):
+    """The run cannot proceed (bad input, not a failed gate)."""
+
+
+@dataclass
+class GateRow:
+    gate: int
+    check: str
+    value: str
+    mark: str
+    passed: Optional[bool]  # None: informational, counts neither way
+
+
+@dataclass
+class GateResult:
+    rows: List[GateRow] = field(default_factory=list)
+    stopped_at: Optional[int] = None  # gate number that failed, None if all passed
+    report_path: Optional[Path] = None
+    ledger_id: Optional[str] = None
+    details: Dict[str, object] = field(default_factory=dict)
+
+    @property
+    def passed(self) -> bool:
+        return self.stopped_at is None
+
+
+# --- Costs -----------------------------------------------------------------------------------
+
+@lru_cache(maxsize=None)
+def default_cost_pct(market: str, side: str) -> float:
+    """One-way cost in percent of trade value: the dearer broker on the smallest real trade."""
+    price, shares = DEFAULT_TRADE[market]
+    return max(
+        fees.trade_cost(b, market, "stock", price, shares, side).total / (price * shares) * 100
+        for b in fees.BROKERS
+    )
+
+
+def borrow_pct(market: str, days: float, rate: float = fees.MOOMOO_STOCK_LOAN_RATE) -> float:
+    """Stock-loan interest for `days` as percent of the borrowed value (fees.borrow_interest)."""
+    return fees.borrow_interest(100.0, days, market, rate)
+
+
+# --- Table handling -------------------------------------------------------------------------
+
+def horizon_steps(horizon: str) -> int:
+    try:
+        return int(horizon[:-1])
+    except ValueError:
+        raise GateError(f"horizon {horizon!r} should look like '1d', '5d' or '1b'") from None
+
+
+def date_column(table: pd.DataFrame) -> str:
+    return "bar_start" if "bar_start" in table.columns else "date"
+
+
+def split_holdout(table: pd.DataFrame, horizon: str, holdout_start: str = HOLDOUT_START
+                  ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """In-sample rows (forward window ends before the hold-out) and hold-out rows."""
+    col = date_column(table)
+    when = pd.to_datetime(table[col])
+    start = pd.Timestamp(holdout_start)
+    if when.dt.tz is not None:
+        start = start.tz_localize(when.dt.tz)
+    # The forward return of row i runs to the open 1 + horizon rows later (same symbol).
+    end = when.groupby(table["symbol"]).shift(-(1 + horizon_steps(horizon)))
+    insample = table[end.notna() & (end < start)]
+    holdout = table[when >= start]
+    return insample, holdout
+
+
+@dataclass
+class Panel:
+    dates: np.ndarray
+    symbols: np.ndarray
+    markets: np.ndarray  # per symbol
+    score: np.ndarray  # dates x symbols
+    fwd: np.ndarray  # dates x symbols
+
+
+def make_panel(table: pd.DataFrame, scores: pd.Series, horizon: str) -> Panel:
+    col = date_column(table)
+    frame = pd.DataFrame({"date": table[col].to_numpy(), "symbol": table["symbol"].to_numpy(),
+                          "score": scores.reindex(table.index).to_numpy(dtype=float),
+                          "fwd": table[forward_column(horizon)].to_numpy(dtype=float)})
+    score = frame.pivot_table(index="date", columns="symbol", values="score", aggfunc="first")
+    fwd = frame.pivot_table(index="date", columns="symbol", values="fwd", aggfunc="first")
+    fwd = fwd.reindex(index=score.index, columns=score.columns)
+    market_of = table.drop_duplicates("symbol").set_index("symbol")["market"]
+    return Panel(score.index.to_numpy(), score.columns.to_numpy(),
+                 market_of.reindex(score.columns).to_numpy(), score.to_numpy(), fwd.to_numpy())
+
+
+def non_overlapping(panel: Panel, horizon: str) -> Panel:
+    """Every `horizon`-th date, so forward windows do not overlap."""
+    idx = np.arange(0, len(panel.dates), horizon_steps(horizon))
+    return Panel(panel.dates[idx], panel.symbols, panel.markets, panel.score[idx], panel.fwd[idx])
+
+
+def restrict(panel: Panel, keep: np.ndarray) -> Panel:
+    return Panel(panel.dates, panel.symbols[keep], panel.markets[keep],
+                 panel.score[:, keep], panel.fwd[:, keep])
+
+
+# --- Portfolio -------------------------------------------------------------------------------
+
+def period_returns(panel: Panel, top_fraction: float, cost_multiplier: float = 1.0,
+                   long_short: bool = False, borrow: Optional[np.ndarray] = None) -> np.ndarray:
+    """Net return per period of the top group against the universe (or against the bottom
+    group, long-short). NaN where fewer than MIN_MARKET_SYMBOLS stocks have both values.
+
+    `borrow` is the stock-loan interest per symbol for one holding period, in percent.
+    """
+    buy = np.array([default_cost_pct(m, "buy") for m in panel.markets]) * cost_multiplier
+    sell = np.array([default_cost_pct(m, "sell") for m in panel.markets]) * cost_multiplier
+    out = np.full(len(panel.dates), np.nan)
+    prev_top: set = set()
+    prev_bottom: set = set()
+    for i in range(len(panel.dates)):
+        s, f = panel.score[i], panel.fwd[i]
+        ok = np.nonzero(~(np.isnan(s) | np.isnan(f)))[0]
+        if len(ok) < MIN_MARKET_SYMBOLS:
+            continue
+        k = max(1, int(round(len(ok) * top_fraction)))
+        order = ok[np.argsort(-s[ok], kind="stable")]
+        top, bottom = set(order[:k]), set(order[-k:])
+        top_idx = np.fromiter(top, int)
+        turnover_cost = (buy[list(top - prev_top)].sum() + sell[list(prev_top - top)].sum()) / k
+        net = f[top_idx].mean() - turnover_cost / 100
+        if long_short:
+            bottom_idx = np.fromiter(bottom, int)
+            # Opening a short costs the sell side, closing it the buy side.
+            short_cost = (sell[list(bottom - prev_bottom)].sum() + buy[list(prev_bottom - bottom)].sum()) / k
+            loan = 0.0 if borrow is None else borrow[bottom_idx].mean()
+            net -= f[bottom_idx].mean() + short_cost / 100 + loan / 100
+            prev_bottom = bottom
+        else:
+            net -= f[ok].mean()
+        out[i] = net
+        prev_top = top
+    return out
+
+
+def sharpe(returns: np.ndarray) -> float:
+    r = returns[~np.isnan(returns)]
+    if len(r) < 2 or r.std() == 0:
+        return float("nan")
+    return float(r.mean() / r.std())
+
+
+def purged_splits(n_periods: int, n_blocks: int = CV_BLOCKS, n_test: int = CV_TEST_BLOCKS,
+                  embargo: float = EMBARGO) -> List[tuple[np.ndarray, np.ndarray]]:
+    """(train, test) period indices for every choice of `n_test` test blocks out of `n_blocks`.
+
+    Training drops the period on each side of a test block (its forward window touches the
+    test block) and an embargo of `embargo` x periods after it.
+    """
+    blocks = np.array_split(np.arange(n_periods), n_blocks)
+    gap = max(1, int(math.ceil(embargo * n_periods)))
+    splits = []
+    for chosen in combinations(range(n_blocks), n_test):
+        test = np.concatenate([blocks[b] for b in chosen])
+        banned = set(test.tolist())
+        for b in chosen:
+            lo, hi = blocks[b][0], blocks[b][-1]
+            banned.update(range(lo - 1, lo))
+            banned.update(range(hi + 1, hi + 1 + gap))
+        train = np.array([p for p in range(n_periods) if p not in banned])
+        splits.append((train, test))
+    return splits
+
+
+@dataclass
+class PortfolioFit:
+    oos: np.ndarray  # out-of-sample net return per period (mean over the splits holding it out)
+    fractions: List[float]  # the top fraction chosen on each split's training blocks
+    n_periods: int
+
+    @property
+    def fraction(self) -> float:
+        return float(pd.Series(self.fractions).mode().iloc[0])
+
+
+def purged_portfolio(panel: Panel, cost_multiplier: float = 1.0, long_short: bool = False,
+                     borrow: Optional[np.ndarray] = None) -> PortfolioFit:
+    n = len(panel.dates)
+    if n < MIN_PERIODS:
+        raise GateError(f"only {n} non-overlapping periods; need at least {MIN_PERIODS}")
+    by_fraction = {f: period_returns(panel, f, cost_multiplier, long_short, borrow) for f in TOP_FRACTIONS}
+    total, count = np.zeros(n), np.zeros(n)
+    fractions = []
+    for train, test in purged_splits(n):
+        best = max(TOP_FRACTIONS, key=lambda f: np.nan_to_num(sharpe(by_fraction[f][train]), nan=-np.inf))
+        fractions.append(best)
+        r = by_fraction[best][test]
+        ok = ~np.isnan(r)
+        total[test[ok]] += r[ok]
+        count[test[ok]] += 1
+    with np.errstate(invalid="ignore", divide="ignore"):
+        oos = np.where(count > 0, total / count, np.nan)
+    return PortfolioFit(oos, fractions, n)
+
+
+def deflated_sharpe(returns: np.ndarray, n_tries: int) -> tuple[float, float, int]:
+    """(deflated Sharpe probability, per-period Sharpe, observations)."""
+    r = returns[~np.isnan(returns)]
+    n = len(r)
+    sr = sharpe(r)
+    if n < 3 or math.isnan(sr):
+        return float("nan"), sr, n
+    skew = float(sps.skew(r))
+    kurt = float(sps.kurtosis(r, fisher=False))
+    denom = 1 - skew * sr + (kurt - 1) / 4 * sr**2
+    if denom <= 0:
+        return float("nan"), sr, n
+    # Variance of the Sharpe estimate itself, the spread luck gives skill-free tries.
+    variance = denom / (n - 1)
+    if n_tries <= 1:
+        return stats.probabilistic_sharpe_ratio(sr, 0.0, n, skew, kurt), sr, n
+    return stats.deflated_sharpe_ratio(sr, variance, n_tries, n, skew, kurt), sr, n
+
+
+def periods_per_year(horizon: str) -> Optional[float]:
+    return 252 / horizon_steps(horizon) if horizon.endswith("d") else None
+
+
+def holding_days(horizon: str) -> float:
+    """Calendar days one period's position is held (for stock-loan interest)."""
+    h = horizon_steps(horizon)
+    return h * 7 / 5 if horizon.endswith("d") else 1.0
+
+
+# --- The gates ---------------------------------------------------------------------------------
+
+def _fmt(x: float, digits: int = 3) -> str:
+    return "n/a" if x is None or (isinstance(x, float) and math.isnan(x)) else f"{x:.{digits}f}"
+
+
+def _ledger_row(rows: List[Dict[str, str]], signal: str, variant: str, horizon: str,
+                status: Sequence[str]) -> Optional[Dict[str, str]]:
+    for r in rows:
+        if (r["signal"], r["variant"], r["horizon"]) == (signal, variant, horizon) and r["status"] in status:
+            return r
+    return None
+
+
+def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
+              ledger_path: Path, out_dir: Path, universe: str = "watchlist",
+              holdout_start: str = HOLDOUT_START, dry_run: bool = False,
+              now: Optional[datetime] = None) -> GateResult:
+    """Take one signal variant through the five gates, update the ledger and write the report."""
+    now = now or datetime.now().astimezone()  # local time names the report
+    result = GateResult()
+    rows = result.rows
+    if variant not in signal.variants:
+        raise GateError(f"{signal.name} has no variant {variant!r}; known: {sorted(signal.variants)}")
+
+    # Gate 1: a written reason and one planned test, in the ledger first.
+    ledger_rows = ledger_mod.read_rows(ledger_path)
+    planned = _ledger_row(ledger_rows, signal.name, variant, horizon, ("planned",))
+    if planned is None:
+        rows.append(GateRow(1, "planned ledger row", "none", "one `planned` row", False))
+    elif not planned["reason"].strip():
+        rows.append(GateRow(1, "written reason", "empty", "non-empty", False))
+    else:
+        rows.append(GateRow(1, "reason and planned test", f"ledger {planned['id']}", "present", True))
+        result.ledger_id = planned["id"]
+        ledger_mod.update_row(planned["id"], ledger_path, status="running")
+    report_path = out_dir / f"{now.date().isoformat()}-{signal.name}.md"
+    if _failed(rows):
+        return _finish(result, 1, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
+
+    # Data: scores on the whole table, then the in-sample part only.
+    scores = signal.variants[variant](table, horizon)
+    insample, holdout = split_holdout(table, horizon, holdout_start)
+    panel = non_overlapping(make_panel(insample, scores, horizon), horizon)
+    result.details["in_sample_periods"] = len(panel.dates)
+    if len(panel.dates) < MIN_PERIODS:
+        raise GateError(f"only {len(panel.dates)} in-sample periods before {holdout_start}")
+
+    # Gate 2: ranking power on non-overlapping periods.
+    ic = stats.rank_ic(panel.score, panel.fwd)
+    n_ic = int((~np.isnan(ic)).sum())
+    if n_ic < 3:
+        raise GateError(f"only {n_ic} periods with a rank IC")
+    mean_ic, _, t = stats.newey_west_tstat(ic, lag=1)
+    rows.append(GateRow(2, f"mean rank IC t-stat ({n_ic} non-overlapping periods, Newey-West lag 1)",
+                        f"t = {_fmt(t, 2)} (mean IC {_fmt(mean_ic, 4)})", f">= {GATE_T_STAT}", t >= GATE_T_STAT))
+    result.details.update(ic_mean=mean_ic, ic_t=t, ic_periods=n_ic)
+    if _failed(rows):
+        return _finish(result, 2, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
+
+    # Gate 3: money after costs, buy-only (and long-short for pairs), purged splits, DSR.
+    n_tries = max(1, ledger_mod.count_tries(path=ledger_path))
+    ppy = periods_per_year(horizon)
+    fit = purged_portfolio(panel)
+    dsr, sr, n_obs = deflated_sharpe(fit.oos, n_tries)
+    cost_note = ", ".join(f"{m} {default_cost_pct(m, 'buy') + default_cost_pct(m, 'sell'):.2f}%"
+                          for m in sorted(set(panel.markets)))
+    yearly = f", {sr * math.sqrt(ppy):.2f}/yr" if ppy and not math.isnan(sr) else ""
+    rows.append(GateRow(
+        3, f"deflated Sharpe, buy-only (top {fit.fraction:.0%}, {n_obs} periods, {n_tries} tries, "
+           f"round trip {cost_note})",
+        f"{_fmt(dsr)} (Sharpe {_fmt(sr, 3)}/period{yearly})", f">= {GATE_DEFLATED_SHARPE}",
+        dsr >= GATE_DEFLATED_SHARPE))
+    result.details.update(fraction=fit.fraction, sharpe=sr, dsr=dsr, oos=fit.oos)
+    if signal.pairs:
+        borrow = np.array([borrow_pct(m, holding_days(horizon)) for m in panel.markets])
+        fit_ls = purged_portfolio(panel, long_short=True, borrow=borrow)
+        dsr_ls, sr_ls, n_ls = deflated_sharpe(fit_ls.oos, n_tries)
+        rows.append(GateRow(
+            3, f"deflated Sharpe, long-short (reported apart; top and bottom {fit_ls.fraction:.0%}, "
+               f"moomoo stock loan {fees.MOOMOO_STOCK_LOAN_RATE:.1%}/yr assumed)",
+            f"{_fmt(dsr_ls)} (Sharpe {_fmt(sr_ls, 3)}/period)", f">= {GATE_DEFLATED_SHARPE}",
+            dsr_ls >= GATE_DEFLATED_SHARPE))
+        result.details.update(sharpe_long_short=sr_ls, dsr_long_short=dsr_ls)
+        # Upper bound: the same at Futu's cash margin rates, in case a signal only pays at 3%.
+        bound = np.array([borrow_pct(m, holding_days(horizon), fees.MOOMOO_MARGIN_RATE[m]) for m in panel.markets])
+        dsr_hi, sr_hi, _ = deflated_sharpe(purged_portfolio(panel, long_short=True, borrow=bound).oos, n_tries)
+        rates = ", ".join(f"{m} {fees.MOOMOO_MARGIN_RATE[m]:.1%}" for m in sorted(set(panel.markets)))
+        rows.append(GateRow(
+            3, f"deflated Sharpe, long-short at the margin-rate upper bound ({rates}; no mark)",
+            f"{_fmt(dsr_hi)} (Sharpe {_fmt(sr_hi, 3)}/period)", f">= {GATE_DEFLATED_SHARPE}", None))
+        if rows[-2].passed and not rows[-3].passed:
+            rows[-3].passed = None  # pairs: either version meets the mark
+            rows[-3].value += " (below the mark; the long-short version carries the gate)"
+    if _failed(rows):
+        return _finish(result, 3, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
+
+    # Gate 4: robustness.
+    oos = fit.oos
+    half = len(oos) // 2
+    for name, part in (("first half", oos[:half]), ("second half", oos[half:])):
+        m = float(np.nanmean(part))
+        rows.append(GateRow(4, f"mean return, {name} of the history", f"{m * 100:.3f}%/period", "> 0", m > 0))
+    for market in sorted(set(panel.markets)):
+        keep = panel.markets == market
+        if keep.sum() < MIN_MARKET_SYMBOLS:
+            rows.append(GateRow(4, f"mean return, {market} only", f"n/a ({keep.sum()} symbols)", "> 0", None))
+            continue
+        m = float(np.nanmean(period_returns(restrict(panel, keep), fit.fraction)))
+        rows.append(GateRow(4, f"mean return, {market} only", f"{m * 100:.3f}%/period", "> 0", m > 0))
+    m2 = float(np.nanmean(period_returns(panel, fit.fraction, cost_multiplier=2.0)))
+    rows.append(GateRow(4, "mean return at double the cost", f"{m2 * 100:.3f}%/period", "> 0", m2 > 0))
+    rows.append(_pbo_row(signal, horizon, insample, fit.fraction))
+    if _failed(rows):
+        return _finish(result, 4, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
+
+    # Gate 5: the hold-out, opened once per variant.
+    opened = [r for r in ledger_rows if (r["signal"], r["variant"]) == (signal.name, variant)
+              and r["holdout_opened_at"].strip() and r["id"] != result.ledger_id]
+    if opened:
+        when = opened[0]["holdout_opened_at"]
+        log.warning("hold-out for %s/%s already opened at %s (ledger %s); refused",
+                    signal.name, variant, when, opened[0]["id"])
+        rows.append(GateRow(5, "hold-out opening", f"refused: already opened {when} (ledger {opened[0]['id']})",
+                            "first opening", False))
+        return _finish(result, 5, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
+    ledger_mod.update_row(result.ledger_id, ledger_path, holdout_opened_at=now.isoformat(timespec="seconds"))
+    ho_panel = non_overlapping(make_panel(holdout, scores, horizon), horizon)
+    ho = period_returns(ho_panel, fit.fraction)
+    effect_in, effect_out = float(np.nanmean(oos)), float(np.nanmean(ho))
+    n_ho = int((~np.isnan(ho)).sum())
+    keeps_sign = np.sign(effect_in) == np.sign(effect_out) and effect_out != 0
+    rows.append(GateRow(
+        5, f"hold-out mean return from {holdout_start} ({n_ho} periods) against in-sample "
+           f"{effect_in * 100:.3f}%/period",
+        f"{effect_out * 100:.3f}%/period", f"same sign, >= {GATE_HOLDOUT_SIZE:.0%} of the size",
+        bool(keeps_sign and abs(effect_out) >= GATE_HOLDOUT_SIZE * abs(effect_in))))
+    result.details.update(effect_in=effect_in, effect_out=effect_out)
+    stopped = 5 if _failed(rows) else None
+    return _finish(result, stopped, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
+
+
+def _pbo_row(signal: Signal, horizon: str, insample: pd.DataFrame, fraction: float) -> GateRow:
+    if len(signal.variants) < 2:
+        return GateRow(4, "overfitting probability across variants", "n/a (one variant)",
+                       f"<= {GATE_OVERFITTING}", None)
+    series = []
+    for fn in signal.variants.values():
+        panel = non_overlapping(make_panel(insample, fn(insample, horizon), horizon), horizon)
+        series.append(period_returns(panel, fraction))
+    returns = np.column_stack(series)
+    returns = returns[~np.isnan(returns).any(axis=1)]
+    n_blocks = 16 if len(returns) >= 64 else 8 if len(returns) >= 16 else 0
+    if not n_blocks:
+        return GateRow(4, "overfitting probability across variants", f"n/a ({len(returns)} periods)",
+                       f"<= {GATE_OVERFITTING}", None)
+    pbo, _ = stats.probability_of_backtest_overfitting(returns, n_blocks)
+    return GateRow(4, f"overfitting probability across {len(series)} variants ({n_blocks} blocks)",
+                   _fmt(pbo), f"<= {GATE_OVERFITTING}", pbo <= GATE_OVERFITTING)
+
+
+def _failed(rows: List[GateRow]) -> bool:
+    return any(r.passed is False for r in rows)
+
+
+def _finish(result: GateResult, stopped: Optional[int], signal: Signal, variant: str, horizon: str,
+            universe: str, ledger_path: Path, report_path: Path, dry_run: bool, now: datetime) -> GateResult:
+    result.stopped_at = stopped
+    result.report_path = report_path
+    write_report(result, signal, variant, horizon, universe, dry_run, now)
+    if result.ledger_id:
+        last = max(r.gate for r in result.rows)
+        summary = "; ".join(f"g{r.gate} {r.check.split(' (')[0]}: {r.value}" for r in result.rows
+                            if r.passed is not None)
+        ledger_mod.update_row(result.ledger_id, ledger_path, status="failed" if stopped else "passed",
+                              gate_reached=str(last), result=summary[:500],
+                              report_path=str(report_path).replace("\\", "/"))
+    return result
+
+
+def write_report(result: GateResult, signal: Signal, variant: str, horizon: str, universe: str,
+                 dry_run: bool, now: datetime) -> None:
+    path = result.report_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [
+        f"# Gate report: {signal.name} / {variant} / {horizon} ({now.date().isoformat()})", "",
+        f"Family {signal.family}; universe {universe}; ledger row {result.ledger_id or 'none'}; "
+        f"hold-out from {HOLDOUT_START}; run at {now.isoformat(timespec='seconds')}"
+        + (" **(dry run on synthetic data)**" if dry_run else "") + ".", "",
+        UNIVERSE_NOTE, "",
+        "| Gate | Check | Value | Pass mark | Result |", "|---|---|---|---|---|",
+    ]
+    for r in result.rows:
+        verdict = "pass" if r.passed else "FAIL" if r.passed is False else "reported, no mark"
+        lines.append(f"| {r.gate} | {r.check} | {r.value} | {r.mark} | {verdict} |")
+    lines.append("")
+    lines.append(f"**Stopped at gate {result.stopped_at}: failed.**" if result.stopped_at
+                 else "**All five gates passed.**")
+    lines.append("")
+    path.write_text("\n".join(lines), encoding="utf-8")

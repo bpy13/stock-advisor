@@ -181,7 +181,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
   - Notes: horizons 1 hour, 1 day, 5 days; an event outside trading hours starts at the next
     open (`news/reactions.py` rule).
 
-- [ ] **Task 1.4: gate runner and `bench_cli`** (fable: purged splits, once-only hold-out and the gate-3 portfolio are open method choices) needs: Task 1.1, Task 1.2 <!-- task id=1.4 needs=1.1,1.2 model=fable -->
+- [x] **Task 1.4: gate runner and `bench_cli`** (fable: purged splits, once-only hold-out and the gate-3 portfolio are open method choices) needs: Task 1.1, Task 1.2 <!-- task id=1.4 needs=1.1,1.2 model=fable -->
   - Files: create `stock_advisor/bench/gates.py`, `stock_advisor/bench_cli.py`,
     `tests/test_bench_gates.py`; modify `stock_advisor/fees.py` (moomoo borrow rate, with its
     source page and date beside it)

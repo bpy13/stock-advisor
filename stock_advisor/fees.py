@@ -35,6 +35,17 @@ FUTU_US_COMMISSION_MIN_USD = 0.99
 FUTU_US_PLATFORM_PER_SHARE = 0.005
 FUTU_US_PLATFORM_MIN_USD = 1.0
 
+# moomoo (Futu HK) stock loan for short sales. Futu's fee page
+# https://www.futuhk.com/en/support/topic2_417 (read 2026-12-06) gives the formula
+# "Market Value of Borrowed Stock * Stock Loan Rate * Interest Accrual Days / Number of Days In
+# a Year" (365 for HKD, 360 for USD) but no rate: "Stock Loan Rate: Varies for different
+# stocks", set per stock at order time. The 3% a year here is ASSUMED (orchestrator's call,
+# 2026-12-06; Brian may change it). The same page's cash margin rates, 6.80% HK and 4.80% US,
+# serve as an upper bound in the gate 3 report.
+MOOMOO_STOCK_LOAN_RATE = 0.03
+MOOMOO_MARGIN_RATE = {"HK": 0.068, "US": 0.048}
+_DAYS_IN_YEAR = {"HK": 365, "US": 360}
+
 _CURRENCY = {"HK": "HKD", "US": "USD"}
 
 
@@ -83,3 +94,10 @@ def round_trip_pct(broker: str, market: str, kind: str, price: float, shares: fl
         broker, market, kind, price, shares, "sell"
     ).total
     return both / (price * shares) * 100
+
+
+def borrow_interest(value: float, days: float, market: str, rate: float = MOOMOO_STOCK_LOAN_RATE) -> float:
+    """moomoo stock-loan interest on borrowed shares worth ``value``, held ``days`` calendar days."""
+    if market not in _DAYS_IN_YEAR:
+        raise ValueError(f"unknown market {market!r}; expected HK or US")
+    return value * rate * days / _DAYS_IN_YEAR[market]

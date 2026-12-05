@@ -182,3 +182,8 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Publication days are inferred.** SFC rows are dated position date + 5 days (kept at most 14 days); CFTC rows Tuesday + 3 days (the Friday release, at most 21 days); insiders by filing date. The store keeps no fetch time.
 - **The table reads `STOCK_DATA_ROOT`** (default: the checkout's `data/`). A worker checkout has no data, so set it to the main checkout's `data` folder.
 - The refresh log is UTF-16; read it with that encoding.
+
+## Gate runner (Task 1.4, 2026-12-06)
+- **The moomoo stock-loan rate is assumed.** Futu's fee page (https://www.futuhk.com/en/support/topic2_417, read 2026-12-06) gives the formula (market value x rate x days / 365, or 360 for USD) but says the rate "varies for different stocks"; it shows only in the app at order time. `fees.MOOMOO_STOCK_LOAN_RATE` is 3% a year (orchestrator's call; Brian may change it). The gate 3 long-short row says "assumed", and a second row repeats the result at the cash margin rates (6.8% HK, 4.8% US) as an upper bound.
+- **The default cost dominates short horizons.** Gate 3 charges the dearer broker on the smallest real trade (HK$10,000 / US$1,300: Hang Seng Bank's HK$100 or US$15 minimum), about 2.2% a round trip, on turnover. On the synthetic table a planted 5-day signal needs a rank correlation near 0.8 to pass gate 4's double-cost check, and no 1-day planted signal below 0.8 passed gate 3. Task 1.5's "IC about 0.05 passes all five gates" cannot hold at this cost; the plan's default (or the turnover model) is the lever, not the statistics.
+- **Gate tests are slow-ish:** `tests/test_bench_gates.py` takes about 45 s (each gate run loops over periods for three top fractions and 15 splits).
