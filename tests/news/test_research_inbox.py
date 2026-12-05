@@ -60,3 +60,18 @@ def test_missing_file_returns_empty_and_logs_once(tmp_path, caplog):
 def test_env_path(monkeypatch):
     monkeypatch.setenv("RESEARCH_INBOX_ITEMS", str(FIXTURE))
     assert len(ResearchInboxSource().fetch_recent()) == 2
+
+
+def test_items_path_finds_inbox_in_a_parent_folder(monkeypatch, tmp_path):
+    """A worktree sits elsewhere under the workspace; the lookup walks up to find `research-inbox`."""
+    from stock_advisor.news.sources import research_inbox as ri
+
+    monkeypatch.delenv("RESEARCH_INBOX_ITEMS", raising=False)
+    wanted = tmp_path / "research-inbox" / "data" / "shared" / "items.jsonl"
+    wanted.parent.mkdir(parents=True)
+    wanted.write_text("")
+    fake = tmp_path / ".worktrees" / "stock-9" / "stock_advisor" / "news" / "sources" / "research_inbox.py"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("")
+    monkeypatch.setattr(ri, "__file__", str(fake))
+    assert ri.items_path() == wanted.resolve()

@@ -25,10 +25,18 @@ PROJECT_TAG = "stock"
 USABLE_STATUS = {"done", "caption_only"}
 # <stock_advisor folder>/../research-inbox/data/shared/items.jsonl
 DEFAULT_PATH = Path(__file__).resolve().parents[3].parent / "research-inbox" / "data" / "shared" / "items.jsonl"
+_RELATIVE = Path("research-inbox") / "data" / "shared" / "items.jsonl"
 
 
 def items_path() -> Path:
-    return Path(os.environ.get("RESEARCH_INBOX_ITEMS") or DEFAULT_PATH)
+    """Env override, else the first `research-inbox` folder beside this checkout or any parent of it
+    (so a worktree nested under the project folder finds it too), else the default."""
+    if os.environ.get("RESEARCH_INBOX_ITEMS"):
+        return Path(os.environ["RESEARCH_INBOX_ITEMS"])
+    for parent in Path(__file__).resolve().parents:
+        if (parent / _RELATIVE).is_file():
+            return parent / _RELATIVE
+    return DEFAULT_PATH
 
 
 def _to_item(line: dict) -> Optional[NewsItem]:

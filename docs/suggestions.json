@@ -76,5 +76,18 @@
     "testable_note": "The stored daily price bars for watchlist stocks, indexes and ETFs are enough to test a rule-based price signal out of sample; the post's 93% failure figure itself is anecdotal and cannot be verified from the stored data.",
     "status": "new",
     "status_note": ""
+  },
+  {
+    "share_id": 28,
+    "shared_on": "2026-12-05",
+    "idea": "Stock returns may accrue mainly during overnight hours (close to next open) rather than during the trading day, and this pattern could shift as trading hours extend toward 24 hours.",
+    "signal": "Overnight return = next day's open / prior close - 1, and intraday return = close / open - 1; test whether holding only the overnight leg (buy at close, sell at next open) earns a positive mean return after costs, and whether the overnight-minus-intraday spread predicts subsequent returns out of sample.",
+    "market": "US stocks and ETFs (e.g., S&P 500 index ETFs and the Micron watchlist stock), with Hong Kong stocks and indexes as a secondary check across markets.",
+    "horizon": "1 day (overnight holding period), with the spread signal evaluated on 1 day and 5 day forward returns.",
+    "data_needed": "Daily open, high, low, close and adjusted-close price bars for the target stocks and indexes over many years, plus transaction cost assumptions; hourly bars would help check whether the gap is concentrated at specific times.",
+    "testable_now": true,
+    "testable_note": "Stored daily price bars for US and Hong Kong stocks and indexes span many years and are sufficient to test overnight versus intraday returns after costs out of sample; the 24-hour trading and liquidity or manipulation claims are not testable with the stored data since no order books or 24-hour trading data are held.",
+    "status": "new",
+    "status_note": ""
   }
 ]
