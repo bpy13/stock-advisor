@@ -105,7 +105,8 @@ def analyzer_for(store, tmp_path, reactions=None, proven=(), targets=("^GSPC", "
 
 
 def test_decide_action_thresholds():
-    assert A.decide_action(-0.015) == "reduce"
+    assert A.decide_action(-0.015) == "hold"  # no sell advice from news (2026-12-05)
+    assert A.decide_action(-0.5) == "hold"
     assert A.decide_action(-0.0149) == "hold"
     assert A.decide_action(0.015) == "add"
     assert A.decide_action(0.0) == "hold"
@@ -134,7 +135,7 @@ def test_no_history_degrades_without_error(store, tmp_path):
     assert analysis.warnings == []
 
 
-def test_with_history_predicts_reduce_and_lists_similar(store, tmp_path):
+def test_with_history_predicts_drop_without_sell_advice_and_lists_similar(store, tmp_path):
     war, reactions = past_history(store)
     add_event(store, "now", NOW - timedelta(hours=2), war, title="Missiles hit port city")
     analyzer = analyzer_for(store, tmp_path, reactions)
@@ -143,9 +144,10 @@ def test_with_history_predicts_reduce_and_lists_similar(store, tmp_path):
     one_day = outlook.forecasts["1d"]
     assert one_day.available and one_day.predicted < -0.015
     assert one_day.low < one_day.predicted < one_day.high
-    assert outlook.has_prediction and outlook.action == "reduce"
+    # A predicted drop below the threshold gives no sell advice: hold, and no exit window.
+    assert outlook.has_prediction and outlook.action == "hold"
+    assert outlook.window_text == A.NO_SELL_WINDOW
     assert not one_day.proven and not outlook.action_proven  # nothing proven in results
-    assert outlook.window_status != "no_direction"  # a direction exists, so a window is judged
     assert len(analysis.similar) == A.TOP_SIMILAR
     assert all(s.started_at < analysis.started_at for s in analysis.similar)
     assert all(s.reactions["^GSPC"] < -0.02 for s in analysis.similar)  # war analogs fell

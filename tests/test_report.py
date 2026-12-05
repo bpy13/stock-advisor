@@ -152,7 +152,7 @@ def _report(monkeypatch, **kwargs):
 
 
 def test_unproven_news_warns_and_never_changes_action(monkeypatch):
-    analyzer = _FakeAnalyzer({"AAPL": _outlook(-0.021, "reduce", False)})
+    analyzer = _FakeAnalyzer({"AAPL": _outlook(-0.021, "hold", False)})
     result = _report(monkeypatch, news_analyzer=analyzer)
 
     assert result.loc["AAPL", "news"] == "\u26a0 war_conflict: \u22122.1% 1d (unproven)"
@@ -161,13 +161,20 @@ def test_unproven_news_warns_and_never_changes_action(monkeypatch):
     assert "war_conflict" in report_module.format_report(result)
 
 
-def test_proven_news_can_change_action(monkeypatch):
-    analyzer = _FakeAnalyzer({"AAPL": _outlook(-0.021, "reduce", True)})
+def test_proven_news_drop_never_steps_toward_sell(monkeypatch):
+    analyzer = _FakeAnalyzer({"AAPL": _outlook(-0.021, "hold", True)})
     result = _report(monkeypatch, news_analyzer=analyzer)
 
-    assert result.loc["AAPL", "news"] == "war_conflict: \u22122.1% 1d (proven: reduce)"
-    assert result.loc["AAPL", "recommendation"] == "HOLD"  # BUY stepped down
-    assert "News: proven reduce" in result.loc["AAPL", "rationale"]
+    assert result.loc["AAPL", "news"] == "war_conflict: \u22122.1% 1d (proven: hold)"
+    assert result.loc["AAPL", "recommendation"] == "BUY"  # not stepped down (2026-12-05)
+    assert "News:" not in result.loc["AAPL", "rationale"]
+
+
+def test_news_actions_step_up_only():
+    for old in ("BUY", "HOLD", "SELL"):  # even an old "reduce" label never moves toward SELL
+        assert report_module.apply_news_actions(old, _outlook(-0.03, "reduce", True)) == old
+    assert report_module.apply_news_actions("HOLD", _outlook(0.03, "add", True)) == "BUY"
+    assert report_module.apply_news_actions("SELL", _outlook(0.03, "add", True)) == "HOLD"
 
 
 def test_no_events_leaves_report_unchanged(monkeypatch):

@@ -47,6 +47,13 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you open Futu OpenD and log in; a worker then checks one fetch and the next night's refresh. Or (b) Hong Kong hourly bars wait; milestone 3 tests daily horizons for Hong Kong only. Or (c) a worker investigates the cause first (read-only) and reports.
 - Checked: `recorder_log.txt` lines and the store file dates. Inferred: that OpenD not running is the cause (not tested with the Futu client, which a worker may not log into).
 
+**Should the news model also stop suggesting "add" (buy more), now that it no longer suggests selling?** (requests Task R13, 2026-12-05)
+- What it is: the news model predicts each stock's move over the next day from similar past news. Since today it never says "reduce" (sell). When it predicts a rise of 1.5% or more, it still says "add". Once the backtest proves the model for that stock, "add" also moves the report's signal one step up (SELL to HOLD, HOLD to BUY).
+- Example: a story about a chip export deal makes the model predict +2.0% for 0700.HK tomorrow. The alert and dashboard say "action: add" with "exit within 1–3 days". If the model were proven for 0700.HK, the report's HOLD would become BUY.
+- Why it matters: if you want no trading advice from news at all, "add" is the same kind of advice in the other direction. If you only distrust the sell side, keeping "add" leaves the buy hints you get today.
+- Options: **Default:** (a) keep "add" as it is. Or (b) remove "add" too, so news only shows the predicted move, with no action and no signal change.
+- Checked: the code paths (alerts, report, dashboard, news CLI) and tests. Inferred: nothing else reads the action.
+
 ## Answered
 
 **How does Brian approve a drafted idea, and may the real run send the drafts to his phone?** (requests Task R7, 2026-11-29)
@@ -193,3 +200,5 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: the repo is private (`gh repo view`); the tag exists. Inferred: the https install works once a token exists.
 - 2026-12-05: Brian on the R12 CI question (how CI gets tg-bot): "Probably a, Sunday evening". Not final; R12 keeps waiting until he adds the FRAMEWORK_TOKEN secret or says otherwise.
 - 2026-12-05: Brian: "For stock, can you then check why Milestone 2 stalled, and whether later stages work can start earlier with some experimentation that can further help with decision making? My vision is that the main stock module is running something that it trusts, while running tests on alternative/additional strategies in the background to improve the main module. The session for managing the main module should be in Fable, and it should have an open mind to carry out its orchestrator works to arrange different sub-agents to help with researches and experiments, to reach the ultimate goal which is to generate signal that can be acted upon within it's associated timestamp" -> requests Task R14 (proposal).
+- 2026-12-05: Brian on R14: "It may even overwrite my initial plan to look at price fluctuations combining with news regression, although I assume news to play a big part".
+- 2026-12-05: Brian on R13 "add" question: "a. It should keep add when I have cashflow" -> Task R15.

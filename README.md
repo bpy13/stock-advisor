@@ -200,7 +200,7 @@ wars, security vulnerabilities, crashes). For each event it:
 2. measures how markets reacted to them (1 minute, 1 hour and 1 day, plus a path out to 10 days);
 3. predicts today's move for `^HSI`, `^GSPC`, sector funds and your holdings at the 1-minute,
    1-hour and 1-day horizons, with an 80% range;
-4. suggests an action (reduce, add or hold) and a profitable window, such as "exit within 1-3 days";
+4. suggests an action (add or hold; never sell advice) and a profitable window, such as "exit within 1-3 days";
 5. sends a Telegram alert for high-impact events that need attention.
 
 Headlines are scored for tone with FinBERT and for meaning with a small sentence-embedding model,
@@ -329,11 +329,11 @@ a limit, and their wrapper scripts restart them. Set the limit in GB with
   price-based recommendation.
 - **Proven rule**: a target and horizon is proven when it has at least 30 out-of-sample events
   on at least 250 distinct trading days (events on one day share one market move), an
-  absolute Welch t-stat of at least 2 and a hit rate above 50%. A proven "reduce" or "add"
-  moves the price-based recommendation one step (default awaiting your confirmation, see
+  absolute Welch t-stat of at least 2 and a hit rate above 50%. A proven "add"
+  moves the price-based recommendation one step up (never toward SELL) (default awaiting your confirmation, see
   `docs/decisions.md`).
-- **Action**: predicted 1-day move at or below -1.5% says reduce; at or above +1.5% says add;
-  otherwise hold. The threshold is `NEWS_ACTION_THRESHOLD_PCT` in `stock_advisor/config.py`.
+- **Action**: predicted 1-day move at or above +1.5% says add; otherwise hold. A predicted drop
+  never gives sell advice and shows no exit window (Brian, 2026-12-05). The threshold is `NEWS_ACTION_THRESHOLD_PCT` in `stock_advisor/config.py`.
 - **Window**: "exit within 1-3 days" comes from when similar past events' price paths peaked.
   "no reversal within 10 days" means the move had not reversed in the history.
 - **`n/a`**: too little history to predict. Run the backfill and the backtest first.

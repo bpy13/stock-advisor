@@ -58,6 +58,13 @@ rather than deleting them). Nothing Brian didn't say is recorded as his decision
 - 2026-10-27 (Claude's default, Brian to confirm): a proven news action moves the price-based
   recommendation one step: "reduce" turns BUY→HOLD or HOLD→SELL; "add" turns SELL→HOLD or
   HOLD→BUY. The rationale gains a note. Unproven predictions never change it.
+  (The "reduce" half was removed on 2026-12-05; see below.)
+
+- 2026-12-05 (Brian): the news regression never gives sell advice. It never outputs "reduce",
+  never shows an exit window for a predicted drop, and never moves the report's signal toward
+  SELL. Sell advice from the price-based signal stays. "add" stays until Brian answers the
+  inbox question (requests Task R13). (Brian, 2026-12-05: "I asked before the gap for it to not
+  provide sell recommendations based on news regression, tell me about it")
 
 - 2026-10-29 (Brian, accepted recommendation, option A): the backtest saves its fitted news
   models to a file, and the watcher, CLI report and dashboard load that file instead of
