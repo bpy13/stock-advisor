@@ -237,7 +237,8 @@ class TelegramNotifier:
             if self.client.send_message(self.chat_id, text):
                 self.store.record_alert(analysis.event_id, now)
                 sent += 1
-                logger.info("alert %s sent", analysis.event_id)
+                logger.info("alert %s sent; alert latency: published->sent %.0f s",
+                            analysis.event_id, (now - analysis.started_at).total_seconds())
             elif self.outbox is not None:
                 self._queue(analysis.event_id, text, now)
                 self.store.record_alert(analysis.event_id, now, kind="queued")

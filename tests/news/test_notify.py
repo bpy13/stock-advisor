@@ -332,5 +332,11 @@ def test_every_alert_logs_one_line_without_the_token(store, tmp_path, caplog):
     caplog.set_level(logging.INFO)
     outbox_notifier(store, FakeApi(), tmp_path)([make_analysis()])
     lines = [r.getMessage() for r in caplog.records if "e1" in r.getMessage()]
-    assert lines == ["alert e1 sent"]
+    assert lines == ["alert e1 sent; alert latency: published->sent 0 s"]
     assert TOKEN not in caplog.text
+
+
+def test_alert_logs_latency_from_published_to_sent(store, caplog):
+    caplog.set_level(logging.INFO)
+    notifier(store, FakeApi(), clock=lambda: NOW + timedelta(seconds=90))([make_analysis()])
+    assert "alert latency: published->sent 90 s" in caplog.text

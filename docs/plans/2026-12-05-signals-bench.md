@@ -238,7 +238,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
 
 ## Phase 3 – Live record and candidates (opus; Task 3.2 sonnet)
 
-- [ ] **Task 3.1: `fetched_at` on stories, and alert latency** (sonnet) <!-- task id=3.1 -->
+- [x] **Task 3.1: `fetched_at` on stories, and alert latency** (sonnet) <!-- task id=3.1 -->
   - Files: modify `stock_advisor/news/store.py` (`_migrate`: `items.fetched_at`, UTC, set on
     insert), `stock_advisor/news/notify.py` (log `alert latency: published→sent` per alert),
     tests in `tests/test_news_store.py`, `tests/test_notify.py`
