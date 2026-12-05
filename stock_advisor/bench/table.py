@@ -15,12 +15,13 @@ import os
 import re
 import sqlite3
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from stock_advisor import price_store, quality
+from stock_advisor import calendars, price_store, quality
 from stock_advisor.watchlist import load_watchlist
 
 CHECKOUT_DATA = Path(__file__).resolve().parents[2] / "data"
@@ -39,6 +40,8 @@ COT_MARKET_FOR = {"QQQ": "^NDX", "^NDX": "^NDX", "^GSPC": "^GSPC", "^TNX": "^TNX
 COT_DEFAULT_BY_MARKET = {"US": "^GSPC"}
 RETURN_DAYS = (1, 5, 21, 252)
 FORWARD_DAYS = (1, 5)
+RETURN_BARS = (1, 7)
+_LOCAL_TZ = {"HK": "Asia/Hong_Kong", "US": "America/New_York"}
 
 
 def data_root() -> Path:
@@ -84,6 +87,33 @@ def price_columns(bars: pd.DataFrame) -> pd.DataFrame:
         out[f"fwd_{h}d"] = out["open"].shift(-1 - h) / entry - 1
     out["rule_z"], out["rule_pct"] = rule_stats(close)
     out["dist_ma200"] = close / close.rolling(200).mean() - 1
+    return out
+
+
+@lru_cache(maxsize=None)
+def _grid_starts(market: str, day: pd.Timestamp) -> tuple:
+    return tuple(calendars.hourly_bar_starts(market, day))
+
+
+def hourly_columns(bars: pd.DataFrame, market: str) -> pd.DataFrame:
+    """Hourly bars (index = UTC bar start) of one symbol with past and forward returns.
+
+    Only bars on the canonical grid (``calendars.hourly_bar_starts``) are kept. A signal read at
+    the close of bar t trades at the open of bar t+1; ``fwd_1b`` runs from that open to the open
+    one bar later, ``fwd_to_close`` to the close of the session that holds bar t+1.
+    """
+    tz = _LOCAL_TZ[market]
+    days = pd.DatetimeIndex(bars.index.tz_convert(tz).tz_localize(None).normalize().unique())
+    grid = {s for d in days for s in _grid_starts(market, d)}
+    out = bars[bars.index.isin(grid)][["open", "high", "low", "close", "volume"]].astype(float).copy()
+    close = out["close"]
+    for n in RETURN_BARS:
+        out[f"ret_{n}b"] = close.pct_change(n)
+    session = pd.Series(out.index.tz_convert(tz).tz_localize(None).normalize(), index=out.index)
+    session_close = close.groupby(session).transform("last")
+    entry = out["open"].shift(-1)
+    out["fwd_1b"] = out["open"].shift(-2) / entry - 1
+    out["fwd_to_close"] = session_close.shift(-1) / entry - 1
     return out
 
 
@@ -189,14 +219,24 @@ def build_table(symbols: list[tuple[str, str]], conn: sqlite3.Connection | None,
             missing.append(symbol)
             continue
         bars = bars[~bars["no_trade"]]
-        frame = price_columns(bars)
-        frame = frame.join(slow_columns(frame.index, symbol, conn, issued))
+        if interval == "60m":
+            frame = hourly_columns(bars, market)
+            if frame.empty:
+                missing.append(symbol)
+                continue
+            frame["fresh_until"] = frame.index.max()
+        else:
+            frame = price_columns(bars)
+            frame = frame.join(slow_columns(frame.index, symbol, conn, issued))
         frame.insert(0, "source", source)
         frame.insert(0, "market", market)
         frame.insert(0, "symbol", symbol)
-        frame.index.name = "date"
+        frame.index.name = "bar_start" if interval == "60m" else "date"
         frames.append(frame.reset_index())
     table = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    if interval == "60m" and not table.empty:
+        # A row is stale when its symbol's newest bar is older than the newest bar of its market.
+        table["stale"] = table["fresh_until"] < table.groupby("market")["fresh_until"].transform("max")
     return table, missing
 
 
@@ -219,7 +259,7 @@ def failed_refresh_symbols(log_path: Path) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--interval", default="1d", choices=["1d"])
+    parser.add_argument("--interval", default="1d", choices=["1d", "60m"])
     parser.add_argument("--out", default=None, help="output file (default: <data root>/bench/...)")
     args = parser.parse_args(argv)
     start = time.perf_counter()
@@ -236,9 +276,13 @@ def main(argv: list[str] | None = None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(out)
     failed = failed_refresh_symbols(price_store.STORE_ROOT / "refresh_log.txt")
+    time_col = "bar_start" if args.interval == "60m" else "date"
     print(f"rows {len(table)}, symbols {table['symbol'].nunique()}, "
-          f"first {table['date'].min():%Y-%m-%d}, last {table['date'].max():%Y-%m-%d}, "
+          f"first {table[time_col].min():%Y-%m-%d}, last {table[time_col].max():%Y-%m-%d}, "
           f"built in {time.perf_counter() - start:.1f}s -> {out}")
+    if args.interval == "60m":
+        for market, newest in table.groupby("market")["fresh_until"].max().items():
+            print(f"newest {market} bar: {newest:%Y-%m-%d %H:%M} UTC")
     print(f"watchlist symbols with no bars in the store ({len(missing)}): {', '.join(missing) or 'none'}")
     print(f"failed in the last refresh ({len(failed)}):")
     for line in failed:

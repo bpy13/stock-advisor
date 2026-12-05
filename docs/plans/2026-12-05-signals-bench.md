@@ -1,4 +1,4 @@
-# Plan: signals, their honest test, round 1 and the live record (2026-12-05)
+﻿# Plan: signals, their honest test, round 1 and the live record (2026-12-05)
 
 Milestone 3 of `docs/milestones.md`, the part that may start beside milestone 2. Written for
 workers who have not seen the planning chat. Written by requests Task R20.
@@ -224,7 +224,7 @@ section 0 of the proposal), and Brian's approval card at the end of round 1.
     `news.db`. The 92 Yahoo symbols that failed the last refresh
     (`store/refresh_log.txt`) are listed in the build output, not dropped silently.
 
-- [ ] **Task 2.2: hourly table** needs: Task 2.1 <!-- task id=2.2 needs=2.1 -->
+- [x] **Task 2.2: hourly table** needs: Task 2.1 <!-- task id=2.2 needs=2.1 -->
   - Files: modify `stock_advisor/bench/table.py`, `tests/test_bench_table.py`
   - Done when: `python -m stock_advisor.bench.table --interval 60m` builds `data/bench/table_60m.parquet` with one
     row per symbol per hourly bar (`calendars.hourly_bar_starts`), returns over the past 1 and 7

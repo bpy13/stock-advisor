@@ -100,3 +100,42 @@ def test_failed_refresh_symbols_reads_utf16_log(tmp_path):
            "refresh yahoo: 119 symbols done, 1 failed, 5 bars added\nALLDONE\n"
     log.write_bytes(b"\xff\xfe" + text.encode("utf-16-le"))
     assert t.failed_refresh_symbols(log) == ["0005.HK 60m failed: no bars returned"]
+
+
+def _hourly(days=("2024-03-04", "2024-03-05")):
+    idx = pd.DatetimeIndex([s for d in days for s in t.calendars.hourly_bar_starts("US", d)])
+    close = pd.Series(np.arange(100.0, 100.0 + len(idx)), index=idx)
+    return pd.DataFrame({"open": close - 0.5, "high": close + 1, "low": close - 1, "close": close,
+                         "volume": 10.0, "no_trade": False}, index=idx)
+
+
+def test_hourly_columns_returns_and_forward():
+    b = _hourly()
+    out = t.hourly_columns(b, "US")
+    assert len(out) == 14
+    assert np.isclose(out["ret_7b"].iloc[8], b["close"].iloc[8] / b["close"].iloc[1] - 1)
+    assert np.isclose(out["fwd_1b"].iloc[2], b["open"].iloc[4] / b["open"].iloc[3] - 1)
+    # bar 2 is in day 1; its next bar (3) is in day 1, whose close is bar 6's close
+    assert np.isclose(out["fwd_to_close"].iloc[2], b["close"].iloc[6] / b["open"].iloc[3] - 1)
+    # last bar of day 1 (index 6): the next bar opens day 2, so the next close is day 2's
+    assert np.isclose(out["fwd_to_close"].iloc[6], b["close"].iloc[13] / b["open"].iloc[7] - 1)
+    assert out["fwd_1b"].iloc[-2:].isna().all()
+
+
+def test_hourly_columns_drops_off_grid_bars():
+    b = _hourly()
+    extra = b.iloc[[0]].copy()
+    extra.index = extra.index + pd.Timedelta(minutes=5)
+    assert len(t.hourly_columns(pd.concat([b, extra]).sort_index(), "US")) == 14
+
+
+def test_build_table_hourly_flags_stale(monkeypatch):
+    monkeypatch.setattr(t, "stored_source", lambda sym, iv="1d": "alpaca")
+    monkeypatch.setattr(t.price_store, "read_bars", lambda sym, *a, **k: _hourly(
+        ("2024-03-04", "2024-03-05") if sym == "AAA" else ("2024-03-04",)))
+    table, missing = t.build_table([("AAA", "US"), ("BBB", "US")], None, interval="60m")
+    assert missing == []
+    assert table.groupby("symbol")["fresh_until"].first().to_dict() == {
+        "AAA": table[table.symbol == "AAA"]["bar_start"].max(),
+        "BBB": table[table.symbol == "BBB"]["bar_start"].max()}
+    assert table[table.symbol == "BBB"]["stale"].all() and not table[table.symbol == "AAA"]["stale"].any()
