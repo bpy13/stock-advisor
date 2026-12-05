@@ -210,3 +210,4 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - 2026-12-05: Brian on R14: "It may even overwrite my initial plan to look at price fluctuations combining with news regression, although I assume news to play a big part".
 - 2026-12-05: Brian on R13 "add" question: "a. It should keep add when I have cashflow" -> Task R15.
 - 2026-12-05: Brian corrected his answer on the R13 "add" question: "For when I have*", so it reads "a. It should keep add for when I have cashflow" = option (a), keep "add" as it is. Task R15 dropped. The next stock worker moves the question to Answered.
+- 2026-12-05: Brian: "In a way the stock should have an intelligence module collecting live information, and news would be the verification. So it should search live information" -> requests Task R17 (addition to the R14 proposal).
