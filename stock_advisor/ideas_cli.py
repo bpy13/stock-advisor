@@ -4,12 +4,15 @@
     python -m stock_advisor.ideas_cli approve 20 --plan 1 [--no-send]
     python -m stock_advisor.ideas_cli run 22 --plan 1 [--no-send]
     python -m stock_advisor.ideas_cli status
+    python -m stock_advisor.ideas_cli suggest
 
 `draft` makes one Claude call (about US$0.003-0.01) per inbox item not drafted yet (`--redo`
 drafts the `--items` again) and sends each draft to Brian's Telegram chat. A draft that needs
 paid data adds a question to `docs/inbox.md`. `approve` runs a light test at once and sends the
 verdict with its picture; a heavy test goes to the job queue, whose job calls `run`. `status`
-lists every idea with its state, queue job and cost.
+lists every idea with its state, queue job and cost. `suggest` adds each new share to the
+tracked list `docs/suggestions.json` (Task R22; see `suggestions.py`), one Claude Haiku call
+(about US$0.001) per share not listed yet.
 """
 from __future__ import annotations
 
@@ -19,12 +22,13 @@ import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
-from stock_advisor import ideas
+from stock_advisor import ideas, suggestions
 
 
 def main(argv: Optional[Sequence[str]] = None, client=None, post=None, transport=None, loader=None,
          folder: Optional[Path] = None, inbox: Optional[Path] = None, out=print,
-         enqueue=None, review_loaders=None, inbox_doc: Optional[Path] = None) -> int:
+         enqueue=None, review_loaders=None, inbox_doc: Optional[Path] = None,
+         suggestions_path: Optional[Path] = None) -> int:
     parser = argparse.ArgumentParser(description="Test stock ideas shared through the inbox.")
     sub = parser.add_subparsers(dest="command", required=True)
     d = sub.add_parser("draft", help="draft a test plan for each new inbox item")
@@ -39,10 +43,23 @@ def main(argv: Optional[Sequence[str]] = None, client=None, post=None, transport
     for p in (d, a, r):
         p.add_argument("--no-send", action="store_true", help="do not send to Telegram")
     sub.add_parser("status", help="list ideas, state and cost")
+    sub.add_parser("suggest", help="add new shares to docs/suggestions.json")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if args.command == "draft" and args.redo and not args.items:
         parser.error("--redo needs --items")
+
+    if args.command == "suggest":
+        path = suggestions_path or suggestions.LIST_PATH
+        entries = suggestions.load(path)
+        added, cost = suggestions.add_new(entries, ideas.read_inbox(inbox), client=client)
+        if added:
+            suggestions.save(entries, path)
+        for e in added:
+            out(f"{e.share_id} ({e.shared_on}): {e.idea}")
+        waiting = sum(e.status == "new" for e in entries)
+        out(f"added {len(added)}, {len(entries)} listed, {waiting} new; cost US${cost:.4f}")
+        return 0
 
     folder = folder or ideas.DEFAULT_DIR
     state = ideas.load_state(folder)

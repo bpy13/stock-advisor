@@ -347,6 +347,9 @@ section 0 of the proposal), and Brian's approval card at the end of round 1.
   - Done when: the summary states the survivorship caveat, counts passed and failed, names
     any signal ready for the three-month live record, and the inbox question asks Brian what
     round 2 should test (what is learnt, options, default); ticked.
+  - Input: Brian's suggestions list `docs/suggestions.json` (requests Task R22). Run
+    `python -m stock_advisor.ideas_cli suggest` first (adds new shares, about US$0.001 each),
+    commit the file, and list every entry still `new` among the round 2 options.
 
 ## Phase 5 – Review (opus)
 
