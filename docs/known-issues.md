@@ -202,3 +202,8 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **The 8-K history is thin.** The news store holds about 3,600 EDGAR rows since 1994 (about 140 a year for 118 US stocks), so `filing_8k` marks only 1,419 table rows (504 with item 2.02). Item numbers before 2004-08-23 are missing; those filings count as "any" only.
 - **`cftc_positioning` cannot run through the rank gates as is.** It scores only ^GSPC and ^NDX rows (`Signal.time_series`); the gate runner's rank IC needs at least 5 stocks a date, so every period comes out empty.
 - **Short-position variants use shares, not share of issued shares** (`short_pct_issued` is empty): days of volume to cover, and the 4-week change.
+
+## Round 1 job (Task 4.2a, 2026-12-06)
+- **The daily table holds index rows (market `OTHER`, from 1927).** The gate runner has costs for HK and US only (`gates.DEFAULT_TRADE`), so a run on the whole table fails on them; `scripts/bench_round.py` keeps HK and US stocks only.
+- **`run_gates` names its report `<date>-<signal>.md`,** so a second variant or horizon of the same signal overwrites the first. `bench_round.py` gives each run its own folder (`runs/<ledger id>`) and joins the reports into one file per signal.
+- **The round is slow even when cut:** the 10-symbol dry run (`--symbols 10 --dry-run`) took about 10 minutes, 4 of them loading the table, adding the 8-K column and working out the gate-2 t-stats. A dry run drops the hold-out rows so it can never open the hold-out.

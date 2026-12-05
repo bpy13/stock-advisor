@@ -321,7 +321,8 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     weight). Horizons 1 day and 5 days; 1 hour only where the hourly table is fresh.
   - Notes: variants are few and fixed now (at most 4 a signal), since gate 4 counts them.
 
-- [ ] **Task 4.2a: build and queue round 1, price and slow signals** (opus) needs: Task 1.5, Task 4.1 <!-- task id=4.2a needs=1.5,4.1 model=opus -->
+- [x] **Task 4.2a: build and queue round 1, price and slow signals** (opus) needs: Task 1.5, Task 4.1 <!-- task id=4.2a needs=1.5,4.1 model=opus -->
+  - Result (slot 1, 2026-12-06): the 10-symbol dry run (hold-out rows dropped) ran all 36 rows in about 10 minutes: 32 failed at gate 2, 4 `cftc_positioning` rows skipped (time-series signal). Queued as job 895 (cpu lane, 1 thread). Gate 2 also applies the round's false-find cap (Benjamini-Yekutieli 5%) across the round's t-stats before any later gate runs.
   - Files: create `scripts/bench_round_job.ps1` (job prelude, one thread, writes
     `result.md` to `HKQ_RUN_DIR`), `scripts/bench_round.py`
   - Done when: a dry run on a 10-symbol cut of the table finishes and writes a sample
@@ -331,7 +332,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     `HKQ_RUN_DIR`; Task 4.2b copies them into the repo. Hold-out opens only for a signal that
     passed gates 2 to 4.
 
-- [ ] **Task 4.2b: report round 1, price and slow signals** (sonnet) needs: Task 4.2a <!-- task id=4.2b needs=4.2a -->
+- [ ] **Task 4.2b: report round 1, price and slow signals** (sonnet) needs: Task 4.2a (waiting: job 895, check with `jobq.ps1 status 895`; output `jobq.ps1 log 895`; results in the job's run folder `HKQ_RUN_DIR`: `result.md`, `signals.csv` (the ledger copy with every round 1 row filled in), one `2026-12-<dd>-<signal>.md` per signal) <!-- task id=4.2b needs=4.2a wait=job:895 -->
   - Files: copy the job's study results into `docs/study-results/`; `docs/ledger/signals.csv`
     results filled in; `docs/board/<date>-4.2b.md`
   - Done when: each round 1 ledger row is `passed`, `failed` (with the gate it failed) or
