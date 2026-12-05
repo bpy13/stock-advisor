@@ -379,7 +379,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
   - Done when: the pre-release-reviewer report on this plan's commit range is handled: plain
     bugs fixed and their tests pass; full suite and `ruff check .` pass in the queue test job.
 
-- [ ] **Task 5.2: rerun the market news event study after the gap fix** (opus) needs: Task 5.1 <!-- task id=5.2 needs=5.1 model=opus -->
+- [ ] **Task 5.2: rerun the market news event study after the gap fix** (opus) needs: Task 5.1 (waiting: job 915) <!-- task id=5.2 needs=5.1 wait=job:915 model=opus -->
   - Why: the Task 5.1 review found that every event-study CAR carried minus the mean overnight
     gap (about -0.0005 a day on ^HSI); the 19 rows of L0037 to L0156 that passed gate 2 show that
     bias, not news. Task 5.1 fixed `bench/event_study.py` and date-only starts in
@@ -391,3 +391,8 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
   - Done when: the job's results are in `docs/study-results/`; each of the 120 rows carries its
     corrected result; full tests pass; pushed. If the job is still queued, write its id and check
     command here, mark the task `(waiting: job)` and end.
+  - Status (slot 2, 2026-12-06): queued as job 915 (cpu lane, 1 thread, snapshot of commit
+    8a03963, which holds the Task 5.1 fixes). Check: `jobq.ps1 status 915`, `jobq.ps1 log 915`;
+    `result.md` and `results.csv` land in the job's run folder. Left once it has ended: report as
+    Task 4.3b did, ledger correction notes on L0037 to L0156 (no new try), round 1 summary news
+    lines, known-issues entry, full tests, tick.
