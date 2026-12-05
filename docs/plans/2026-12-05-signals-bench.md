@@ -288,7 +288,8 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     Haiku label, confirmation is by symbol match only and marked `match_only`.
   - Notes: reads bars through `price_store.read_bars`; no network call.
 
-- [ ] **Task 3.5: make the watcher changes live** (sonnet) needs: Task 3.1, Task 3.3, Task 3.4 <!-- task id=3.5 needs=3.1,3.3,3.4 -->
+- [ ] **Task 3.5: make the watcher changes live** (sonnet) needs: Task 1.4, Task 3.1, Task 3.3, Task 3.4 <!-- task id=3.5 needs=1.4,3.1,3.3,3.4 -->
+  - Orchestrator, 2026-12-06: the watcher runs from the main checkout (`repo\stock_advisor`), where the slot 1 worker of Task 1.4 has uncommitted work, so that checkout was 4 commits behind and the first restart ran old code. This task now needs Task 1.4: when its worker has pushed, the checkout is current. Before restarting, check `git -C` that checkout is at `origin/main` with no uncommitted change; if it is not, do not touch it: end blocked and say so.
   - Files: none new; `docs/known-issues.md` if a trap turns up
   - Done when: the watcher runs the new code: `svc.ps1 restart -Project stock -Service watcher`
     returns ready, and `watcher_log.txt` shows a `cycle:` line after the restart and, within a
