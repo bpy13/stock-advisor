@@ -379,7 +379,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
   - Done when: the pre-release-reviewer report on this plan's commit range is handled: plain
     bugs fixed and their tests pass; full suite and `ruff check .` pass in the queue test job.
 
-- [ ] **Task 5.2: rerun the market news event study after the gap fix** (opus) needs: Task 5.1 <!-- task id=5.2 needs=5.1 model=opus -->
+- [ ] **Task 5.2: rerun the market news event study after the gap fix** (opus) needs: Task 5.1 (waiting: job 917) <!-- task id=5.2 needs=5.1 model=opus wait=job:917 -->
   - Why: the Task 5.1 review found that every event-study CAR carried minus the mean overnight
     gap (about -0.0005 a day on ^HSI); the 19 rows of L0037 to L0156 that passed gate 2 show that
     bias, not news. Task 5.1 fixed `bench/event_study.py` and date-only starts in
@@ -396,3 +396,15 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     `result.md` and `results.csv` land in the job's run folder. Left once it has ended: report as
     Task 4.3b did, ledger correction notes on L0037 to L0156 (no new try), round 1 summary news
     lines, known-issues entry, full tests, tick.
+  - Status (slot 1, 2026-12-06 07:22): job 915 ended in 5 minutes having tested nothing: `run`
+    tests only `planned` ledger rows, and all 120 were filled, so every row was `skipped`. Added
+    `news_events run --rerun` and `bench_news_job.ps1 -Rerun` (commit d1ce06d, test
+    `test_rerun_retests_rows_that_hold_a_result`); requeued as job 917 (cpu lane, 1 thread,
+    snapshot d1ce06d), running since 07:12. Check: `jobq.ps1 status 917`, `jobq.ps1 log 917`;
+    `result.md` and `results.csv` land in `%LOCALAPPDATA%\hkq\runs\917\`. Left once it has
+    ended: run the env's python on
+    `C:\Users\brian\AppData\Local\Temp\stock_slot1\fill_ledger_52.py 917 <runs\917\results.csv>`
+    (a scratch script, untested on real output; read it first) or its equivalent (each row: new result, then the dated correction note "bug-fix rerun, no try
+    counted", then the first run's status and result), report as Task 4.3b did (a new
+    `docs/study-results/<date>-market-news-events-rerun.md` beside the first), round 1 summary
+    news lines, the known-issues gap entry (the `--rerun` lesson is already in), full tests, tick.

@@ -223,6 +223,7 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 
 ## Pre-release review of the signals bench (Task 5.1, 2026-12-06)
 - **Event-study CARs carried minus the mean overnight gap** (fixed). The window runs from an open to a close, but the normal return came from close-to-close returns, which hold the gap. On ^HSI that was about -0.0005 a day: the 19 market news rows that "passed" gate 2 (L0037 to L0156, job 899) show that bias, not news. `event_study` now adds back the estimation window's mean gap. Those rows wait for the rerun (signals bench plan, Task 5.2).
+- **A bug-fix rerun of the news study needs `--rerun`** (Task 5.2). `news_events run` tests only ledger rows still `planned`; job 915 found all 120 filled and skipped every one. Queue it with `jobq.ps1 add ... -Script scripts\bench_news_job.ps1 -ScriptArgs "-Rerun"`.
 - **Date-only news events started the same day's Hong Kong open** (fixed): `news_events.start_bars` now starts an event with no time of day at the first open after its date ends.
 - **A resumed round could open a hold-out twice** (fixed): gate 5 now counts the row's own earlier opening.
 - **`bench_cli run` on the real table crashed at gate 3** (fixed): it now drops index rows (market OTHER, no fee table) and adds the `filing_8k` column, through `signals.stock_table`, as `scripts/bench_round.py` does. A run that cannot proceed sets its row back to `planned`.
