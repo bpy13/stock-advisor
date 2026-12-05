@@ -250,7 +250,7 @@ network in tests).
     event group from `news/events.py`); the run time. The question with the three prices goes
     to `docs/inbox.md`; the task is marked waiting. Nothing paid runs in this task.
 
-- [ ] **Task 7.3: the labelled history** — needs: Task 7.2 <!-- task id=7.3 needs=7.2 -->
+- [x] **Task 7.3: the labelled history** (built 2026-12-05: queue job 855, 136,818 stories labelled, 0 errors, real cost US$7.0424 against the quote US$6.72, limit US$7.39) — needs: Task 7.2 <!-- task id=7.3 needs=7.2 -->
   - Files: create `scripts/label_history.py` (batch API, resumable by batch id, stops at the
     approved amount plus 10 %), tests with a fake client.
   - Done when: the cut Brian approved is labelled through `jobq.ps1` (cpu lane); the log ends
