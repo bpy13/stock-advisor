@@ -5,14 +5,6 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 
 ## Open
 
-**Do you approve the cost and the labels of the 200-story Haiku sample?** (Task 5.5, 2026-12-05)
-- Card sent 2026-12-05, in the orchestrator chat. Orchestrator checked: the per-story and history figures follow from the sample cost and the linked count (checked); label quality is Brian's to judge.
-- What it is: Claude Haiku read 200 stories already linked to your stocks (100 from the last 30 days, 100 older) and labelled each: relevant or not, event type, new or repeat, severity 1 to 3. The full table of 40 stories is in `docs/study-results/label-sample.md`.
-- Example: "Walmart 8-K Results of Operations" came back relevant, results, new, severity 2. "Do You Live in London? Share Your Views on Uber" came back not relevant. Haiku called 48 of the 200 not relevant. The 200 cost US$0.0196 (about US$0.0001 a story; the estimate was US$0.012).
-- Why it matters: your yes covers Tasks 7.1 and 7.2 (labelling live stories and the whole history). Live labelling at the last 30 days' rate (4,171 linked stories) is about US$0.41 a month. Labelling all 137,581 linked stories is about US$13.43 plain, or US$6.72 as a batch job; the history run is above the US$10 monthly ceiling, so it needs the ceiling raised or a batch run.
-- Options: **Default:** (a) approve the cost and the labels as read; the history run goes as a batch job at about US$6.72. Or (b) the labels read wrong: tell me what is wrong, the prompt changes and the sample repeats (about US$0.02 more). Or (c) approve live labelling only, and leave the history unlabelled.
-- Checked: the real tokens (164,239 in, 6,297 out) and cost from the stored rows; the per-month and history figures scale each source's mean cost by its linked count. Inferred: whether the labels are right; that is for you to judge from the 40 stories.
-
 **May the news watcher be restarted so it uses the new Telegram code?** (requests Task R9, 2026-12-04)
 - What it is: the alerts and the 11:00 digest now send through the shared `tg-bot` package (pushed; 686 tests and lint pass). The running watcher still holds the old code. A worker's command to stop and restart it was refused, as CLAUDE.md says.
 - Example: you run `powershell -File scripts\restart_watcher.ps1`. It stops the task, starts it and waits up to 6 minutes for a "cycle:" line. The next real alert or digest then goes out through `tg-bot`, and the waiting old outbox file moves into the new folder.
@@ -69,6 +61,15 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: the code paths (alerts, report, dashboard, news CLI) and tests. Inferred: nothing else reads the action.
 
 ## Answered
+
+**Do you approve the cost and the labels of the 200-story Haiku sample?** (Task 5.5, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat. Orchestrator checked: the per-story and history figures follow from the sample cost and the linked count (checked); label quality is Brian's to judge.
+- What it is: Claude Haiku read 200 stories already linked to your stocks (100 from the last 30 days, 100 older) and labelled each: relevant or not, event type, new or repeat, severity 1 to 3. The full table of 40 stories is in `docs/study-results/label-sample.md`.
+- Example: "Walmart 8-K Results of Operations" came back relevant, results, new, severity 2. "Do You Live in London? Share Your Views on Uber" came back not relevant. Haiku called 48 of the 200 not relevant. The 200 cost US$0.0196 (about US$0.0001 a story; the estimate was US$0.012).
+- Why it matters: your yes covers Tasks 7.1 and 7.2 (labelling live stories and the whole history). Live labelling at the last 30 days' rate (4,171 linked stories) is about US$0.41 a month. Labelling all 137,581 linked stories is about US$13.43 plain, or US$6.72 as a batch job; the history run is above the US$10 monthly ceiling, so it needs the ceiling raised or a batch run.
+- Options: **Default:** (a) approve the cost and the labels as read; the history run goes as a batch job at about US$6.72. Or (b) the labels read wrong: tell me what is wrong, the prompt changes and the sample repeats (about US$0.02 more). Or (c) approve live labelling only, and leave the history unlabelled.
+- Checked: the real tokens (164,239 in, 6,297 out) and cost from the stored rows; the per-month and history figures scale each source's mean cost by its linked count. Inferred: whether the labels are right; that is for you to judge from the 40 stories.
+- Brian (2026-12-05): "stock let's go with the recommended option a". Accepted: Default (a), the cost and the labels as read; the history run goes as a batch job at about US$6.72.
 
 **May a price or volume move raise a candidate, given your rule that waiting for price is too late?** (requests Task R17, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
