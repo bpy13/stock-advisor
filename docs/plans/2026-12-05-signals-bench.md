@@ -135,7 +135,7 @@ section 0 of the proposal), and Brian's approval card at the end of round 1.
 
 ## Phase 1 – Ledger and test bench (opus; Task 1.1 sonnet)
 
-- [ ] **Task 1.1: ledger and bench config** (sonnet) `[parallel-ok]` <!-- task id=1.1 parallel=1 -->
+- [x] **Task 1.1: ledger and bench config** (sonnet) `[parallel-ok]` <!-- task id=1.1 parallel=1 -->
   - Files: create `stock_advisor/bench/__init__.py`, `stock_advisor/bench/config.py`,
     `stock_advisor/bench/ledger.py`, `docs/ledger/signals.csv` (header only),
     `tests/test_bench_ledger.py`
