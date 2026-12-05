@@ -1,0 +1,159 @@
+"""The live record: what the tool showed for each watchlist symbol, stored once a day.
+
+Each night after the price refresh, one row per symbol goes into ``data/live_record.db``
+(table ``live_record``): the label shown (BUY, HOLD, SELL from ``classify_signal``), the news
+model's forecast and action (NaN while ``fitted.pkl`` is missing), when it was computed, the
+first moment a trade could have happened, and where the 1-day and 5-day horizons end.
+Milestone 3 needs three months of this record before any alert may use a signal.
+
+It has its own database, not ``news.db``, so it never waits on the watcher's writes.
+``raised_at`` and ``confirmed_at`` stay empty until Task 3.4 joins them from the candidate table.
+
+Horizons count from the first tradable session: ``horizon_end_1d`` is that session's close and
+``horizon_end_5d`` the close of the fifth session counting it.
+
+Run: python -m stock_advisor.live_record [--dry-run]
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+from . import calendars, price_store
+from .price_analysis import analyze_valuation
+
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "live_record.db"
+NAN = float("nan")
+
+COLUMNS = (
+    "date", "symbol", "market", "label", "news_forecast", "news_action",
+    "computed_at", "first_tradable_at", "horizon_end_1d", "horizon_end_5d",
+    "raised_at", "confirmed_at",
+)
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS live_record (
+    date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    market TEXT NOT NULL,
+    label TEXT,
+    news_forecast REAL,
+    news_action TEXT,
+    computed_at TEXT NOT NULL,
+    first_tradable_at TEXT,
+    horizon_end_1d TEXT,
+    horizon_end_5d TEXT,
+    raised_at TEXT,
+    confirmed_at TEXT,
+    PRIMARY KEY (date, symbol)
+)
+"""
+
+
+def _iso(ts) -> str | None:
+    return None if ts is None or pd.isna(ts) else pd.Timestamp(ts).tz_convert("UTC").isoformat()
+
+
+def tradable_times(market: str, computed_at: datetime) -> tuple[str | None, str | None, str | None]:
+    """(first tradable open, end of 1 day, end of 5 days) in UTC; None for an unknown market."""
+    if market not in ("HK", "US"):
+        return None, None, None
+    now = pd.Timestamp(computed_at)
+    days = calendars.sessions(market, now.normalize() - pd.Timedelta(days=1),
+                              now.normalize() + pd.Timedelta(days=20))
+    cal = calendars._calendar(market)
+    opens = [(d, calendars.hourly_bar_starts(market, d)[0]) for d in days]
+    later = [(d, o) for d, o in opens if o > now]
+    if len(later) < 5:
+        return None, None, None
+    close = lambda d: cal.session_close(d).tz_convert("UTC")  # noqa: E731
+    return _iso(later[0][1]), _iso(close(later[0][0])), _iso(close(later[4][0]))
+
+
+def _label(symbol: str) -> str | None:
+    """The label the report shows for one symbol, from the stored daily bars; None if no data."""
+    bars = price_store.read_bars(symbol, "1d")
+    if bars.empty:
+        return None
+    try:
+        return analyze_valuation(symbol, bars["close"]).signal
+    except ValueError:
+        return None
+
+
+def _news(symbols: list[str]) -> dict[str, tuple[float, str]]:
+    """{symbol: (1-day forecast, action)} from the news model; {} while fitted.pkl is missing."""
+    from .news.analysis import FITTED_PATH
+
+    if not Path(FITTED_PATH).exists():
+        return {}
+    from .report import news_outlooks
+
+    return {s: (o.predicted_action_move, o.action) for s, (_, o) in news_outlooks(symbols).items()}
+
+
+def build_rows(symbols: list[tuple[str, str]], computed_at: datetime) -> list[dict]:
+    """One row per (symbol, market)."""
+    news = _news([s for s, _ in symbols])
+    rows = []
+    for symbol, market in symbols:
+        first, end1, end5 = tradable_times(market, computed_at)
+        forecast, action = news.get(symbol, (NAN, None))
+        rows.append({
+            "date": computed_at.date().isoformat(), "symbol": symbol, "market": market,
+            "label": _label(symbol), "news_forecast": forecast, "news_action": action,
+            "computed_at": computed_at.isoformat(timespec="seconds"),
+            "first_tradable_at": first, "horizon_end_1d": end1, "horizon_end_5d": end5,
+            "raised_at": None, "confirmed_at": None,
+        })
+    return rows
+
+
+def append(rows: list[dict], db_path: Path = DB_PATH) -> int:
+    """Insert rows whose (date, symbol) is new; return how many were added."""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(_SCHEMA)
+        before = conn.total_changes
+        conn.executemany(
+            f"INSERT OR IGNORE INTO live_record ({','.join(COLUMNS)}) "
+            f"VALUES ({','.join('?' * len(COLUMNS))})",
+            [tuple(None if isinstance(r[c], float) and math.isnan(r[c]) else r[c] for c in COLUMNS)
+             for r in rows],
+        )
+        return conn.total_changes - before
+
+
+def record(db_path: Path = DB_PATH, now: datetime | None = None) -> int:
+    """Compute today's rows for the whole watchlist and append them; return rows added."""
+    from .watchlist import load_watchlist
+
+    items = load_watchlist()
+    rows = build_rows([(i.symbol, i.market) for i in items], now or datetime.now(timezone.utc))
+    return append(rows, db_path)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Store today's shown labels for the watchlist.")
+    parser.add_argument("--dry-run", action="store_true", help="print the rows, store nothing")
+    args = parser.parse_args(argv)
+    if args.dry_run:
+        from .watchlist import load_watchlist
+
+        items = load_watchlist()
+        rows = build_rows([(i.symbol, i.market) for i in items], datetime.now(timezone.utc))
+        print(pd.DataFrame(rows, columns=COLUMNS).to_string(index=False))
+        print(f"{len(rows)} rows (dry run, nothing stored)")
+    else:
+        print(f"live record: {record()} rows")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

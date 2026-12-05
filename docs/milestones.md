@@ -42,7 +42,7 @@ Done when:
 - The minute recorder keeps running; its stored size per stock per year is measured.
 - Tests and `ruff check` pass; README, architecture and known-issues match.
 
-## Current: 2. News watch that filters
+## 2. News watch that filters (reached 2026-12-06)
 Done when:
 - Each story is linked to the watchlist stocks or drivers it concerns, or dropped.
 - Claude Haiku labels each linked story: relevant or not, event type, new or repeat, severity.
@@ -55,7 +55,7 @@ Done when:
   is gone.
 - D2. Items Brian shares to research-inbox with the word `stock` feed the watch as one more source (`research_inbox`), each stored once, linked or dropped, never sent to Telegram. (Brian, 2026-11-26: "default for all")
 
-## 3. Signals, their honest test, and the regression
+## Current: 3. Signals, their honest test, and the regression
 Revised on 2026-11-10 after the research in `docs/research/2026-11-10-strategy-verification.md`;
 Brian's answers are in `docs/decisions.md`, "Milestone 3 test rules". A signal is one input that
 may predict a stock's return, such as a kind of news or the past year's return.

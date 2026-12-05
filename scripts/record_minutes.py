@@ -132,6 +132,18 @@ def refresh_store() -> list[str]:
     return lines
 
 
+def record_live() -> None:
+    """Store today's shown labels (live record); a failure is logged and never fails the run."""
+    try:
+        from stock_advisor import live_record
+
+        line = f"live record: {live_record.record()} rows"
+    except Exception as exc:
+        line = f"live record: ERROR {type(exc).__name__}: {exc}"
+    print(line)
+    write_log(line)
+
+
 def _start_watchdog(limit_seconds: float) -> threading.Timer:
     """End the whole process after ``limit_seconds`` with an error line, whatever it is doing."""
 
@@ -160,6 +172,7 @@ def main() -> int:
     print(summary)
     write_log(summary)
     refresh_store()
+    record_live()
     return 1 if symbols and not added else 0
 
 

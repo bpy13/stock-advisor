@@ -1,0 +1,80 @@
+[
+  {
+    "share_id": 14,
+    "shared_on": "2026-11-28",
+    "idea": "A simple timing rule holds the S&P 500 only while the index is above a trend line and sits out below it, claimed to beat buy-and-hold over decades.",
+    "signal": "Long the S&P 500 when its daily close is above a moving average (the screen line, e.g. 200-day simple moving average); flat otherwise. Test the position for the next day's return, with a sweep over common line lengths reported out of sample, and charge a per-switch trading cost.",
+    "market": "S&P 500 index (proxy: index price bars or its ETF), US",
+    "horizon": "1 day (position held until the next signal change)",
+    "data_needed": "Daily price bars for the S&P 500 index or a tracking ETF over many years, plus a per-trade cost assumption; out-of-sample split and comparison with buy-and-hold.",
+    "testable_now": true,
+    "testable_note": "Daily US index and ETF bars are stored back many years, enough to test the rule with costs and an out-of-sample split; the post's attribution and personal results cannot be tested.",
+    "status": "new",
+    "status_note": ""
+  },
+  {
+    "share_id": 16,
+    "shared_on": "2026-11-28",
+    "idea": "Open-source tools can be combined to build an AI-run trading fund that pulls market data, applies investor-style theses, and places trades through brokers.",
+    "signal": "A rule that trades on macro or sentiment-style inputs drawn from the stored data, for example entering after news events of a given type and severity, or following weekly CFTC futures position changes in the S&P 500 or crude oil, measured as forward returns after costs.",
+    "market": "US stocks and ETFs (S&P 500 and Nasdaq-100 index funds), plus crude oil exposure via the CFTC position signal.",
+    "horizon": "5 days",
+    "data_needed": "Daily price bars for index ETFs and watchlist stocks, labelled news stories with event type and severity, and weekly CFTC futures positioning for the S&P 500, Nasdaq-100 and crude oil, with transaction costs applied.",
+    "testable_now": true,
+    "testable_note": "The stored daily bars, labelled news and CFTC weekly positions cover a test of a signal's out-of-sample predictive power; the claim that an AI system can run a profitable fund itself is not testable, and crypto, options and macro data beyond CFTC are not stored.",
+    "status": "new",
+    "status_note": ""
+  },
+  {
+    "share_id": 18,
+    "shared_on": "2026-11-28",
+    "idea": "AI infrastructure stocks (chips, energy, data centres) keep outperforming because AI demand outruns supply.",
+    "signal": "Rank a basket of AI infrastructure stocks (chipmakers, power utilities, data-center operators) by trailing 3-month return and go long the top decile versus the equal-weight index; test whether top-decile names beat the index on the following period after costs, out of sample.",
+    "market": "US stocks: a watchlist of AI infrastructure names versus the broad US index and sector ETFs",
+    "horizon": "1 month",
+    "data_needed": "Daily price bars for the AI infrastructure watchlist and the index/ETFs, with transaction-cost assumptions and a train/test date split; forward P/E figures are not stored.",
+    "testable_now": true,
+    "testable_note": "Daily price bars for US watchlist stocks and ETFs are stored, so momentum in an AI infrastructure basket can be tested; the low forward P/E claim cannot be tested because fundamentals are not stored.",
+    "status": "new",
+    "status_note": ""
+  },
+  {
+    "share_id": 20,
+    "shared_on": "2026-11-29",
+    "idea": "Splitting an AI trading system into separate research, agent, and data layers, tested first in paper trading against several strategies, works better than one monolithic bot.",
+    "signal": "Compare out-of-sample returns of a multi-strategy setup against a single-strategy baseline, with signals built from stored daily price bars and the news labels (event type, severity, new or repeat), and check whether the combined approach beats the baseline after costs.",
+    "market": "US watchlist stocks and ETFs, with a broad index such as the S&P 500 ETF as the benchmark",
+    "horizon": "5 days",
+    "data_needed": "Daily price bars for watchlist stocks and ETFs, labeled news stories linked to stocks, and a transaction cost assumption; plus a record of paper-trading or simulated signals from each strategy to compare against.",
+    "testable_now": false,
+    "testable_note": "Stored daily bars and labeled news can test a news-driven signal, but the post's core claim about the architecture and paper-trading results needs a side-by-side backtest of several simulated strategies, which the stored data does not provide on its own.",
+    "status": "new",
+    "status_note": ""
+  },
+  {
+    "share_id": 22,
+    "shared_on": "2026-11-29",
+    "idea": "Falling average tone in customer reviews of a company's products may signal weaker sales and lower future stock returns.",
+    "signal": "Monthly average AI-scored tone of customer reviews per company (or per product), and its change versus the prior period, e.g. a drop of at least one standard deviation over 3 months, flagged as a short or underweight signal.",
+    "market": "US-listed consumer brands sold heavily on Amazon, against their own price history and their sector ETF.",
+    "horizon": "5 days to 1 month ahead of the signal date",
+    "data_needed": "Historical customer review text with dates for the brands, a sentiment scoring method, and daily price bars for the same stocks and their sector ETF; quarterly filings are optional for controls.",
+    "testable_now": false,
+    "testable_note": "The stored data holds no customer reviews; the review_tone module (Task R7a) can download the Amazon Reviews 2023 set (to Sept 2023) for a quarterly version of this test.",
+    "status": "new",
+    "status_note": ""
+  },
+  {
+    "share_id": 26,
+    "shared_on": "2026-12-05",
+    "idea": "Most trading strategies have no real edge, so the work is to code candidate strategies and test which few survive, since only a small fraction are profitable.",
+    "signal": "Build a simple rule-based strategy from a published idea (for example, a moving-average crossover or a short-term reversal rule on daily closes) and measure whether its forward returns beat zero after transaction costs, using a train period and a held-out test period.",
+    "market": "Hong Kong or US large-cap stocks and index ETFs in the watchlist",
+    "horizon": "5 days",
+    "data_needed": "Daily price bars for the chosen stocks and ETFs over many years, with a split into in-sample and out-of-sample periods and an assumed round-trip cost per trade",
+    "testable_now": true,
+    "testable_note": "The stored daily price bars for watchlist stocks, indexes and ETFs are enough to test a rule-based price signal out of sample; the post's 93% failure figure itself is anecdotal and cannot be verified from the stored data.",
+    "status": "new",
+    "status_note": ""
+  }
+]
