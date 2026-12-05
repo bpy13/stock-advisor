@@ -12,15 +12,6 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
 - Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
 
-**Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
-- Card sent 2026-12-05, in the orchestrator chat.
-- Brian (2026-12-06): "The Fable session plan to test, that's the whole point." (not yet an option: the orchestrator asked whether the recurring Fable round review (c) is what he means, or a standing Fable session (b).)
-- What it is: you asked for a Fable session that manages the main module with an open mind, arranging helpers for research and experiments. The orchestrator session already runs on Fable. The proposal (section 5) gives three forms: A, the orchestrator session also leads stock research; B, a second standing Fable session pinned to stock; C, a recurring Fable "round review" worker task that reads the results, writes the next round's tasks and puts promotion choices into the inbox.
-- Example: under C, when round 1 finishes, a Fable worker runs for about 25 minutes (the measured median of Fable runs), judges the gate reports, writes round 2 into the plan and re-adds itself; you get one card per round.
-- Why it matters: B gives you a chat you can talk to about strategy but brings back a pinned session (retired 26 Nov) and a second editor of the plan; C costs an estimated 0.5 to 1.5 Fable hours a week and keeps one contact session; A loads the orchestrator session further.
-- Options: **Default:** (c) the recurring Fable round review. Or (a) the orchestrator session leads. Or (b) a second standing Fable session, with the rule that only it writes the rounds plan.
-- Checked: `orchestrator-session\.claude\settings.json` model fable; durations.ps1 figures. Inferred: the hours per week.
-
 **Should the live record start now, before any signal is proven?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
 - What it is: every day after each market closes, the tool would store the label it shows for each stock (buy, hold, sell), any forecast, the time it was computed and the first price it could have traded at. Nothing is sent to you. Milestone 3 requires three months of this record before any alert may use a signal; starting it now starts that clock.
@@ -38,6 +29,15 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: `recorder_log.txt` lines and the store file dates. Inferred: that OpenD not running is the cause (not tested with the Futu client, which a worker may not log into).
 
 ## Answered
+
+**Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- Brian (2026-12-06): "The Fable session plan to test, that's the whole point." Then, asked which form: "the Fable session should be the main separate long-standing session for the stock module to keep the experiments and researches going, refining the main module over time. It should not need to report to me all the time (perhaps a weekly simple report is fine), and is able to spawn whatever worker with whatever model to do whatever tasks" = option (b), a standing Fable session; requests Task R23 sets it up.
+- What it is: you asked for a Fable session that manages the main module with an open mind, arranging helpers for research and experiments. The orchestrator session already runs on Fable. The proposal (section 5) gives three forms: A, the orchestrator session also leads stock research; B, a second standing Fable session pinned to stock; C, a recurring Fable "round review" worker task that reads the results, writes the next round's tasks and puts promotion choices into the inbox.
+- Example: under C, when round 1 finishes, a Fable worker runs for about 25 minutes (the measured median of Fable runs), judges the gate reports, writes round 2 into the plan and re-adds itself; you get one card per round.
+- Why it matters: B gives you a chat you can talk to about strategy but brings back a pinned session (retired 26 Nov) and a second editor of the plan; C costs an estimated 0.5 to 1.5 Fable hours a week and keeps one contact session; A loads the orchestrator session further.
+- Options: **Default:** (c) the recurring Fable round review. Or (a) the orchestrator session leads. Or (b) a second standing Fable session, with the rule that only it writes the rounds plan.
+- Checked: `orchestrator-session\.claude\settings.json` model fable; durations.ps1 figures. Inferred: the hours per week.
 
 **Do you approve the cost and the labels of the 200-story Haiku sample?** (Task 5.5, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat. Orchestrator checked: the per-story and history figures follow from the sample cost and the linked count (checked); label quality is Brian's to judge.
