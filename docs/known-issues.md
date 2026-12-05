@@ -162,6 +162,12 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Page times are rarely stated.** Three of four answers could not give a publication time; stamp a search result with the tool's own clock. Hong Kong company news came back empty, as with Yahoo Search.
 - The sample script is not in the repo (it read the key from `.env`); the figures are in the proposal `docs/proposals/2026-12-05-main-module-and-experiments.md`, section 6.2.
 
+## Bench statistics sources (Task 1.2, 2026-12-05)
+- **The probabilistic Sharpe ratio test uses a second source.** Bailey and Lopez de Prado's 2012 PSR paper did not open (research section 9). `tests/test_bench_stats.py` checks PSR against the 2014 deflated Sharpe paper's example (0.9004 at benchmark 0.1132 per day), plus the normal-returns closed form.
+- **The DSR example's inputs are a reconstruction.** The 2014 paper's parameter list did not extract; the inputs (yearly Sharpe 2.5, T 1,250, skew -3, kurtosis 10, variance 0.5) reproduce all three of its stated outcomes (0.90 at N 100, 0.9505 at N 46, 95% at N 88 with normal returns).
+- **Benjamini-Yekutieli has no worked BY number in a source read.** The test uses the Benjamini-Hochberg 1995 list of 15 p-values (BH rejects 4, the paper's count), the BY count of 3 worked by hand, and statsmodels `fdr_by` as the cross-check.
+- **One PBO draw on pure noise varies widely** (0.23 to 0.88 over six seeds, 20 variants, 16 blocks): the splits share blocks. Judge the noise case on the mean of many draws, not on one.
+
 ## Learned in the pinned session (carried over 2026-11-26, Task R1)
 - **Restarting a live service.** A worker's command to stop a process is refused by Claude Code's safety check, so Brian types it. The watcher and the dashboard each restart themselves about 60 s after the stop (wrapper script, then scheduled task). Each reads `.env` only at start, so a new key or token needs a restart. (2026-10-28, 2026-11-11)
 - **Check a service with the real client, not `netstat`.** Futu OpenD at 127.0.0.1:11111 shows as owned by its process with a blank state, not "Listen". The proof is `futu.OpenQuoteContext("127.0.0.1", 11111).get_global_state()` returning ret 0 and `qot_logined` true. (2026-11-12)

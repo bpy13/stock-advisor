@@ -152,7 +152,7 @@ section 0 of the proposal), and Brian's approval card at the end of round 1.
     (t 3.0, deflated Sharpe 0.95, overfitting 0.05, false finds 5%, hold-out half size) and
     `DATA_DIR = data/bench/`.
 
-- [ ] **Task 1.2: the statistics, each proven on its paper's numbers** (opus) `[parallel-ok]` <!-- task id=1.2 model=opus parallel=1 -->
+- [x] **Task 1.2: the statistics, each proven on its paper's numbers** (opus) `[parallel-ok]` <!-- task id=1.2 model=opus parallel=1 -->
   - Files: create `stock_advisor/bench/stats.py`, `tests/test_bench_stats.py`
   - Done when: `pytest -q tests/test_bench_stats.py` passes, with one test per statistic that
     reproduces a worked number from its source (research file sections 3a to 3e): mean rank IC
