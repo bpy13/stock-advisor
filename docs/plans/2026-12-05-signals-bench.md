@@ -356,7 +356,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     or fail) and says how its method differs from `results.json` of 2026-10-28 (0 of 271
     proven); ledger rows filled; ticked.
 
-- [ ] **Task 4.4: round 1 summary for the stock lead** (opus) needs: Task 4.2b, Task 4.3b <!-- task id=4.4 needs=4.2b,4.3b model=opus -->
+- [x] **Task 4.4: round 1 summary for the stock lead** (opus) needs: Task 4.2b, Task 4.3b (done 2026-12-06, slot 2: `docs/study-results/2026-12-06-round-1.md`; 0 of 156 passed; share 28 waits on requests Task R25) <!-- task id=4.4 needs=4.2b,4.3b model=opus -->
   - Files: create `docs/study-results/<date>-round-1.md` (one table: signal, gate reached,
     key number; one phone-readable picture). No card and no inbox question: the summary goes
     to the standing Fable session (`docs/fable-session.md`, section 7), which plans round 2 and

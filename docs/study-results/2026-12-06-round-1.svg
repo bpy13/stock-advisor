@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="612" viewBox="0 0 640 612" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="640" height="612" fill="#ffffff"/>
+<text x="12" y="30" font-size="22" font-weight="600" fill="#1a1a19">Round 1: 0 of 156 tests passed</text>
+<text x="12" y="54" font-size="14" fill="#555">Best variant per signal. CFTC positioning (4 tests) was skipped.</text>
+<line x1="263.8" y1="78" x2="263.8" y2="492" stroke="#eee"/>
+<text x="263.8" y="510" font-size="12" fill="#666" text-anchor="middle">-6</text>
+<line x1="311.2" y1="78" x2="311.2" y2="492" stroke="#eee"/>
+<text x="311.2" y="510" font-size="12" fill="#666" text-anchor="middle">-4</text>
+<line x1="358.8" y1="78" x2="358.8" y2="492" stroke="#eee"/>
+<text x="358.8" y="510" font-size="12" fill="#666" text-anchor="middle">-2</text>
+<line x1="406.2" y1="78" x2="406.2" y2="492" stroke="#eee"/>
+<text x="406.2" y="510" font-size="12" fill="#666" text-anchor="middle">0</text>
+<line x1="453.8" y1="78" x2="453.8" y2="492" stroke="#eee"/>
+<text x="453.8" y="510" font-size="12" fill="#666" text-anchor="middle">2</text>
+<line x1="501.2" y1="78" x2="501.2" y2="492" stroke="#eee"/>
+<text x="501.2" y="510" font-size="12" fill="#666" text-anchor="middle">4</text>
+<line x1="548.8" y1="78" x2="548.8" y2="492" stroke="#eee"/>
+<text x="548.8" y="510" font-size="12" fill="#666" text-anchor="middle">6</text>
+<line x1="596.2" y1="78" x2="596.2" y2="492" stroke="#eee"/>
+<text x="596.2" y="510" font-size="12" fill="#666" text-anchor="middle">8</text>
+<line x1="406.2" y1="78" x2="406.2" y2="492" stroke="#999"/>
+<line x1="335.0" y1="72" x2="335.0" y2="492" stroke="#444" stroke-dasharray="5,4"/>
+<line x1="477.5" y1="72" x2="477.5" y2="492" stroke="#444" stroke-dasharray="5,4"/>
+<text x="482.5" y="70" font-size="12" fill="#333">pass mark t = 3</text>
+<text x="230" y="98" font-size="14" fill="#1a1a19" text-anchor="end">Short-term reversal</text>
+<text x="230" y="115" font-size="12" fill="#666" text-anchor="end">1 week, 1 day</text>
+<rect x="406.2" y="88" width="180.7" height="26" rx="3" fill="#eb6834"><title>Short-term reversal: t = 7.61</title></rect>
+<text x="592.0" y="106" font-size="13" fill="#222" text-anchor="start">7.61</text>
+<text x="230" y="144" font-size="14" fill="#1a1a19" text-anchor="end">Past-year winners</text>
+<text x="230" y="161" font-size="12" fill="#666" text-anchor="end">12-1 months, 1 day</text>
+<rect x="406.2" y="134" width="128.0" height="26" rx="3" fill="#eb6834"><title>Past-year winners: t = 5.39</title></rect>
+<text x="539.3" y="152" font-size="13" fill="#222" text-anchor="start">5.39</text>
+<text x="230" y="190" font-size="14" fill="#1a1a19" text-anchor="end">Above 200-day line</text>
+<text x="230" y="207" font-size="12" fill="#666" text-anchor="end">1 day</text>
+<rect x="406.2" y="180" width="88.8" height="26" rx="3" fill="#eb6834"><title>Above 200-day line: t = 3.74</title></rect>
+<text x="500.1" y="198" font-size="13" fill="#222" text-anchor="start">3.74</text>
+<text x="230" y="236" font-size="14" fill="#1a1a19" text-anchor="end">8-K results filing, weighted</text>
+<text x="230" y="253" font-size="12" fill="#666" text-anchor="end">1 day</text>
+<rect x="406.2" y="226" width="88.4" height="26" rx="3" fill="#eb6834"><title>8-K results filing, weighted: t = 3.72</title></rect>
+<text x="499.6" y="244" font-size="13" fill="#222" text-anchor="start">3.72</text>
+<text x="230" y="282" font-size="14" fill="#1a1a19" text-anchor="end">SFC short position change</text>
+<text x="230" y="299" font-size="12" fill="#666" text-anchor="end">4 weeks, 1 day</text>
+<rect x="406.2" y="272" width="72.0" height="26" rx="3" fill="#eb6834"><title>SFC short position change: t = 3.03</title></rect>
+<text x="483.2" y="290" font-size="13" fill="#222" text-anchor="start">3.03</text>
+<text x="230" y="328" font-size="14" fill="#1a1a19" text-anchor="end">Insider buying</text>
+<text x="230" y="345" font-size="12" fill="#666" text-anchor="end">buys only, 5 days</text>
+<rect x="406.2" y="318" width="7.1" height="26" rx="3" fill="#2a78d6"><title>Insider buying: t = 0.30</title></rect>
+<text x="418.4" y="336" font-size="13" fill="#222" text-anchor="start">0.30</text>
+<text x="230" y="374" font-size="14" fill="#1a1a19" text-anchor="end">Dashboard&#x27;s current rule</text>
+<text x="230" y="391" font-size="12" fill="#666" text-anchor="end">z-score, 1 day</text>
+<rect x="350.7" y="364" width="55.6" height="26" rx="3" fill="#2a78d6"><title>Dashboard&#x27;s current rule: t = -2.34</title></rect>
+<text x="411.2" y="382" font-size="13" fill="#222" text-anchor="start">-2.34</text>
+<text x="230" y="420" font-size="14" fill="#1a1a19" text-anchor="end">News kinds on S&amp;P 500</text>
+<text x="230" y="437" font-size="12" fill="#666" text-anchor="end">best of 20, 1 day</text>
+<rect x="356.1" y="410" width="50.1" height="26" rx="3" fill="#2a78d6"><title>News kinds on S&amp;P 500: t = -2.11</title></rect>
+<text x="411.2" y="428" font-size="13" fill="#222" text-anchor="start">-2.11</text>
+<text x="230" y="466" font-size="14" fill="#1a1a19" text-anchor="end">News kinds on Hang Seng</text>
+<text x="230" y="483" font-size="12" fill="#666" text-anchor="end">1 day; drift, not news</text>
+<rect x="280.9" y="456" width="125.4" height="26" rx="3" fill="#9a9a92"><title>News kinds on Hang Seng: t = -5.28</title></rect>
+<text x="411.2" y="474" font-size="13" fill="#222" text-anchor="start">-5.28</text>
+<text x="430.0" y="532" font-size="13" fill="#333" text-anchor="middle">Gate 2 t-stat: does the signal rank the next returns?</text>
+<rect x="20" y="552" width="14" height="14" rx="2" fill="#eb6834"/>
+<text x="42" y="564" font-size="13" fill="#333">Ranked well, then failed gate 3 (money after costs)</text>
+<rect x="20" y="572" width="14" height="14" rx="2" fill="#2a78d6"/>
+<text x="42" y="584" font-size="13" fill="#333">Failed gate 2 (ranking power)</text>
+<rect x="20" y="592" width="14" height="14" rx="2" fill="#9a9a92"/>
+<text x="42" y="604" font-size="13" fill="#333">Passed gate 2 by rule, rejected: index drift</text>
+</svg>
