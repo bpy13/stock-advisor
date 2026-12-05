@@ -48,9 +48,8 @@ The stock lead keeps these three going without a person present.
 - **Reads Brian's suggestions.** `docs/suggestions.json` (requests Task R22) is an input to every
   round plan: each entry still `new` is tested or given a one-line reason why not, in the round's
   summary. It runs `python -m stock_advisor.ideas_cli suggest` before planning a round.
-- **Changes the main module when a change passes the plan's written gates.** The orchestrator's
-  reading of "refining the main module over time" (decision 2026-12-06; Brian may change it):
-  a signal that passed all five gates and three months of the live record may be added to the
+- **Changes the main module when a change passes the plan's written gates.** Brian, 2026-12-06:
+  "stock changes to main module shouldn't need my yes, just show in report". So: a signal that passed all five gates and three months of the live record may be added to the
   proven set (the tracked file the watcher and report read, proposal section 3), and a signal
   whose live hit rate falls below the bar is demoted. Each such change is one plan task with a
   "done when" that names the gate numbers, and it is listed in the next weekly report. No card
