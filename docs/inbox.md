@@ -253,3 +253,23 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) yes: a plan for the bench, the table, round 1 (price and slow signals, plus a market-level news event study), the live record and the candidate table of the proposal's section 6 (live information raises a candidate, news confirms it; US$0) is written for your approval; per-stock news signals wait for milestone 2. Or (b) no: milestone 3 starts after milestone 2 is reached. Or (c) only the bench, the live record and the candidate table now, no round 1.
 - Checked: the code has no ledger, no deflated Sharpe ratio and no serial-correlation correction yet; the validate command uses a plain t-test on overlapping days and no costs. Inferred: the effort estimates in the proposal.
 - Brian (2026-12-05): "sure, go ahead and start Milestone 3 now" (option (a), the Default: a plan is written for his approval; orchestrator's note).
+
+**Do you approve the milestone 3 plan, so workers may build it?** (requests Task R20, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: the plan `docs/plans/2026-12-05-signals-bench.md` builds the part of milestone 3 you said may start now. It has 19 worker tasks in five phases:
+  1. Ledger and test bench: a file records every test before it runs; one command takes a signal through the five gates and writes a report.
+  2. The bench is proven first: each statistic must reproduce its source paper's numbers; a random signal must fail and a planted one pass.
+  3. Signal table: one row per stock per day and per hour, with price inputs, insider buying, SFC short positions and CFTC positioning.
+  4. Live record: each night at 22:00 the tool stores today's BUY, HOLD or SELL per stock with the first time it could be traded. Nothing is sent.
+  5. Candidates: a filing, an official feed item or your share raises a candidate; news later confirms or rejects it. A price move only adds weight, or marks it late.
+  6. Round 1: the current BUY/SELL rule, past-year winners, return to the average, the 200-day rule, insider buying, short positions, CFTC positioning, 8-K filings.
+  7. Round 1 also runs a news event study on the Hang Seng and S&P 500 indexes, by news category, tone and source count.
+  8. Round 1 ends with one card to you: what passed, what failed, what round 2 should test.
+  9. A review by the pre-release reviewer closes the plan.
+  10. Not in it: per-stock news signals, the regression, web search, dashboard changes. It assumes no answer to your open questions (Fable role, web search, Futu, the news model's "add").
+- Example: the current rule says BUY when a stock is far below its one-year average. Round 1 tests it from 2000 to November 2024, after the dearer broker's fees. If its rank power reaches a t-stat of 3 and it still makes money at double the cost, the 2024–2026 hold-out is opened once to confirm it. Otherwise the dashboard keeps showing it as unproven.
+- Why it matters: until you approve, no worker builds any of it, and the three-month live-record clock does not start. The plan also sets five defaults you may change: hold-out from 2024-12-01; costs from the dearer of Hang Seng Bank and Futu on a HK$10,000 trade; buying at the next open; today's watchlist as the universe; the live record at 22:00.
+- Time: about 5.5 hours of worker time; about a day in all if the queue jobs start the same day. Queue waits behind the game jobs come on top (worker medians from `durations.ps1`; job lengths estimated from timed pieces).
+- Options: **Default:** (a) approve as written, with its five defaults. Or (b) approve, with changes to named defaults. Or (c) hold it until milestone 2 is done.
+- Checked: the measured run times and timings in the plan's "Time estimate". Inferred: the event study's length (30 to 60 minutes, not measured).
+- Brian (2026-12-05): "approve stock" (option (a), the Default: approved as written, with its five defaults; orchestrator's note).
