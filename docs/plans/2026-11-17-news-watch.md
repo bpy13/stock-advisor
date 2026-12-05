@@ -242,14 +242,14 @@ network in tests).
     scheduled task; after one hour `watcher_log.txt` shows labelled stories and no error, and
     the month's cost so far is written on the board.
 
-- [ ] **Task 7.2: the history quote** (checkpoint) — needs: Task 5.5, Task 6.1 <!-- task id=7.2 needs=5.5,6.1 -->
+- [x] **Task 7.2: the history quote** (checkpoint) (built 2026-12-05: report `docs/study-results/label-history-quote.md`, card "Which cut of the news history should Claude Haiku label": answered from decisions.md, option (a) all stories, batch, US$6.72) — needs: Task 5.5, Task 6.1 <!-- task id=7.2 needs=5.5,6.1 -->
   - Done when: `data/reports/label-history-quote-<date>.md` states: linked stories in the
     history per year and source; the cost of labelling all of them as a batch job at the
     sample's measured tokens per story; two cheaper cuts (the last 8 years only; one story per
     event group from `news/events.py`); the run time. The question with the three prices goes
     to `docs/inbox.md`; the task is marked waiting. Nothing paid runs in this task.
 
-- [ ] **Task 7.3: the labelled history** — needs: Task 7.2 <!-- task id=7.3 needs=7.2 -->
+- [ ] **Task 7.3: the labelled history** — needs: Task 7.2 (waiting: job 855, `scripts/label_history_job.ps1`; built and tested 2026-12-05; check `python scripts/label_history.py status --project-dir <stock_advisor folder>` and `jobq.ps1 log 855`; when the log ends with the "done:" line, put the real cost on the board and tick; a rerun of the job collects the stored batches) <!-- task id=7.3 needs=7.2 wait=job:855 -->
   - Files: create `scripts/label_history.py` (batch API, resumable by batch id, stops at the
     approved amount plus 10 %), tests with a fake client.
   - Done when: the cut Brian approved is labelled through `jobq.ps1` (cpu lane); the log ends
