@@ -1,0 +1,250 @@
+"""Signal table: one row per watchlist symbol per session, price inputs and slow signals.
+
+Every slow signal is dated by the day it was public, not by the period it describes, so a row
+never holds information from after its close (milestone 3, gate 1). Read-only toward the news
+store and the price store.
+
+Run: ``python -m stock_advisor.bench.table --interval 1d``. The data folder comes from the
+``STOCK_DATA_ROOT`` environment variable (default: this checkout's ``data/``); the table goes to
+``<data root>/bench/table_<interval>.parquet``.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sqlite3
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from stock_advisor import price_store, quality
+from stock_advisor.watchlist import load_watchlist
+
+CHECKOUT_DATA = Path(__file__).resolve().parents[2] / "data"
+# The SFC file's own date is the position date. The SFC posts a week's positions days later;
+# 5 days (Friday to the next Wednesday) is the conservative reading, so a row never sees a file
+# early. Inferred, not measured: the store keeps no fetch time.
+SFC_PUBLICATION_LAG_DAYS = 5
+SFC_MAX_AGE_DAYS = 14  # a stock missing from newer files is not carried forward past this
+# The CFTC reports positions of Tuesday and publishes on Friday.
+COT_RELEASE_LAG_DAYS = 3
+COT_MAX_AGE_DAYS = 21
+INSIDER_WINDOW_DAYS = 90
+LOOKBACK = 252  # the current rule's window (AnalysisConfig.valuation_lookback)
+# The CFTC market that stands for each symbol; US symbols not listed use the S&P 500.
+COT_MARKET_FOR = {"QQQ": "^NDX", "^NDX": "^NDX", "^GSPC": "^GSPC", "^TNX": "^TNX", "CL=F": "CL=F"}
+COT_DEFAULT_BY_MARKET = {"US": "^GSPC"}
+RETURN_DAYS = (1, 5, 21, 252)
+FORWARD_DAYS = (1, 5)
+
+
+def data_root() -> Path:
+    return Path(os.environ.get("STOCK_DATA_ROOT") or CHECKOUT_DATA)
+
+
+def stored_source(symbol: str, interval: str = "1d") -> str | None:
+    """The source ``read_bars`` reads for this symbol (first preferred source holding it)."""
+    order = price_store.PREFERRED_SOURCES[(quality.market_of(symbol), interval)]
+    return next((s for s in order if price_store._path(s, interval, "raw", symbol).exists()), None)
+
+
+def rule_stats(close: pd.Series, window: int = LOOKBACK) -> tuple[pd.Series, pd.Series]:
+    """z-score and percentile (0 to 100) of each close within its own last ``window`` closes.
+
+    Same arithmetic as ``price_analysis.analyze_valuation`` (population std, percentile counts
+    values at or below the close). NaN until a full window exists.
+    """
+    values = close.to_numpy(dtype=float)
+    z = np.full(len(values), np.nan)
+    pct = np.full(len(values), np.nan)
+    if len(values) >= window:
+        win = np.lib.stride_tricks.sliding_window_view(values, window)
+        mean, std = win.mean(axis=1), win.std(axis=1)
+        last = win[:, -1]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            zz = np.where(std == 0, 0.0, (last - mean) / std)
+        z[window - 1:] = zz
+        pct[window - 1:] = (win <= last[:, None]).mean(axis=1) * 100.0
+    return pd.Series(z, index=close.index), pd.Series(pct, index=close.index)
+
+
+def price_columns(bars: pd.DataFrame) -> pd.DataFrame:
+    """Adjusted OHLCV with past returns, forward returns and rule columns for one symbol."""
+    out = bars[["open", "high", "low", "close", "volume"]].astype(float).copy()
+    close = out["close"]
+    for n in RETURN_DAYS:
+        out[f"ret_{n}d"] = close.pct_change(n)
+    # A signal read at the close of day t trades at the open of day t+1 (the first tradable
+    # open); the forward return of h days runs from that open to the open h sessions later.
+    entry = out["open"].shift(-1)
+    for h in FORWARD_DAYS:
+        out[f"fwd_{h}d"] = out["open"].shift(-1 - h) / entry - 1
+    out["rule_z"], out["rule_pct"] = rule_stats(close)
+    out["dist_ma200"] = close / close.rolling(200).mean() - 1
+    return out
+
+
+def insider_net(sessions: pd.DatetimeIndex, trades: pd.DataFrame) -> pd.Series:
+    """Net open-market purchases in US$ over the last 90 days, dated by filing date.
+
+    ``trades`` has ``filed`` (datetime) and ``amount`` (+ purchase, - sale), one row per trade.
+    """
+    if trades.empty:
+        return pd.Series(np.nan, index=sessions)
+    trades = trades.sort_values("filed")
+    filed = trades["filed"].to_numpy("datetime64[ns]")
+    cum = np.concatenate([[0.0], trades["amount"].cumsum().to_numpy()])
+    days = sessions.to_numpy("datetime64[ns]")
+    hi = np.searchsorted(filed, days, side="right")
+    lo = np.searchsorted(filed, days - np.timedelta64(INSIDER_WINDOW_DAYS, "D"), side="right")
+    return pd.Series(cum[hi] - cum[lo], index=sessions)
+
+
+def asof_series(sessions: pd.DatetimeIndex, known: pd.Series, max_age_days: int) -> pd.Series:
+    """Latest value public on each session (``known`` is indexed by the day it became public)."""
+    if known.empty:
+        return pd.Series(np.nan, index=sessions)
+    known = known[~known.index.duplicated(keep="last")].sort_index()
+    left = pd.DataFrame({"day": pd.DatetimeIndex(sessions).astype("datetime64[ns]")})
+    right = pd.DataFrame({"public": pd.DatetimeIndex(known.index).astype("datetime64[ns]"),
+                          "value": known.to_numpy()})
+    merged = pd.merge_asof(left, right, left_on="day", right_on="public", direction="backward")
+    value = merged["value"].where((merged["day"] - merged["public"]) <= pd.Timedelta(days=max_age_days))
+    return pd.Series(value.to_numpy(), index=sessions)
+
+
+def load_issued_shares(root: Path) -> pd.DataFrame | None:
+    """Optional ``bench/issued_shares.csv`` (symbol,date,shares): dated issued-share counts."""
+    path = root / "bench" / "issued_shares.csv"
+    if not path.exists():
+        return None
+    df = pd.read_csv(path, parse_dates=["date"])
+    return df.sort_values("date")
+
+
+def _query(conn: sqlite3.Connection, sql: str, args=()) -> pd.DataFrame:
+    return pd.read_sql_query(sql, conn, params=args)
+
+
+def slow_columns(sessions: pd.DatetimeIndex, symbol: str, conn: sqlite3.Connection | None,
+                 issued: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Insider, SFC short and CFTC columns of one symbol, each dated by when it was public."""
+    out = pd.DataFrame(index=sessions, columns=[
+        "insider_net_90d", "short_position", "short_value", "short_pct_issued",
+        "cot_net_noncomm", "cot_net_pct_oi"], dtype=float)
+    if conn is None:
+        return out
+    market = quality.market_of(symbol)
+    if market == "US":
+        t = _query(conn, "SELECT filed_date, code, value, shares, price FROM insider_trades "
+                         "WHERE symbol = ? AND superseded_by IS NULL AND code IN ('P', 'S')",
+                   (symbol,))
+        if not t.empty:
+            amount = t["value"].fillna(t["shares"] * t["price"]).fillna(0.0)
+            t = pd.DataFrame({"filed": pd.to_datetime(t["filed_date"]),
+                              "amount": np.where(t["code"] == "P", amount, -amount)})
+            out["insider_net_90d"] = insider_net(sessions, t).to_numpy()
+        else:
+            out["insider_net_90d"] = 0.0 if not _query(
+                conn, "SELECT 1 FROM insider_trades WHERE symbol = ? LIMIT 1", (symbol,)).empty else np.nan
+    if market == "HK":
+        s = _query(conn, "SELECT date, position, value FROM short_selling WHERE symbol = ?", (symbol,))
+        if not s.empty:
+            public = pd.to_datetime(s["date"]) + pd.Timedelta(days=SFC_PUBLICATION_LAG_DAYS)
+            position = pd.Series(s["position"].to_numpy(), index=public)
+            out["short_position"] = asof_series(sessions, position, SFC_MAX_AGE_DAYS).to_numpy()
+            out["short_value"] = asof_series(
+                sessions, pd.Series(s["value"].to_numpy(), index=public), SFC_MAX_AGE_DAYS).to_numpy()
+            if issued is not None:
+                sh = issued[issued["symbol"] == symbol]
+                if not sh.empty:
+                    count = asof_series(sessions, pd.Series(sh["shares"].to_numpy(), index=sh["date"]), 3650)
+                    out["short_pct_issued"] = (out["short_position"] / count) * 100.0
+    cot_symbol = COT_MARKET_FOR.get(symbol) or COT_DEFAULT_BY_MARKET.get(market)
+    if cot_symbol:
+        c = _query(conn, "SELECT date, noncomm_long - noncomm_short AS net, open_interest "
+                         "FROM cot_positions WHERE symbol = ?", (cot_symbol,))
+        if not c.empty:
+            public = pd.to_datetime(c["date"]) + pd.Timedelta(days=COT_RELEASE_LAG_DAYS)
+            net = pd.Series(c["net"].to_numpy(), index=public)
+            oi = pd.Series(c["open_interest"].to_numpy(), index=public)
+            out["cot_net_noncomm"] = asof_series(sessions, net, COT_MAX_AGE_DAYS).to_numpy()
+            out["cot_net_pct_oi"] = (out["cot_net_noncomm"]
+                                     / asof_series(sessions, oi, COT_MAX_AGE_DAYS).to_numpy()) * 100.0
+    return out
+
+
+def build_table(symbols: list[tuple[str, str]], conn: sqlite3.Connection | None,
+                issued: pd.DataFrame | None = None, interval: str = "1d"
+                ) -> tuple[pd.DataFrame, list[str]]:
+    """Table for (symbol, market) pairs, plus the symbols with no bars in the store."""
+    frames, missing = [], []
+    for symbol, market in symbols:
+        source = stored_source(symbol, interval)
+        bars = price_store.read_bars(symbol, interval, adjusted=True, source=source) if source else None
+        if bars is None or bars.empty:
+            missing.append(symbol)
+            continue
+        bars = bars[~bars["no_trade"]]
+        frame = price_columns(bars)
+        frame = frame.join(slow_columns(frame.index, symbol, conn, issued))
+        frame.insert(0, "source", source)
+        frame.insert(0, "market", market)
+        frame.insert(0, "symbol", symbol)
+        frame.index.name = "date"
+        frames.append(frame.reset_index())
+    table = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    return table, missing
+
+
+def failed_refresh_symbols(log_path: Path) -> list[str]:
+    """Symbols (with interval and reason) that failed in the newest refresh block of the log."""
+    if not log_path.exists():
+        return []
+    raw = log_path.read_bytes()
+    text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", errors="replace")
+    lines = text.splitlines()
+    starts = [i for i, ln in enumerate(lines) if ln.startswith("refresh ")]
+    # A block's failure lines come before its summary line; take those after the previous summary.
+    for end in reversed(starts):
+        prev = max([s for s in starts if s < end], default=-1)
+        found = [ln.strip() for ln in lines[prev + 1:end] if re.match(r"^\S+ \w+ failed:", ln)]
+        if found or re.search(r"[1-9]\d* failed", lines[end]):
+            return found
+    return []
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--interval", default="1d", choices=["1d"])
+    parser.add_argument("--out", default=None, help="output file (default: <data root>/bench/...)")
+    args = parser.parse_args(argv)
+    start = time.perf_counter()
+    root = data_root()
+    price_store.STORE_ROOT = root / "cache" / "store"
+    db = root / "cache" / "news" / "news.db"
+    conn = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True) if db.exists() else None
+    if conn is None:
+        print(f"warning: {db} not found; slow-signal columns stay empty")
+    watch = load_watchlist(include_holdings=False)
+    table, missing = build_table([(w.symbol, w.market) for w in watch], conn,
+                                 load_issued_shares(root), args.interval)
+    out = Path(args.out) if args.out else root / "bench" / f"table_{args.interval}.parquet"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table.to_parquet(out)
+    failed = failed_refresh_symbols(price_store.STORE_ROOT / "refresh_log.txt")
+    print(f"rows {len(table)}, symbols {table['symbol'].nunique()}, "
+          f"first {table['date'].min():%Y-%m-%d}, last {table['date'].max():%Y-%m-%d}, "
+          f"built in {time.perf_counter() - start:.1f}s -> {out}")
+    print(f"watchlist symbols with no bars in the store ({len(missing)}): {', '.join(missing) or 'none'}")
+    print(f"failed in the last refresh ({len(failed)}):")
+    for line in failed:
+        print(f"  {line}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

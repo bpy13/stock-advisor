@@ -208,7 +208,7 @@ section 0 of the proposal), and Brian's approval card at the end of round 1.
 
 ## Phase 2 – The signal table (sonnet)
 
-- [ ] **Task 2.1: daily table** `[parallel-ok]` <!-- task id=2.1 parallel=1 -->
+- [x] **Task 2.1: daily table** `[parallel-ok]` <!-- task id=2.1 parallel=1 -->
   - Files: create `stock_advisor/bench/table.py`, `tests/test_bench_table.py`
   - Done when: the tests pass on synthetic bars and tables, and
     `python -m stock_advisor.bench.table --interval 1d` builds `data/bench/table_1d.parquet`
