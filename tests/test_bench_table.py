@@ -36,6 +36,19 @@ def test_forward_returns_start_at_next_open():
     assert np.isclose(out["dist_ma200"].iloc[250], b["close"].iloc[250] / b["close"].iloc[51:251].mean() - 1)
 
 
+def test_zero_open_gives_no_forward_return():
+    # The store holds opens of 0 for 2800.HK in 2009 (Task R26): they gave fwd = inf or -100%,
+    # and an inf in one period made gate 3's Sharpe n/a.
+    b = _bars()
+    b.iloc[12, b.columns.get_loc("open")] = 0.0
+    out = t.price_columns(b)
+    fwd = out[["fwd_1d", "fwd_5d"]].to_numpy()
+    assert not np.isinf(fwd).any() and not (fwd <= -1).any()
+    assert np.isnan(out["fwd_1d"].iloc[[10, 11]]).all()  # exit at, then entry at, the bad open
+    assert np.isnan(out["fwd_5d"].iloc[11])
+    assert np.isfinite(out["fwd_1d"].iloc[12])
+
+
 def test_insider_net_uses_filing_date_and_window():
     s = pd.bdate_range("2024-01-01", periods=200)
     trades = pd.DataFrame({"filed": pd.to_datetime(["2024-02-01", "2024-03-01"]), "amount": [100.0, -30.0]})
