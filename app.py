@@ -161,8 +161,7 @@ def _similar_markdown(analysis, links: dict) -> str:
 
 
 def _render_event(a, links: dict) -> None:
-    flag = "HIGH IMPACT · " if a.high_impact else ""
-    st.markdown(f"##### {flag}{_link(a.title, a.link)}")
+    st.markdown(f"##### {_link(a.title, a.link)}")
     st.caption(
         f"{a.started_at.strftime('%Y-%m-%d %H:%M UTC')} · category: {a.category or 'n/a'} · "
         f"{a.n_items} items · sources: {', '.join(a.sources) or 'n/a'}"
@@ -286,15 +285,81 @@ def _render_portfolio_tab() -> None:
             st.error(f"Could not price the trade: {exc}")
 
 
+SEVERITY_NAMES = {1: "1 minor", 2: "2 notable", 3: "3 major"}
+
+
+@st.cache_data(ttl=NEWS_TTL, show_spinner="Loading labelled stories...")
+def _labelled_stories(hours: float) -> list:
+    from datetime import datetime, timedelta, timezone
+
+    from stock_advisor.news import analysis as A
+    from stock_advisor.news.label import PROMPT_VERSION
+
+    store = A.open_store()
+    try:
+        since = datetime.now(timezone.utc) - timedelta(hours=hours)
+        return store.labelled_stories(since, PROMPT_VERSION)
+    finally:
+        store.close()
+
+
+def _group_labelled(stories: list, severities, event_types, show_not_relevant: bool) -> dict:
+    """target (holding or driver) -> its stories, newest first, after the filters. A story
+    linked to several targets appears under each. Not relevant stories are hidden unless asked."""
+    groups: dict = {}
+    for s in stories:  # already newest first
+        if not (show_not_relevant or s["relevant"]):
+            continue
+        if s["severity"] not in severities or s["event_type"] not in event_types:
+            continue
+        for target in s["targets"]:
+            groups.setdefault(target, []).append(s)
+    return dict(sorted(groups.items()))
+
+
+def _render_labelled(hours: float) -> None:
+    from stock_advisor.news.label import EVENT_TYPES
+
+    st.subheader("Labelled stories per holding and driver")
+    c1, c2, c3 = st.columns([2, 3, 1])
+    severities = c1.multiselect("Severity", list(SEVERITY_NAMES), default=[1, 2, 3],
+                                format_func=SEVERITY_NAMES.get)
+    event_types = c2.multiselect("Event type", list(EVENT_TYPES), default=list(EVENT_TYPES))
+    show_not_relevant = c3.checkbox("Show not relevant", value=False)
+    try:
+        stories = _labelled_stories(hours)
+    except Exception as exc:  # a locked or missing store must not break the other tabs
+        st.error(f"Could not load labelled stories: {exc}")
+        return
+    groups = _group_labelled(stories, severities, event_types, show_not_relevant)
+    if not groups:
+        st.info("No labelled stories in this window.")
+    for target, rows in groups.items():
+        with st.expander(f"{target} ({len(rows)})", expanded=False):
+            table = "\n".join(
+                [
+                    "| Time (UTC) | Story | Event type | New or repeat | Severity |",
+                    "| --- | --- | --- | --- | --- |",
+                    *(
+                        f"| {r['published_at'][:16].replace('T', ' ')} "
+                        f"| {_link(r['title'], r['url']).replace('|', '/')} "
+                        f"| {r['event_type']} | {r['novelty']} | {r['severity']} |"
+                        for r in rows
+                    ),
+                ]
+            )
+            st.markdown(table)
+
+
 def _render_news_tab() -> None:
-    st.subheader("Recent news events")
-    col1, col2, col3 = st.columns([2, 2, 1])
+    col1, col2 = st.columns([2, 1])
     window_label = col1.selectbox("Time window", list(HOURS_CHOICES), index=1)
-    high_only = col2.checkbox("High-impact only", value=False)
-    max_events = col3.number_input("Max events", 1, 50, 10)
+    max_events = col2.number_input("Max events", 1, 50, 10)
+    _render_labelled(HOURS_CHOICES[window_label])
+    st.subheader("Recent news events")
     try:
         analyses, history, links = _news_analyses(
-            HOURS_CHOICES[window_label], high_only, int(max_events))
+            HOURS_CHOICES[window_label], False, int(max_events))
     except Exception as exc:  # a locked or missing store must not break the other tabs
         st.error(f"Could not load news events: {exc}")
         analyses, history, links = [], 0, {}

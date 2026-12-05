@@ -65,3 +65,4 @@ def test_failure_shows_error_and_news_tab_still_renders(monkeypatch):
     at = _run()
     assert any("Could not build the portfolio analysis" in e.value for e in at.error)
     assert any(s.value == "Recent news events" for s in at.subheader)
+    assert any("Could not load labelled stories" in e.value for e in at.error)

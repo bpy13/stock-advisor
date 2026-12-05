@@ -363,6 +363,26 @@ class NewsStore:
         return [(_row_to_item(r), json.loads(r["symbols"] or "[]") + json.loads(r["drivers"] or "[]"))
                 for r in rows]
 
+    def labelled_stories(self, since: datetime, prompt_version: str, limit: int = 2000) -> List[dict]:
+        """Linked stories published since `since` with a good label under this prompt version,
+        newest first. Each dict: title, url, source, published_at (text), targets (linked
+        symbols and drivers), relevant, event_type, novelty, severity."""
+        rows = self._conn.execute(
+            "SELECT i.title, i.url, i.source, i.published_at, i.symbols, i.drivers, "
+            "l.relevant, l.event_type, l.novelty, l.severity FROM items i "
+            "JOIN labels l ON l.item_id = i.id AND l.prompt_version = ? AND l.status = 'ok' "
+            "WHERE i.link_state = 'linked' AND i.published_at >= ? "
+            "ORDER BY i.published_at DESC, i.id LIMIT ?",
+            (prompt_version, _to_text(since), limit),
+        ).fetchall()
+        return [{
+            "title": r["title"], "url": r["url"], "source": r["source"],
+            "published_at": r["published_at"],
+            "targets": json.loads(r["symbols"] or "[]") + json.loads(r["drivers"] or "[]"),
+            "relevant": bool(r["relevant"]), "event_type": r["event_type"],
+            "novelty": r["novelty"], "severity": r["severity"],
+        } for r in rows]
+
     def label_cost_in_month(self, month: str) -> float:
         """US$ spent on labels in one UTC month, given as 'YYYY-MM'."""
         return self._conn.execute(
