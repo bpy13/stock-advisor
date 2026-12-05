@@ -1,4 +1,4 @@
-﻿# Plan: signals, their honest test, round 1 and the live record (2026-12-05)
+# Plan: signals, their honest test, round 1 and the live record (2026-12-05)
 
 Milestone 3 of `docs/milestones.md`, the part that may start beside milestone 2. Written for
 workers who have not seen the planning chat. Written by requests Task R20.
@@ -296,7 +296,7 @@ section 0 of the proposal); round 1 ends with a summary for the stock lead, not 
     this task's line. If the restart is refused, the task adds this restart to the open
     restart question (requests Task R9) in `docs/inbox.md` and is marked waiting on it.
 
-- [ ] **Task 3.6: triggered web search as paid live information** (opus) needs: Task 3.4 <!-- task id=3.6 needs=3.4 model=opus -->
+- [x] **Task 3.6: triggered web search as paid live information** (opus) needs: Task 3.4 (built 2026-12-06: `news/search.py` runs after each slow poll; first real search US$0.024; live after Task 3.5) <!-- task id=3.6 needs=3.4 model=opus -->
   - Why: Brian, 2026-12-06, on "May the tool search the web through Claude's web search tool, as paid live information under a monthly ceiling?": "It's fine to spend money on web search with the monthly API quota from Ultra plan" (option (b)). Added by the orchestrator after the plan's approval; it replaces this plan's "no search caller is built here" line.
   - What: the search caller of `docs/proposals/2026-12-05-main-module-and-experiments.md` section 6: a Claude Haiku 5.5 call with the web search tool, run only when live information arrives (a filing, an official feed item, Brian's share, a severity-3 story), never on a price move and never as a sweep; HKEX domains blocked; each result stored as a candidate with the tool's own clock as its time and its cited links; every call's tokens, searches and cost logged; a monthly ceiling of US$10 enforced in code (the caller refuses once the month's logged cost reaches it) and set in config.
   - Done when: tests cover the triggers, the block list, the ceiling refusal and the cost log (no paid call in tests); one real triggered search is run and its cost is on the board; `python -m` status command prints the month's search cost against the ceiling; tests pass; pushed. Going live in the watcher follows Task 3.5's way.
