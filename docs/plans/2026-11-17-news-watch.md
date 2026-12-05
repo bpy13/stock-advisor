@@ -234,7 +234,8 @@ network in tests).
 
 ## Phase 7 – Live labelling and the history (sonnet)
 
-- [ ] **Task 7.1: the watcher labels new linked stories** — needs: Task 5.5 <!-- task id=7.1 needs=5.5 -->
+- [ ] **Task 7.1: the watcher labels new linked stories** (waiting: the one-hour log check after 20:40 on 2026-12-05; the orchestrator removes this mark) — needs: Task 5.5 <!-- task id=7.1 needs=5.5 wait=other -->
+  - Status (slot 1, 2026-12-05): code and tests pushed in 0de56da (`LiveLabeller` in `news/label.py`, called after each slow poll in `news_cli.SlowPoller`; 694 tests pass, ruff clean). Watcher restarted with `svc.ps1 restart` at about 19:38. Left: after 20:40 read the tail of `data/cache/news/watcher_log.txt`: expect `labelled N stories (0 errors), US$...` lines after `slow poll:` lines and no `labelling is off` or Traceback. Then write the month's cost (`SELECT SUM(cost_usd) FROM labels WHERE labelled_at LIKE '2026-12%'` in news.db) in `docs/board/<date>-7.1.md`, then tick.
   - Files: modify `stock_advisor/news_cli.py` / `news/collect.py`, tests.
   - Done when: tests pass (fake client): a new linked story is labelled within one slow-poll
     cycle; a dropped story is never sent; at the monthly ceiling the watcher keeps collecting
