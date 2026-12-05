@@ -148,3 +148,4 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 
 - 2026-12-04: Brian, on the 11:00 digest line (headline vs written one-sentence summary): "headline" -> keep the headline as the one sentence (R8b as built).
 - 2026-12-05: Brian, 2026-12-05, asked "may workers restart the stock watcher and 8020 now?": "restart them now if you can". -> Task R9 unblocked (worker restarts the watcher), R10 follows.
+- 2026-12-05: Brian: "Stock CI failed, please check. Also I asked before the gap for it to not provide sell recommendations based on news regression, tell me about it" -> Tasks R12 (CI), R13 (no news-based sell).
