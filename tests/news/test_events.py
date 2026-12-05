@@ -7,6 +7,7 @@ import pytest
 
 from stock_advisor.news import events
 from stock_advisor.news.events import ClusterItem, cluster_items
+from stock_advisor.news.label import PROMPT_VERSION
 from stock_advisor.news.models import ItemScore, NewsItem
 from stock_advisor.news.scoring import embedding_to_bytes
 from stock_advisor.news.store import NewsStore
@@ -155,26 +156,6 @@ def test_source_key():
     assert events.source_key("guardian", "https://theguardian.com/a", "summary") == "guardian"
 
 
-@pytest.mark.parametrize(
-    "category, tone, n_sources, expected",
-    [
-        ("war_conflict", -0.7, 1, True),  # strong tone
-        ("war_conflict", 0.1, 3, True),  # many sources
-        ("war_conflict", 0.1, 2, False),
-        ("company_results", -0.9, 5, False),  # company news is not macro
-        ("other", -0.9, 5, False),
-        (None, -0.9, 5, False),
-        ("monetary_policy", 0.6, 1, True),  # the boundary counts
-    ],
-)
-def test_high_impact_rule(category, tone, n_sources, expected):
-    assert events.is_high_impact(category, tone, n_sources) is expected
-
-
-def test_market_moving_hook_overrides_rule():
-    assert events.is_high_impact("company_results", 0.0, 1, market_moving={"company_results"})
-
-
 def test_clusterer_closes_idle_events():
     clusterer = events.EventClusterer()
     clusterer.add(item(1, 1, hours=0))
@@ -215,17 +196,16 @@ def test_cluster_pending_is_incremental(tmp_path):
         assert store.get_score(a2).event_id == event_a
         assert store.get_score(b1).event_id != event_a
         assert store.get_event(event_a).n_sources == 2
-        assert not store.get_event(event_a).high_impact
         assert events.cluster_pending(store) == 0  # nothing left
 
-        # Next live batch: a third source joins the open event, which becomes high impact.
+        # Next live batch: a third source joins the open event.
         a3 = _store_item(store, 4, 1, 2, source="rss", summary="[BBC World | world] x")
         assert events.cluster_pending(store) == 1
         assert store.get_score(a3).event_id == event_a
         stored = store.get_event(event_a)
-        assert (stored.n_items, stored.n_sources, stored.high_impact) == (3, 3, True)
-        assert all(store.get_score(i).high_impact for i in (a1, a2, a3))
-        assert not store.get_score(b1).high_impact
+        assert (stored.n_items, stored.n_sources) == (3, 3)
+        # Severity comes from labels only: three sources and no label is not severe.
+        assert not stored.severe
 
 
 def test_cluster_pending_late_arrival_joins_existing_event(tmp_path):
@@ -253,13 +233,17 @@ class FakeFinBert:
         return np.array([[0.05, 0.9, 0.05] for _ in texts])
 
 
-def test_fetch_high_impact_bodies(tmp_path):
+def test_fetch_severe_bodies(tmp_path):
     with NewsStore(tmp_path / "news.db") as store:
         paywalled = _store_item(store, 1, 1, 0, source="nyt", tone=-0.7,
                                 url="https://www.nytimes.com/a")
         free = _store_item(store, 2, 1, 1, source="guardian", tone=-0.7)
-        quiet = _store_item(store, 3, 2, 1, source="yahoo", tone=0.0)  # not high impact
+        quiet = _store_item(store, 3, 2, 1, source="yahoo", tone=-0.9)  # labelled severity 2
         events.cluster_pending(store)
+        for item_id, severity in ((free, 3), (quiet, 2)):
+            store.add_label(item_id, PROMPT_VERSION, "haiku",
+                            {"relevant": True, "event_type": "other", "novelty": "new",
+                             "severity": severity}, 10, 5, 0.0, T0)
 
         calls = []
 
@@ -267,15 +251,15 @@ def test_fetch_high_impact_bodies(tmp_path):
             calls.append(url)
             return None if "nytimes" in url else "Markets fell sharply. " * 50
 
-        assert events.fetch_high_impact_bodies(store, fetch=fake_fetch, finbert=FakeFinBert()) == 1
+        assert events.fetch_severe_bodies(store, fetch=fake_fetch, finbert=FakeFinBert()) == 1
         assert calls == ["https://www.nytimes.com/a", "https://example.com/2"]
         assert store.get_item(paywalled).body == ""  # tried, nothing allowed
         assert store.get_item(free).body.startswith("Markets fell sharply.")
         assert store.get_item(quiet).body is None
         score = store.get_score(free)
         assert score.tone == pytest.approx(0.05 - 0.9)
-        assert score.high_impact and score.event_id == store.get_score(paywalled).event_id
+        assert score.event_id == store.get_score(paywalled).event_id
 
         # The event already has a body, so a second run fetches nothing.
-        assert events.fetch_high_impact_bodies(store, fetch=fake_fetch) == 0
+        assert events.fetch_severe_bodies(store, fetch=fake_fetch) == 0
         assert len(calls) == 2

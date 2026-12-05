@@ -1,4 +1,4 @@
-"""Group headlines about the same story into events, and flag high-impact events.
+"""Group headlines about the same story into events.
 
 How clustering works
 --------------------
@@ -32,7 +32,6 @@ from urllib.parse import urlparse
 
 import numpy as np
 
-from stock_advisor.news import categories as _categories
 from stock_advisor.news.models import Event, ItemScore
 from stock_advisor.news.scoring import embedding_from_bytes
 
@@ -41,10 +40,6 @@ from stock_advisor.news.scoring import embedding_from_bytes
 DEFAULT_THRESHOLD = 0.60
 DEFAULT_WINDOW = timedelta(hours=12)
 DEFAULT_MAX_SPAN = timedelta(hours=48)
-
-# High-impact rule (plan Task 3.3).
-HIGH_IMPACT_TONE = 0.6
-HIGH_IMPACT_SOURCES = 3
 
 _DAY = timedelta(days=1)
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%f+00:00"  # same fixed-width format as store.py
@@ -257,26 +252,7 @@ def cluster_items(
     return result
 
 
-# ---- event summary and the high-impact rule ------------------------------------------------
-
-
-def is_high_impact(
-    category: Optional[str],
-    tone: Optional[float],
-    n_sources: int,
-    market_moving: Iterable[str] = (),
-) -> bool:
-    """Plan rule: a macro category and (|tone| >= 0.6 or >= 3 distinct sources).
-
-    `market_moving` is the hook for the later backtest: categories it proves move markets are
-    high impact whatever their tone or source count.
-    """
-    if category is not None and category in set(market_moving):
-        return True
-    if category not in _categories.MACRO_CATEGORIES:
-        return False
-    strong_tone = tone is not None and abs(tone) >= HIGH_IMPACT_TONE
-    return strong_tone or n_sources >= HIGH_IMPACT_SOURCES
+# ---- event summary ---------------------------------------------------------------------------
 
 
 def event_time_precision(members: Sequence[ClusterItem]) -> str:
@@ -287,10 +263,8 @@ def event_time_precision(members: Sequence[ClusterItem]) -> str:
     return "batch" if any(m.time_precision == "batch" for m in members) else "day"
 
 
-def summarize_event(
-    event_id: str, members: Sequence[ClusterItem], market_moving: Iterable[str] = ()
-) -> Event:
-    """Build the Event row: time, title and category from the members, plus high impact."""
+def summarize_event(event_id: str, members: Sequence[ClusterItem]) -> Event:
+    """Build the Event row: time, title, category and source count from the members."""
     ordered = sorted(members, key=lambda m: (m.published_at, m.item_id))
     exact = [m for m in ordered if m.is_exact]
     lead = exact[0] if exact else ordered[0]  # the headline that broke the story
@@ -303,8 +277,6 @@ def summarize_event(
     if counts:
         top = max(counts.values())
         category = next(m.category for m in ordered if m.category and counts[m.category] == top)
-    tones = [m.tone for m in ordered if m.tone is not None]
-    tone = float(np.mean(tones)) if tones else None
     n_sources = len({m.source_key for m in ordered})
     return Event(
         id=event_id,
@@ -313,14 +285,11 @@ def summarize_event(
         title=lead.title,
         n_items=len(ordered),
         n_sources=n_sources,
-        high_impact=is_high_impact(category, tone, n_sources, market_moving),
     )
 
 
 # ---- store side ----------------------------------------------------------------------------
 # These queries live here until the store gains matching methods (see the Task 3.3 report).
-# They write event_id/high_impact with direct UPDATEs because store.update_scores always
-# overwrites high_impact.
 
 _MEMBER_COLUMNS = (
     "i.id, i.source, i.published_at, i.title, i.url, i.summary, i.time_precision, "
@@ -380,38 +349,28 @@ def _context_events(store, start: datetime, end: datetime) -> Dict[str, List[Clu
     return grouped
 
 
-def save_events(store, groups: Dict[str, Sequence[ClusterItem]],
-                market_moving: Iterable[str] = ()) -> List[Event]:
-    """Write event rows and copy each event's id and high_impact flag to its members' score
-    rows, all in one transaction (one commit per event is far too slow for a backfill)."""
-    built = [(summarize_event(eid, members, market_moving), members)
-             for eid, members in groups.items()]
+def save_events(store, groups: Dict[str, Sequence[ClusterItem]]) -> List[Event]:
+    """Write event rows and copy each event's id to its members' score rows, all in one
+    transaction (one commit per event is far too slow for a backfill)."""
+    built = [(summarize_event(eid, members), members) for eid, members in groups.items()]
     with store._conn:
         # Same columns as store.upsert_event.
         store._conn.executemany(
             "INSERT OR REPLACE INTO events "
-            "(id, started_at, category, title, n_items, n_sources, high_impact) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [(e.id, _to_text(e.started_at), e.category, e.title, e.n_items, e.n_sources,
-              int(e.high_impact)) for e, _ in built],
+            "(id, started_at, category, title, n_items, n_sources) VALUES (?, ?, ?, ?, ?, ?)",
+            [(e.id, _to_text(e.started_at), e.category, e.title, e.n_items, e.n_sources)
+             for e, _ in built],
         )
         store._conn.executemany(
-            "UPDATE scores SET event_id = ?, high_impact = ? WHERE item_id = ?",
-            [(e.id, int(e.high_impact), m.item_id) for e, members in built for m in members],
+            "UPDATE scores SET event_id = ? WHERE item_id = ?",
+            [(e.id, m.item_id) for e, members in built for m in members],
         )
     return [e for e, _ in built]
 
 
-def save_event(store, event_id: str, members: Sequence[ClusterItem],
-               market_moving: Iterable[str] = ()) -> Event:
-    """Write one event row and copy its high_impact flag to every member's score row."""
-    return save_events(store, {event_id: members}, market_moving)[0]
-
-
-def refresh_event(store, event_id: str, market_moving: Iterable[str] = ()) -> Optional[Event]:
-    """Recompute one stored event from its members (e.g. after a member's tone changed)."""
-    members = event_members(store, event_id)
-    return save_event(store, event_id, members, market_moving) if members else None
+def save_event(store, event_id: str, members: Sequence[ClusterItem]) -> Event:
+    """Write one event row and copy its id to every member's score row."""
+    return save_events(store, {event_id: members})[0]
 
 
 def cluster_pending(
@@ -419,7 +378,6 @@ def cluster_pending(
     threshold: float = DEFAULT_THRESHOLD,
     window: timedelta = DEFAULT_WINDOW,
     max_span: timedelta = DEFAULT_MAX_SPAN,
-    market_moving: Iterable[str] = (),
     chunk_size: int = 5000,
     since: Optional[datetime] = None,
 ) -> int:
@@ -430,7 +388,6 @@ def cluster_pending(
     arrivals) can join existing events. Run scoring and categorize_pending first. `since`
     limits it to items published at or after that time (a live run leaves the backlog alone).
     """
-    market_moving = tuple(market_moving)
     placed = 0
     while True:
         rows = _pending_rows(store, chunk_size, since)
@@ -448,33 +405,32 @@ def cluster_pending(
             clusterer.close_idle(item.published_at)
             event_id = clusterer.add(item)
             touched[event_id] = clusterer.events[event_id]
-        save_events(store, {eid: e.members for eid, e in touched.items()}, market_moving)
+        save_events(store, {eid: e.members for eid, e in touched.items()})
         placed += len(items)
 
 
-# ---- full article for high-impact events ---------------------------------------------------
+# ---- full article for severe events --------------------------------------------------------
 
 
-def fetch_high_impact_bodies(
+def fetch_severe_bodies(
     store,
     fetch: Optional[Callable[[str], Optional[str]]] = None,
     finbert=None,
     since: Optional[datetime] = None,
     max_tries_per_event: int = 3,
-    market_moving: Iterable[str] = (),
 ) -> int:
-    """Fetch one article body per high-impact event and re-score that headline's tone on the
-    title plus the first 2,000 characters. Returns the number of bodies stored.
+    """Fetch one article body per severe event (a member labelled relevant, severity 3) and
+    re-score that headline's tone on the title plus the first 2,000 characters. Returns the
+    number of bodies stored.
 
     Members are tried oldest first (up to `max_tries_per_event` with a URL). When none gives a
     body (paywalled, robots.txt, error), the tried items get body "" so later runs skip them.
-    The event is then recomputed, because a member's tone may have changed.
     """
     from stock_advisor.news import article
 
     fetch = fetch or article.fetch_body
     stored = 0
-    for event in store.query_events(start=since, high_impact_only=True):
+    for event in store.query_events(start=since, severe_only=True):
         items = store.items_for_event(event.id)
         if any(i.body is not None for i in items):
             continue  # already fetched, or already tried
@@ -492,10 +448,8 @@ def fetch_high_impact_bodies(
             store.set_body(item.id, body)
             pos, neg, neu, tone = article.rescore_tone(item.title, body, finbert=finbert)
             store.update_scores(
-                ItemScore(item_id=item.id, tone_pos=pos, tone_neg=neg, tone_neu=neu, tone=tone,
-                          high_impact=True)
+                ItemScore(item_id=item.id, tone_pos=pos, tone_neg=neg, tone_neu=neu, tone=tone)
             )
             stored += 1
-            refresh_event(store, event.id, market_moving)
             break
     return stored

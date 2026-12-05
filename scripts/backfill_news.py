@@ -63,7 +63,7 @@ STALL_WAIT_SECONDS = 180
 SCORE_CHUNK = 640  # ten model batches of 64; one log line and one status heartbeat per chunk
 FULL_REFRESH_EVERY = 10  # chunks between full status refreshes (which recount the database)
 CATEGORY_CHUNK = 20000
-BODY_FETCH_DAYS = 30  # only recent high-impact events get an article body (old URLs are dead)
+BODY_FETCH_DAYS = 30  # only recent severe events get an article body (old URLs are dead)
 
 
 @dataclass(frozen=True)
@@ -180,7 +180,7 @@ def processing_counts(store: NewsStore) -> dict:
                            "AND category IS NOT NULL AND embedding IS NOT NULL"),
         "items": one("SELECT COUNT(*) FROM items"),
         "events": one("SELECT COUNT(*) FROM events"),
-        "high_impact_events": one("SELECT COUNT(*) FROM events WHERE high_impact = 1"),
+        "severe_events": len(store.severe_event_ids()),
     }
 
 
@@ -319,7 +319,7 @@ def _quarter_has_items(store, start: datetime, end: datetime) -> bool:
 def process_new_items(store, progress: Progress, stop_at: float, final: bool = False) -> None:
     """Score, categorize and cluster everything fetched so far, in chunks with progress saves."""
     from stock_advisor.news.categories import categorize_pending
-    from stock_advisor.news.events import cluster_pending, fetch_high_impact_bodies
+    from stock_advisor.news.events import cluster_pending, fetch_severe_bodies
     from stock_advisor.news.scoring import score_pending
 
     progress.refresh("scoring")
@@ -354,8 +354,8 @@ def process_new_items(store, progress: Progress, stop_at: float, final: bool = F
         progress.refresh("fetching article bodies")
         since = _now() - timedelta(days=BODY_FETCH_DAYS)
         try:
-            n = fetch_high_impact_bodies(store, since=since)
-            logger.info("article bodies stored for %d high-impact events", n)
+            n = fetch_severe_bodies(store, since=since)
+            logger.info("article bodies stored for %d severe events", n)
         except Exception as exc:  # network trouble must not fail the whole run
             logger.warning("article fetch failed: %s: %s", type(exc).__name__, exc)
 
@@ -427,7 +427,7 @@ def format_status(status: dict) -> str:
                      f"{s.get('run_status', ''):<9} {(s.get('last_error') or '')[:70]}")
     p = status.get("processing", {})
     lines += ["", f"items {p.get('items', 0)}, events {p.get('events', 0)} "
-                  f"(high impact {p.get('high_impact_events', 0)})",
+                  f"(severe {p.get('severe_events', 0)})",
               f"waiting: {p.get('unscored', 0)} to score, {p.get('uncategorized', 0)} to categorize, "
               f"{p.get('unclustered', 0)} to cluster"]
     return "\n".join(lines)

@@ -269,7 +269,7 @@ network in tests).
     IMPACT" prefix are gone. Checked in a real browser on port 8502 with a screenshot in the
     hand-back; first open after a restart stays within the accepted 15 to 25 s.
 
-- [ ] **Task 8.2: `high_impact` removed everywhere** (opus) — needs: Task 7.3, Task 8.1 <!-- task id=8.2 needs=7.3,8.1 model=opus -->
+- [x] **Task 8.2: `high_impact` removed everywhere** (opus) (built 2026-12-05: severe = a member story labelled relevant, severity 3; watcher and dashboard restarted, logs clean) — needs: Task 7.3, Task 8.1 <!-- task id=8.2 needs=7.3,8.1 model=opus -->
   - Files: modify `news/events.py`, `model.py`, `notify.py`, `library_snapshot.py`,
     `scripts/recategorize_news.py`, `backfill_news.py`, their tests; a migration that leaves
     the old columns unread (no column or row is dropped from `news.db`).

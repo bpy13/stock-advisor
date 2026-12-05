@@ -7,7 +7,8 @@ How a prediction is made, for one event, target and horizon
    time. "Known" means the analog's reaction had finished: its start time plus the horizon
    (daily horizons use a calendar allowance, `_realized_lag`) is at or before the event time.
    Their similarity-weighted mean reaction is the analog prediction.
-2. Features: category one-hot, tone, log(1 + source count), high_impact, the analog prediction
+2. Features: category one-hot, tone, log(1 + source count), severe (a member story labelled
+   relevant with severity 3; unlabelled stories count as not severe), the analog prediction
    and the target's 20-day volatility before the event day.
 3. Ridge regression per (target, horizon). Alpha (the penalty strength) is chosen by
    time-ordered cross-validation inside the training rows only. The uncertainty band comes from
@@ -76,7 +77,7 @@ _SINGLE_CACHE_SIZE = 512  # one-event searches kept per library
 _SEARCH_BUDGET = 32_000_000  # similarity cells per chunk (~128 MB of float32)
 
 FEATURE_NAMES: Tuple[str, ...] = tuple(f"cat_{c}" for c in CATEGORIES) + (
-    "tone", "log_sources", "high_impact", "analog_mean", "vol_20d",
+    "tone", "log_sources", "severe", "analog_mean", "vol_20d",
 )
 _CAT_INDEX = {c: i for i, c in enumerate(CATEGORIES)}
 
@@ -129,7 +130,7 @@ class EventRecord:
     category: Optional[str] = None
     tone: float = 0.0
     n_sources: int = 1
-    high_impact: bool = False
+    severe: bool = False
     title: str = ""
 
 
@@ -151,11 +152,12 @@ def load_event_records(store, start: Optional[datetime] = None,
         clauses.append("e.started_at < ?")
         params.append(_to_text(end))
     rows = store._conn.execute(
-        "SELECT e.id, e.started_at, e.category, e.title, e.n_sources, e.high_impact, "
+        "SELECT e.id, e.started_at, e.category, e.title, e.n_sources, "
         "s.embedding, s.tone FROM events e JOIN scores s ON s.event_id = e.id "
         f"WHERE {' AND '.join(clauses)} ORDER BY e.started_at, e.id",
         params,
     )
+    severe = store.severe_event_ids()
     out: List[EventRecord] = []
     current = None
     vec_sum, tones = None, []
@@ -167,7 +169,7 @@ def load_event_records(store, start: Optional[datetime] = None,
             id=current["id"], started_at=_from_text(current["started_at"]),
             embedding=vec_sum.astype(np.float32), category=current["category"],
             tone=float(np.mean(tones)) if tones else 0.0,
-            n_sources=int(current["n_sources"] or 1), high_impact=bool(current["high_impact"]),
+            n_sources=int(current["n_sources"] or 1), severe=current["id"] in severe,
             title=current["title"] or "",
         ))
 
@@ -860,7 +862,7 @@ class NewsModel:
         base = len(CATEGORIES)
         x[:, base] = [float(e.tone or 0.0) for e in events]
         x[:, base + 1] = np.log1p([max(int(e.n_sources or 0), 0) for e in events])
-        x[:, base + 2] = [1.0 if e.high_impact else 0.0 for e in events]
+        x[:, base + 2] = [1.0 if e.severe else 0.0 for e in events]
         return x
 
     def features(self, target: str, horizon: str) -> FeatureSet:

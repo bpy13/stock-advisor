@@ -7,8 +7,8 @@ Why: the first backfill categorized items with the rules from before the single-
 `scores` has no "categorized at" column, so every categorized row is recomputed from its stored
 embedding (no model is loaded) and only the rows whose category changes are written.
 
-A real run writes only `scores.category` (via the store, so `high_impact` is not reset), then
-recomputes category and `high_impact` of each affected event with the rule in events.py.
+A real run writes only `scores.category`, then recomputes the category of each affected event
+(the majority of its members, as in events.py).
 Item and event counts must not change; the script checks this and exits non-zero if they do.
 
 A real run takes the backfill lock and refuses to start while another process holds it. Take a
@@ -46,7 +46,6 @@ def store_counts(store: NewsStore) -> Dict[str, int]:
     return {
         "items": one("SELECT COUNT(*) FROM items"),
         "events": one("SELECT COUNT(*) FROM events"),
-        "high_impact_events": one("SELECT COUNT(*) FROM events WHERE high_impact = 1"),
     }
 
 
@@ -86,11 +85,9 @@ def recategorize_items(
     return transitions, affected_events
 
 
-def refresh_event_flags(store: NewsStore, event_ids, log: Callable[[str], None] = print) -> int:
-    """Recompute category and high_impact of events, and copy high_impact to member scores.
-
-    Only those two event columns change; n_items, n_sources, title and time stay as stored.
-    """
+def refresh_event_categories(store: NewsStore, event_ids,
+                             log: Callable[[str], None] = print) -> int:
+    """Recompute the category of events. n_items, n_sources, title and time stay as stored."""
     ids = sorted(event_ids)
     done = 0
     for start in range(0, len(ids), EVENT_BATCH):
@@ -101,12 +98,7 @@ def refresh_event_flags(store: NewsStore, event_ids, log: Callable[[str], None] 
                     continue
                 event = summarize_event(event_id, members)
                 store._conn.execute(
-                    "UPDATE events SET category = ?, high_impact = ? WHERE id = ?",
-                    (event.category, int(event.high_impact), event_id),
-                )
-                store._conn.execute(
-                    "UPDATE scores SET high_impact = ? WHERE event_id = ?",
-                    (int(event.high_impact), event_id),
+                    "UPDATE events SET category = ? WHERE id = ?", (event.category, event_id)
                 )
                 done += 1
         log(f"  recomputed {done} of {len(ids)} events")
@@ -151,14 +143,12 @@ def run(
             if dry_run:
                 log("Dry run: nothing written.")
                 return 0
-            refresh_event_flags(store, affected, log)
+            refresh_event_categories(store, affected, log)
             after = store_counts(store)
             log(f"After:  {after}")
             if (before["items"], before["events"]) != (after["items"], after["events"]):
                 log("ERROR: item or event count changed. Restore the backup.")
                 return 1
-            log(f"High-impact events: {before['high_impact_events']} -> "
-                f"{after['high_impact_events']}")
         return 0
     finally:
         if have_lock:

@@ -6,7 +6,7 @@ and horizon: n (out-of-sample events), hit rate, mean return when following the 
 sign, Welch t-stat and `proven` (n >= 30 events on >= 250 distinct trading days, |t| >= 2,
 hit rate > 0.5; see
 `model.score_predictions`). A per-category summary shows which event categories move which
-targets (input for the high-impact `market_moving` hook).
+targets (`market_moving` in results.json).
 
 Side effects (all under data/cache/news/model/):
 * reactions.parquet: cache of the reaction table, only rows with a known return (raw or
@@ -59,6 +59,7 @@ from stock_advisor.news.model import (
 )
 from stock_advisor.news.reactions import HORIZONS, PriceLoader, build_reaction_table
 from stock_advisor.news.settings import DEFAULT_DB_PATH, NEWS_CACHE_DIR
+from stock_advisor.news.store import NewsStore
 from stock_advisor.news.window import HOLD_HORIZON, evaluate_window_rule, window_cases
 
 MODEL_CACHE_DIR = NEWS_CACHE_DIR / "model"
@@ -73,7 +74,7 @@ RESULTS_VERSION = 2  # 2: adds n_days / min_days; a version 1 file is read as "n
 # Cached reactions for events newer than this are rebuilt on every run, because their later
 # horizons (up to the 10th close, about two weeks) may not have had prices yet.
 REFRESH_DAYS = 21
-# Indices whose moves define a "market-moving" category (the high-impact hook in events.py).
+# Indices whose moves define a "market-moving" category in the per-category summary.
 MARKET_INDICES = ("^HSI", "^GSPC")
 
 ReactionBuilder = Callable[[Iterable[object], Sequence[str], PriceLoader], pd.DataFrame]
@@ -86,8 +87,11 @@ class ReadOnlyStore:
     """Read-only view of the news SQLite file.
 
     `NewsStore` creates tables on open, which writes; this opens with mode=ro instead, so the
-    backfill writing the same file is never blocked. `load_event_records` only needs `_conn`.
+    backfill writing the same file is never blocked. `load_event_records` needs `_conn` and
+    `severe_event_ids` (a read-only query, borrowed from `NewsStore`).
     """
+
+    severe_event_ids = NewsStore.severe_event_ids
 
     def __init__(self, path: Path) -> None:
         path = Path(path)

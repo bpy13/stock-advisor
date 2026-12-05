@@ -1,4 +1,4 @@
-"""Fetch the full text of an article, only for high-impact events (decision 2026-10-27).
+"""Fetch the full text of an article, only for severe events (decision 2026-10-27).
 
 Rules (decisions 2026-10-27: official access only, skip paywalled articles):
 - paywalled domains in PAYWALL_DOMAINS are never requested;

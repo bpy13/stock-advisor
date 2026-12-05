@@ -1,11 +1,13 @@
-"""Telegram alerts for new high-impact news events (plan Task 5.4).
+"""Telegram alerts for new severe news events (plan Task 5.4).
 
     python -m stock_advisor.news.notify --setup   # find the chat id from the bot's latest message
     python -m stock_advisor.news.notify --test    # send one test message
 
 `news_cli --watch` builds a `TelegramNotifier` and passes it as `on_new_events`.
 
-Alert rule (decision 2026-10-27): the event is high-impact (the watcher only passes those) and
+Alert rule (decision 2026-10-27; Task 8.2 replaced the old FinBERT flag with Claude labels): the
+event is severe, meaning a member story is labelled relevant with severity 3 (the watcher only
+passes those; a story without a label is not severe), and
 at least one target (a holding, ^HSI or ^GSPC) has a predicted 1-day move of 1.5% or more. Alerts
 run 24/7. Only the headline and link are sent, never an item summary (Guardian terms).
 
@@ -89,7 +91,7 @@ def format_alert(analysis: EventAnalysis, targets: Optional[Sequence[str]] = Non
     head = []
     if unproven:
         head.append("⚠ unproven")  # warning sign
-    head.append(f"{analysis.category or 'uncategorized'} - high-impact event")
+    head.append(f"{analysis.category or 'uncategorized'} - severe event")
     head.append(analysis.title)
     if analysis.link:
         head.append(analysis.link)
@@ -221,7 +223,7 @@ class TelegramNotifier:
         sent, suppressed = 0, 0
         for analysis in analyses:
             targets = strong_targets(analysis, self.threshold_pct)
-            if not (analysis.high_impact and targets):
+            if not (analysis.severe and targets):
                 continue
             if self.store.alert_handled(analysis.event_id):
                 continue

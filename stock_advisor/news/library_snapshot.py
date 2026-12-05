@@ -8,7 +8,7 @@ it) and the dashboard maps it read-only:
     <NEWS_CACHE_DIR>/model/library/LATEST            name of the current snapshot folder
     <NEWS_CACHE_DIR>/model/library/<name>/matrix.npy float32, unit length, one row per event
     <NEWS_CACHE_DIR>/model/library/<name>/meta.parquet id, time_ns, category, title, tone,
-                                                    n_sources, high_impact (same row order)
+                                                    n_sources, severe (same row order)
 
 `SnapshotLibrary` answers the questions `EventLibrary` answers for analysis (analog search,
 lookups by id), but holds no Python object per event: rows are built on request. It is read-only.
@@ -34,7 +34,7 @@ from stock_advisor.news.model import EventLibrary, EventRecord
 logger = logging.getLogger(__name__)
 
 SNAPSHOT_FORMAT = 1
-_COLUMNS = ["id", "time_ns", "category", "title", "tone", "n_sources", "high_impact"]
+_COLUMNS = ["id", "time_ns", "category", "title", "tone", "n_sources", "severe"]
 
 
 def snapshot_root() -> Path:
@@ -63,9 +63,10 @@ def build_snapshot(store, root: Optional[Path] = None, keep: int = 1) -> Path:
     folder = root / name
     folder.mkdir()
     rows = conn.execute(
-        "SELECT e.id, e.started_at, e.category, e.title, e.n_sources, e.high_impact, "
+        "SELECT e.id, e.started_at, e.category, e.title, e.n_sources, "
         "s.embedding, s.tone FROM events e JOIN scores s ON s.event_id = e.id "
         "WHERE s.embedding IS NOT NULL ORDER BY e.started_at, e.id")
+    severe = store.severe_event_ids()
     matrix = None
     meta = {c: [] for c in _COLUMNS}
     count = 0
@@ -89,7 +90,7 @@ def build_snapshot(store, root: Optional[Path] = None, keep: int = 1) -> Path:
         meta["title"].append(current["title"] or "")
         meta["tone"].append(float(np.mean(tones)) if tones else 0.0)
         meta["n_sources"].append(int(current["n_sources"] or 1))
-        meta["high_impact"].append(bool(current["high_impact"]))
+        meta["severe"].append(current["id"] in severe)
         count += 1
 
     for row in rows:
@@ -162,7 +163,7 @@ class _LazyEvents:
             started_at=pd.Timestamp(int(c["time_ns"][i]), tz="UTC").to_pydatetime(),
             embedding=np.asarray(self._matrix[i]), category=c["category"][i],
             tone=float(c["tone"][i]), n_sources=int(c["n_sources"][i]),
-            high_impact=bool(c["high_impact"][i]), title=c["title"][i],
+            severe=bool(c["severe"][i]), title=c["title"][i],
         )
 
     def __iter__(self):
@@ -193,7 +194,10 @@ class SnapshotLibrary(EventLibrary):
             raise ValueError(f"unknown snapshot format {manifest.get('format')!r}")
         super().__init__((), **({} if k is None else {"k": k}))
         matrix = np.load(folder / "matrix.npy", mmap_mode="r")
-        meta = pd.read_parquet(folder / "meta.parquet", columns=_COLUMNS)
+        meta = pd.read_parquet(folder / "meta.parquet")
+        if "severe" not in meta:  # a snapshot from before Task 8.2, until the nightly rebuild
+            meta["severe"] = False
+        meta = meta[_COLUMNS]
         if matrix.shape[0] != manifest["n"] or len(meta) != manifest["n"]:
             raise ValueError("snapshot files disagree about the event count")
         self.folder = folder

@@ -334,7 +334,6 @@ def categorize_pending(store, limit: Optional[int] = None, since=None) -> int:
         return 0
     vectors = np.vstack([embedding_from_bytes(emb) for _, emb in rows])
     labels = categorize([item.title for item, _ in rows], embeddings=vectors)
-    # set_category, not update_scores: update_scores would reset high_impact to 0.
     for (item, _), label in zip(rows, labels):
         store.set_category(item.id, label)
     return len(rows)

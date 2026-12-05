@@ -129,7 +129,7 @@ class EventAnalysis:
     category: Optional[str]
     title: str
     link: str
-    high_impact: bool
+    severe: bool  # a member story is labelled relevant with severity 3
     n_items: int
     n_sources: int
     sources: List[str] = field(default_factory=list)
@@ -371,17 +371,17 @@ class NewsAnalyzer:
 
     # -- events ----------------------------------------------------------------------------------
 
-    def recent_events(self, hours: float = 24, high_impact_only: bool = False) -> List[Event]:
+    def recent_events(self, hours: float = 24, severe_only: bool = False) -> List[Event]:
         """Stored events that started in the last `hours`, newest first."""
         start = ensure_utc(self.clock()) - timedelta(hours=hours)
-        events = self.store.query_events(start=start, high_impact_only=high_impact_only)
+        events = self.store.query_events(start=start, severe_only=severe_only)
         return sorted(events, key=lambda e: (e.started_at, e.id), reverse=True)
 
-    def analyze_recent(self, hours: float = 24, high_impact_only: bool = False,
+    def analyze_recent(self, hours: float = 24, severe_only: bool = False,
                        limit: Optional[int] = None) -> List[EventAnalysis]:
-        """Analyses of recent events: high-impact first, then by number of sources, then newest."""
-        events = self.recent_events(hours, high_impact_only)
-        events.sort(key=lambda e: (e.high_impact, e.n_sources, e.started_at), reverse=True)
+        """Analyses of recent events: severe first, then by number of sources, then newest."""
+        events = self.recent_events(hours, severe_only)
+        events.sort(key=lambda e: (e.severe, e.n_sources, e.started_at), reverse=True)
         if limit is not None:
             events = events[:limit]
         return self.analyze_events(events)
@@ -415,7 +415,7 @@ class NewsAnalyzer:
         sources = sorted({source_key(i.source, i.url, i.summary) for i in items})
         analysis = EventAnalysis(
             event_id=event.id, started_at=event.started_at, category=event.category,
-            title=event.title, link=lead_link, high_impact=event.high_impact,
+            title=event.title, link=lead_link, severe=event.severe,
             n_items=event.n_items, n_sources=event.n_sources, sources=sources,
             headlines=headlines,
         )
@@ -515,8 +515,7 @@ def _recent_unscored(store, since: datetime, limit: int) -> List[NewsItem]:
     return [_row_to_item(r) for r in rows]
 
 
-def process_new(store, since: datetime, finbert=None, embedder=None,
-                market_moving: Iterable[str] = (), batch_size: int = 64,
+def process_new(store, since: datetime, finbert=None, embedder=None, batch_size: int = 64,
                 limit: int = 2000) -> ProcessResult:
     """Score the unscored items since `since`, categorize, then cluster into events.
 
@@ -548,7 +547,7 @@ def process_new(store, since: datetime, finbert=None, embedder=None,
             ))
         result.scored += len(chunk)
     result.categorized = categorize_pending(store, since=since)
-    result.clustered = cluster_pending(store, market_moving=tuple(market_moving), since=since)
+    result.clustered = cluster_pending(store, since=since)
     return result
 
 

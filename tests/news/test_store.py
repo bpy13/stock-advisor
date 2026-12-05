@@ -9,9 +9,10 @@ import pytest
 import requests
 
 from stock_advisor.news import settings
+from stock_advisor.news.label import PROMPT_VERSION
 from stock_advisor.news.models import Event, ItemScore, NewsItem, make_item_id
 from stock_advisor.news.sources import NewsSource, PoliteSession
-from stock_advisor.news.store import NewsStore
+from stock_advisor.news.store import RETIRED_COLUMN, NewsStore
 
 T0 = datetime(2024, 3, 1, 12, 0, tzinfo=timezone.utc)
 
@@ -133,19 +134,16 @@ def test_update_scores_and_unscored(store):
     score = store.get_score(a.id)
     assert score.tone == pytest.approx(-0.6)
     assert score.category is None
-    assert score.high_impact is False
 
     # A later step fills other fields without wiping the tone.
     store.update_scores(
-        ItemScore(a.id, category="war_conflict", embedding=b"\x00\x01", event_id="e1",
-                  high_impact=True)
+        ItemScore(a.id, category="war_conflict", embedding=b"\x00\x01", event_id="e1")
     )
     score = store.get_score(a.id)
     assert score.tone == pytest.approx(-0.6)
     assert score.category == "war_conflict"
     assert score.embedding == b"\x00\x01"
     assert score.event_id == "e1"
-    assert score.high_impact is True
     assert [i.id for i in store.items_for_event("e1")] == [a.id]
     assert store.get_score("missing") is None
 
@@ -153,7 +151,7 @@ def test_update_scores_and_unscored(store):
 def test_items_awaiting_category_and_set_category(store):
     a, b, c = _item(title="a"), _item(title="b", minutes=1), _item(title="c", minutes=2)
     store.add_items([a, b, c])
-    store.update_scores(ItemScore(a.id, embedding=b"\x01", high_impact=True))
+    store.update_scores(ItemScore(a.id, embedding=b"\x01"))
     store.update_scores(ItemScore(b.id, embedding=b"\x02", category="other"))
     store.update_scores(ItemScore(c.id, tone=0.1))  # no embedding
 
@@ -164,7 +162,6 @@ def test_items_awaiting_category_and_set_category(store):
     store.set_category(a.id, "war_conflict")
     score = store.get_score(a.id)
     assert score.category == "war_conflict"
-    assert score.high_impact is True  # untouched
     assert score.embedding == b"\x01"
     assert store.items_awaiting_category() == []
 
@@ -175,8 +172,7 @@ def test_categorized_chunk_pages_and_set_categories(store):
     for n, it in enumerate(items):
         category = None if n == 4 else "other"
         emb = None if n == 3 else bytes([n])
-        store.update_scores(ItemScore(it.id, category=category, embedding=emb, event_id="e1",
-                                      high_impact=True))
+        store.update_scores(ItemScore(it.id, category=category, embedding=emb, event_id="e1"))
     # Rows 3 (no embedding) and 4 (no category) are left out.
     seen, after = [], ""
     while True:
@@ -192,23 +188,80 @@ def test_categorized_chunk_pages_and_set_categories(store):
     store.set_categories([(items[0].id, "war_conflict"), (items[1].id, "terrorism")])
     assert store.get_score(items[0].id).category == "war_conflict"
     assert store.get_score(items[1].id).category == "terrorism"
-    assert store.get_score(items[0].id).high_impact is True  # untouched
     store.set_categories([])  # no-op
+
+
+def _label(store, item_id, relevant=True, severity=3, version=PROMPT_VERSION, status_ok=True):
+    label = {"relevant": relevant, "event_type": "other", "novelty": "new", "severity": severity}
+    store.add_label(item_id, version, "haiku", label if status_ok else None, 10, 5, 0.0, T0)
 
 
 def test_events_roundtrip_and_query(store):
     e1 = Event(id="e1", started_at=T0, category="war_conflict", title="War", n_items=3,
-               n_sources=2, high_impact=True)
+               n_sources=2)
     e2 = Event(id="e2", started_at=T0 + timedelta(days=1), category="other")
     store.upsert_event(e1)
     store.upsert_event(e2)
     assert store.get_event("e1") == e1
     assert [e.id for e in store.query_events()] == ["e1", "e2"]
     assert [e.id for e in store.query_events(start=T0 + timedelta(hours=1))] == ["e2"]
-    assert [e.id for e in store.query_events(high_impact_only=True)] == ["e1"]
+    assert store.query_events(severe_only=True) == []  # no labels: nothing is severe
+    # One member labelled relevant with severity 3 makes e1 severe.
+    item = _item()
+    store.add_items([item])
+    store.update_scores(ItemScore(item.id, event_id="e1"))
+    _label(store, item.id)
+    e1.severe = True
+    assert store.get_event("e1") == e1
+    assert [e.id for e in store.query_events(severe_only=True)] == ["e1"]
+    assert store.severe_event_ids() == {"e1"}
     e1.n_items = 5
     store.upsert_event(e1)
     assert store.get_event("e1").n_items == 5
+
+
+@pytest.mark.parametrize("relevant, severity, version, status_ok", [
+    (False, 3, PROMPT_VERSION, True),  # not relevant
+    (True, 2, PROMPT_VERSION, True),  # severity below 3
+    (True, 3, "v0-old", True),  # an older prompt version
+    (True, 3, PROMPT_VERSION, False),  # an error row
+])
+def test_an_event_is_severe_only_with_a_current_relevant_severity_3_label(
+        store, relevant, severity, version, status_ok):
+    store.upsert_event(Event(id="e1", started_at=T0))
+    item = _item()
+    store.add_items([item])
+    store.update_scores(ItemScore(item.id, event_id="e1"))
+    _label(store, item.id, relevant, severity, version, status_ok)
+    assert not store.get_event("e1").severe
+    assert store.query_events(severe_only=True) == [] and store.severe_event_ids() == set()
+
+
+def test_a_database_with_the_retired_columns_still_works(tmp_path):
+    """Databases from before Task 8.2 keep the columns; the store neither reads nor drops them."""
+    import sqlite3
+
+    path = tmp_path / "news.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "CREATE TABLE scores (item_id TEXT PRIMARY KEY, tone_pos REAL, tone_neg REAL, "
+        "tone_neu REAL, tone REAL, category TEXT, embedding BLOB, event_id TEXT, "
+        f"{RETIRED_COLUMN} INTEGER NOT NULL DEFAULT 0);"
+        "CREATE TABLE events (id TEXT PRIMARY KEY, started_at TEXT NOT NULL, category TEXT, "
+        "title TEXT NOT NULL DEFAULT '', n_items INTEGER NOT NULL DEFAULT 0, "
+        f"n_sources INTEGER NOT NULL DEFAULT 0, {RETIRED_COLUMN} INTEGER NOT NULL DEFAULT 0);"
+        "INSERT INTO events VALUES ('old', '2024-03-01T12:00:00.000000+00:00', 'other', 't', 1, 1, 1);"
+    )
+    conn.close()
+    with NewsStore(path) as store:
+        assert not store.get_event("old").severe  # the old flag is not read
+        store.upsert_event(Event(id="e2", started_at=T0))
+        item = _item()
+        store.add_items([item])
+        store.update_scores(ItemScore(item.id, event_id="e2", tone=0.1))
+        assert [e.id for e in store.query_events()] == ["e2", "old"]  # same time: id order
+        columns = {r[1] for r in store._conn.execute("PRAGMA table_info(events)")}
+    assert RETIRED_COLUMN in columns
 
 
 def test_set_body(store):

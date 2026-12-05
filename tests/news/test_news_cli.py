@@ -24,6 +24,7 @@ from tests.news.test_analysis import (
     FakeFinBert,
     add_event,
     fit_and_save,
+    label_severe,
     past_history,
 )
 
@@ -73,7 +74,7 @@ def test_report_with_history_shows_everything(tmp_path):
     reactions = seed_store(db)
     code, text = run_cli(db, [], reactions)
     assert code == 0
-    assert "war_conflict" in text and "HIGH IMPACT" in text
+    assert "war_conflict" in text and "SEVERE" in text
     assert "Missiles hit port city" in text and "https://guardian.test/a" in text
     assert "HIDDEN-SUMMARY" not in text  # Guardian: headline and link only
     assert "sources: guardian" in text
@@ -160,9 +161,9 @@ def test_collect_scores_and_shows_new_event(tmp_path, war_centroids):
     assert "Border clash escalates" in text and "war_conflict" in text
 
 
-def test_watch_prints_only_new_high_impact_events_and_calls_the_hook(tmp_path, war_centroids):
+def test_watch_prints_only_new_severe_events_and_calls_the_hook(tmp_path, war_centroids):
     db = tmp_path / "news.db"
-    seed_store(db, with_history=False)  # one high-impact event already known
+    seed_store(db, with_history=False)  # one severe event already known
     source = FakeSource("fake")
     sources = A.WatchSources(fast=[source], slow=[FakeSource("slow")])
     sleeps, hooked = [], []
@@ -171,17 +172,19 @@ def test_watch_prints_only_new_high_impact_events_and_calls_the_hook(tmp_path, w
         sleeps.append(seconds)
         if len(sleeps) == 1:  # between cycles 1 and 2 a story breaks
             source.items = [fresh_item(1), fresh_item(2), fresh_item(3)]
+            with NewsStore(db) as store:  # ... and one of its stories is labelled severity 3
+                label_severe(store, source.items[0].id)
 
     code, text = run_cli(db, ["--watch"], None, sources=sources, finbert=FakeFinBert(),
                          embedder=FakeEmbedder(), sleep=sleeper, max_cycles=3, background_slow=False,
                          on_new_events=lambda analyses: hooked.append(list(analyses)))
     assert code == 0
-    assert "1 high-impact events already known" in text
+    assert "1 severe events already known" in text
     assert text.count("Border clash escalates") >= 1
-    assert text.count("HIGH IMPACT") == 1  # the event known before the watch is not printed
+    assert text.count("SEVERE") == 1  # the event known before the watch is not printed
     assert "  Missiles hit port city\n" not in text
     assert len(hooked) == 1 and len(hooked[0]) == 1  # one call, one new event, cycle 3 repeats nothing
-    assert hooked[0][0].high_impact
+    assert hooked[0][0].severe
     assert sleeps and all(s >= 1 for s in sleeps)
 
 
@@ -253,6 +256,8 @@ def test_watch_survives_a_failing_cycle_and_a_failing_hook(tmp_path, war_centroi
     db = tmp_path / "news.db"
     seed_store(db, with_history=False)
     source = FakeSource("fake", [fresh_item(1), fresh_item(2), fresh_item(3)])
+    with NewsStore(db) as store:  # one story of the new event is labelled severity 3
+        label_severe(store, source.items[0].id)
     sources = A.WatchSources(fast=[source])
     calls = {"n": 0}
 

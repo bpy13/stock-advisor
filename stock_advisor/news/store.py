@@ -14,6 +14,13 @@ from stock_advisor.news.settings import DEFAULT_DB_PATH
 # Fixed-width UTC text so that string order equals time order in SQL comparisons.
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%f+00:00"
 
+# Migration note (Task 8.2, 2026-12-05): scores and events had a column `high_impact` (a FinBERT
+# tone and source-count rule). Claude labels replace it: an event is severe when a member story
+# has a label "relevant" with severity 3 (`SEVERE_EVENT_SQL`). Databases created before keep the
+# column; nothing reads or writes it any more, and no column or row is dropped. New inserts leave
+# it at its default 0.
+RETIRED_COLUMN = "high_impact"  # in scores and events of older databases; unread
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
     id TEXT PRIMARY KEY,
@@ -39,8 +46,7 @@ CREATE TABLE IF NOT EXISTS scores (
     tone REAL,
     category TEXT,
     embedding BLOB,
-    event_id TEXT,
-    high_impact INTEGER NOT NULL DEFAULT 0
+    event_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_scores_event ON scores (event_id);
 
@@ -50,8 +56,7 @@ CREATE TABLE IF NOT EXISTS events (
     category TEXT,
     title TEXT NOT NULL DEFAULT '',
     n_items INTEGER NOT NULL DEFAULT 0,
-    n_sources INTEGER NOT NULL DEFAULT 0,
-    high_impact INTEGER NOT NULL DEFAULT 0
+    n_sources INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_events_time ON events (started_at);
 
@@ -136,6 +141,21 @@ def _from_text(text: str) -> datetime:
     return datetime.strptime(text, _TIME_FORMAT).replace(tzinfo=timezone.utc)
 
 
+# True for an event `e` when one of its member stories has a good label under the current prompt
+# version that says relevant and severity 3. A story without a label counts as not severe.
+SEVERE_EVENT_SQL = (
+    "EXISTS (SELECT 1 FROM scores sv JOIN labels lv ON lv.item_id = sv.item_id "
+    "WHERE sv.event_id = e.id AND lv.prompt_version = ? AND lv.status = 'ok' "
+    "AND lv.relevant = 1 AND lv.severity = 3)"
+)
+
+
+def _prompt_version() -> str:
+    from stock_advisor.news.label import PROMPT_VERSION  # label.py imports this module
+
+    return PROMPT_VERSION
+
+
 def _row_to_item(row: sqlite3.Row) -> NewsItem:
     return NewsItem(
         id=row["id"],
@@ -162,7 +182,6 @@ def _row_to_score(row: sqlite3.Row) -> ItemScore:
         category=row["category"],
         embedding=row["embedding"],
         event_id=row["event_id"],
-        high_impact=bool(row["high_impact"]),
     )
 
 
@@ -174,7 +193,7 @@ def _row_to_event(row: sqlite3.Row) -> Event:
         title=row["title"],
         n_items=row["n_items"],
         n_sources=row["n_sources"],
-        high_impact=bool(row["high_impact"]),
+        severe=bool(row["severe"]),
     )
 
 
@@ -614,11 +633,6 @@ class NewsStore:
                         f"UPDATE scores SET {column} = ? WHERE item_id = ?",
                         (value, score.item_id),
                     )
-            # high_impact is a plain bool, so it always overwrites.
-            self._conn.execute(
-                "UPDATE scores SET high_impact = ? WHERE item_id = ?",
-                (int(score.high_impact), score.item_id),
-            )
 
     def get_score(self, item_id: str) -> Optional[ItemScore]:
         row = self._conn.execute(
@@ -678,7 +692,7 @@ class NewsStore:
         return [tuple(r) for r in rows]
 
     def set_categories(self, pairs: Iterable[Tuple[str, str]]) -> None:
-        """Set the category of many score rows in one transaction. high_impact is left alone."""
+        """Set the category of many score rows in one transaction."""
         with self._conn:
             self._conn.executemany(
                 "UPDATE scores SET category = ? WHERE item_id = ?",
@@ -686,7 +700,7 @@ class NewsStore:
             )
 
     def set_category(self, item_id: str, category: str) -> None:
-        """Set only the category of an existing score row. high_impact is left alone."""
+        """Set only the category of an existing score row."""
         with self._conn:
             self._conn.execute(
                 "UPDATE scores SET category = ? WHERE item_id = ?", (category, item_id)
@@ -706,8 +720,8 @@ class NewsStore:
         with self._conn:
             self._conn.execute(
                 "INSERT OR REPLACE INTO events "
-                "(id, started_at, category, title, n_items, n_sources, high_impact) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "(id, started_at, category, title, n_items, n_sources) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     event.id,
                     _to_text(event.started_at),
@@ -715,31 +729,45 @@ class NewsStore:
                     event.title,
                     event.n_items,
                     event.n_sources,
-                    int(event.high_impact),
                 ),
             )
 
     def get_event(self, event_id: str) -> Optional[Event]:
-        row = self._conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        row = self._conn.execute(
+            f"SELECT e.*, {SEVERE_EVENT_SQL} AS severe FROM events e WHERE e.id = ?",
+            (_prompt_version(), event_id),
+        ).fetchone()
         return _row_to_event(row) if row else None
+
+    def severe_event_ids(self) -> set:
+        """Ids of every severe event (see `SEVERE_EVENT_SQL`), in one pass over the labels."""
+        rows = self._conn.execute(
+            "SELECT DISTINCT s.event_id FROM labels l JOIN scores s ON s.item_id = l.item_id "
+            "WHERE l.prompt_version = ? AND l.status = 'ok' AND l.relevant = 1 "
+            "AND l.severity = 3 AND s.event_id IS NOT NULL",
+            (_prompt_version(),),
+        )
+        return {r[0] for r in rows}
 
     def query_events(
         self,
         start: Optional[datetime] = None,
         end: Optional[datetime] = None,
-        high_impact_only: bool = False,
+        severe_only: bool = False,
     ) -> List[Event]:
-        clauses, params = [], []
+        """Events with start <= started_at < end, oldest first; `severe_only` keeps severe ones."""
+        clauses, params = [], [_prompt_version()]
         if start is not None:
-            clauses.append("started_at >= ?")
+            clauses.append("e.started_at >= ?")
             params.append(_to_text(start))
         if end is not None:
-            clauses.append("started_at < ?")
+            clauses.append("e.started_at < ?")
             params.append(_to_text(end))
-        if high_impact_only:
-            clauses.append("high_impact = 1")
-        sql = "SELECT * FROM events"
+        sql = f"SELECT * FROM (SELECT e.*, {SEVERE_EVENT_SQL} AS severe FROM events e"
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
+        sql += ")"
+        if severe_only:
+            sql += " WHERE severe"
         sql += " ORDER BY started_at, id"
         return [_row_to_event(r) for r in self._conn.execute(sql, params)]

@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from stock_advisor.news import model as M
+from stock_advisor.news.label import PROMPT_VERSION
 from stock_advisor.news.model import EventLibrary, EventRecord, NewsModel
 from stock_advisor.news.models import Event, ItemScore, NewsItem
 from stock_advisor.news.scoring import embedding_to_bytes
@@ -32,7 +33,7 @@ def make_events(n: int, seed: int, years: int = 8) -> list[EventRecord]:
             id=f"ev{i:05d}", started_at=START + timedelta(seconds=float(off)),
             embedding=(centroids[cat] + 0.6 * rng.normal(size=DIM)).astype(np.float32),
             category=cat, tone=float(rng.uniform(-1, 1)), n_sources=int(rng.integers(1, 6)),
-            high_impact=bool(rng.integers(2)), title=f"{cat} headline {i}",
+            severe=bool(rng.integers(2)), title=f"{cat} headline {i}",
         ))
     return events
 
@@ -421,14 +422,18 @@ def test_load_event_records_from_store(tmp_path):
     for item, vec, tone, event_id in zip(items, vecs, (0.2, -0.4, 0.5), ("e1", "e1", "e2")):
         store.update_scores(ItemScore(item.id, tone=tone, embedding=embedding_to_bytes(vec),
                                       event_id=event_id))
-    store.upsert_event(Event("e1", t0, "war_conflict", "headline 0", 2, 2, True))
-    store.upsert_event(Event("e2", t0 + timedelta(hours=1), "other", "headline 2", 1, 1, False))
+    store.upsert_event(Event("e1", t0, "war_conflict", "headline 0", 2, 2))
+    store.upsert_event(Event("e2", t0 + timedelta(hours=1), "other", "headline 2", 1, 1))
+    # e1 is severe through its second story's label; e2's story is labelled severity 2.
+    for item, severity in ((items[1], 3), (items[2], 2)):
+        store.add_label(item.id, PROMPT_VERSION, "haiku", {"relevant": True, "event_type": "other",
+                        "novelty": "new", "severity": severity}, 10, 5, 0.0, t0)
     records = M.load_event_records(store)
     store.close()
     assert [r.id for r in records] == ["e1", "e2"]
     np.testing.assert_allclose(records[0].embedding, [1, 1, 0, 0])
     assert records[0].tone == pytest.approx(-0.1)
-    assert records[0].n_sources == 2 and records[0].high_impact
+    assert records[0].n_sources == 2 and records[0].severe and not records[1].severe
     assert records[1].category == "other" and records[1].tone == pytest.approx(0.5)
     later = M.load_event_records(NewsStore(tmp_path / "news.db"),
                                  start=t0 + timedelta(minutes=30))

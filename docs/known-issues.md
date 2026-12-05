@@ -79,9 +79,15 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Category thresholds are untuned.** The strong (0.50) and minimum (0.30) match thresholds and
   the seed phrases were set on a small sample. Some borderline headlines land in the wrong
   category.
-- **The high-impact share is high.** About one event in five is flagged on the live sample,
-  mostly lone headlines with strong tone, and financial_crisis is over-assigned. The alert rule
-  adds a second filter (predicted move of at least 1.5%).
+- **Severe events are rare.** Since Task 8.2 an event is severe only when a member story has a
+  Claude label "relevant" with severity 3 (the old FinBERT tone and source-count flag is gone).
+  Stories that are not linked to a holding or driver are never labelled, so their events are
+  never severe. Checked 2026-12-05: 13 severe events of 7,722 in 7 days (the old flag marked
+  974). Alerts, the 11:00 digest's market lines and article-body fetches follow this rule.
+- **The first severe-event lookup is slow on a cold disk.** `NewsStore.severe_event_ids` took
+  24 s on the first run after a while and 0.3 s once the 6 GB `news.db` pages were cached.
+- **Snapshots from before Task 8.2 have no `severe` column.** `load_snapshot` then treats every
+  event as not severe until the 02:00 backfill writes a new snapshot.
 - **Syndicated copies** of one wire story inflate the source count of an event.
 - **Small effects.** Most news is priced in within seconds, so many predictions will stay
   `unproven`. That is the honest result, not a bug.

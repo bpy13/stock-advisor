@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from tg_bot import Outbox
 
 from stock_advisor.news import digest
+from stock_advisor.news.label import PROMPT_VERSION
 from stock_advisor.news.models import Event, ItemScore, NewsItem
 from stock_advisor.news.store import NewsStore
 
@@ -42,9 +43,11 @@ def make_store(tmp_path):
     add(store, "Shared by Brian", ["0700.HK"], 2, source="research_inbox")
     war = add(store, "Oil jumps on war news", [], 2, source="guardian")
     store.upsert_event(Event(id="e1", started_at=war.published_at, category="war",
-                             title="Oil jumps on war news", n_items=1, n_sources=1,
-                             high_impact=True))
-    store.update_scores(ItemScore(item_id=war.id, event_id="e1", high_impact=True))
+                             title="Oil jumps on war news", n_items=1, n_sources=1))
+    store.update_scores(ItemScore(item_id=war.id, event_id="e1"))
+    # The labeller rated the war story relevant, severity 3, so its event is market news.
+    store.add_label(war.id, PROMPT_VERSION, "haiku", {"relevant": True, "event_type": "other",
+                    "novelty": "new", "severity": 3}, 10, 5, 0.0, war.published_at)
     return store
 
 

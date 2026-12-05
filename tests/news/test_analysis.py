@@ -12,6 +12,7 @@ import pytest
 
 from stock_advisor.news import analysis as A
 from stock_advisor.news import categories
+from stock_advisor.news.label import PROMPT_VERSION
 from stock_advisor.news.model import (
     EventLibrary,
     NewsModel,
@@ -32,9 +33,15 @@ def unit(vec) -> np.ndarray:
     return vec / np.linalg.norm(vec)
 
 
+def label_severe(store, item_id: str) -> None:
+    store.add_label(item_id, PROMPT_VERSION, "haiku", {"relevant": True, "event_type": "other",
+                    "novelty": "new", "severity": 3}, 10, 5, 0.0, NOW)
+
+
 def add_event(store, ident: str, when: datetime, vector, category="war_conflict",
-              title=None, source="rss", url=None, summary="", n_items=3, high_impact=True):
-    """One event with `n_items` stored headlines that all carry `vector`."""
+              title=None, source="rss", url=None, summary="", n_items=3, severe=True):
+    """One event with `n_items` stored headlines that all carry `vector`. When `severe`, the
+    first headline gets a label: relevant, severity 3."""
     title = title or f"{category} headline {ident}"
     for k in range(n_items):
         item = NewsItem(source=source, published_at=when + timedelta(minutes=k),
@@ -44,9 +51,10 @@ def add_event(store, ident: str, when: datetime, vector, category="war_conflict"
         store.update_scores(ItemScore(
             item_id=item.id, tone=-0.7, tone_pos=0.1, tone_neg=0.8, tone_neu=0.1,
             category=category, embedding=embedding_to_bytes(unit(vector)),
-            event_id=f"ev_{ident}", high_impact=high_impact))
-    store.upsert_event(Event(f"ev_{ident}", when, category, title, n_items, min(n_items, 3),
-                             high_impact))
+            event_id=f"ev_{ident}"))
+        if severe and k == 0:
+            label_severe(store, item.id)
+    store.upsert_event(Event(f"ev_{ident}", when, category, title, n_items, min(n_items, 3)))
     return f"ev_{ident}"
 
 
@@ -60,7 +68,7 @@ def past_history(store, n=45, seed=0):
         when = NOW - timedelta(days=700 - 12 * i)
         vec = (war if is_war else calm) + 0.05 * rng.normal(size=DIM)
         ev = add_event(store, f"p{i}", when, vec, "war_conflict" if is_war else "other",
-                       high_impact=is_war)
+                       severe=is_war)
         for target in ("^GSPC", "^HSI"):
             for horizon, size in (("1d", -0.03), ("1h", -0.01), ("1m", -0.002)):
                 value = (size if is_war else 0.0) + rng.normal(0, 0.001)
@@ -177,12 +185,12 @@ def test_guardian_summary_never_reaches_the_analysis(store, tmp_path):
 
 def test_old_events_and_ordering(store, tmp_path):
     add_event(store, "old", NOW - timedelta(hours=30), np.ones(DIM))
-    add_event(store, "quiet", NOW - timedelta(hours=3), np.arange(1, DIM + 1), high_impact=False,
+    add_event(store, "quiet", NOW - timedelta(hours=3), np.arange(1, DIM + 1), severe=False,
               n_items=1)
     add_event(store, "big", NOW - timedelta(hours=5), np.arange(DIM, 0, -1))
     analyzer = analyzer_for(store, tmp_path)
     assert [a.event_id for a in analyzer.analyze_recent(24)] == ["ev_big", "ev_quiet"]
-    assert [a.event_id for a in analyzer.analyze_recent(24, high_impact_only=True)] == ["ev_big"]
+    assert [a.event_id for a in analyzer.analyze_recent(24, severe_only=True)] == ["ev_big"]
     assert [a.event_id for a in analyzer.analyze_recent(24, limit=1)] == ["ev_big"]
 
 

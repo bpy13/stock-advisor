@@ -72,10 +72,10 @@ def outlook(target, move, proven=True):
     return o
 
 
-def make_analysis(event_id="e1", move=-0.02, proven=False, high=True, spare=0.001):
+def make_analysis(event_id="e1", move=-0.02, proven=False, severe=True, spare=0.001):
     a = EventAnalysis(
         event_id=event_id, started_at=NOW, category="war", title="Missiles hit port <city> & more",
-        link="https://www.theguardian.com/world/x", high_impact=high, n_items=3, n_sources=2,
+        link="https://www.theguardian.com/world/x", severe=severe, n_items=3, n_sources=2,
         sources=["guardian", "rss:BBC World"])
     a.outlooks = {"^GSPC": outlook("^GSPC", move, proven), "^HSI": outlook("^HSI", spare, proven)}
     return a
@@ -145,10 +145,10 @@ def test_dedup_survives_a_restart(store):
     assert len(api.calls) == 1
 
 
-def test_weak_or_not_high_impact_events_are_skipped(store):
+def test_weak_or_not_severe_events_are_skipped(store):
     api = FakeApi()
     n = notifier(store, api)
-    n([make_analysis("weak", move=-0.005), make_analysis("low", high=False)])
+    n([make_analysis("weak", move=-0.005), make_analysis("low", severe=False)])
     assert api.calls == []
 
 

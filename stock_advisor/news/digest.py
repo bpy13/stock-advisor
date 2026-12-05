@@ -1,7 +1,7 @@
 """Morning news digest for Telegram (plan requests.md, Task R8).
 
 One plain-text message a day at 11:00 Hong Kong time: first stories on Brian's holdings and
-watchlist, then the main market news (high-impact events). Only a few highlights (at most
+watchlist, then the main market news (severe events: a story labelled relevant, severity 3). Only a few highlights (at most
 `MAX_LINES`), no section titles and no left-out count (Task R8b). Each highlight is ticker, the
 headline as its one sentence, and the link; no item summary (Guardian terms). No LLM is used, so
 the cost is 0.
@@ -64,7 +64,7 @@ def pick_lines(store, since: datetime, until: datetime, holdings: Iterable[str],
                 per_symbol[hit[0]] = (hit[0], item.title, item.url)
 
     market = []
-    for event in sorted(store.query_events(since, until, high_impact_only=True),
+    for event in sorted(store.query_events(since, until, severe_only=True),
                         key=lambda e: (-e.n_sources, -e.n_items)):
         stories = [i for i in store.items_for_event(event.id) if i.source not in SKIP_SOURCES]
         if not stories or event.title in seen_titles:

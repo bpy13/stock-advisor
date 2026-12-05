@@ -137,7 +137,7 @@ def test_process_new_items_logs_progress_and_heartbeats(monkeypatch, caplog):
     monkeypatch.setitem(sys.modules, "stock_advisor.news.categories",
                         types.SimpleNamespace(categorize_pending=lambda s, limit: 0))
     monkeypatch.setitem(sys.modules, "stock_advisor.news.events", types.SimpleNamespace(
-        cluster_pending=lambda s: 0, fetch_high_impact_bodies=lambda s, since: 0))
+        cluster_pending=lambda s: 0, fetch_severe_bodies=lambda s, since: 0))
     monkeypatch.setattr(backfill, "processing_counts", lambda store: {
         "unscored": pending["n"], "uncategorized": 0, "unclustered": 0})
 

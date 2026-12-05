@@ -43,7 +43,7 @@ def add(store, n, title, category, event_id=None, tone=0.0, source="nyt"):
 
 
 def build(store):
-    """Event e1 (3 sources, all 'war_conflict' -> high impact) has one headline that the new
+    """Event e1 (3 sources, all 'war_conflict') has one headline that the new
     rules call 'other'. Event e2 stays as it is. One row has no category yet."""
     a = add(store, 1, "troops cross border", "war_conflict", "e1", source="nyt")
     b = add(store, 2, "why is X stock down", "war_conflict", "e1", source="guardian")
@@ -51,11 +51,10 @@ def build(store):
     d = add(store, 4, "stock rally", "other", "e2")
     e = add(store, 5, "pending", None)
     store._conn.execute(
-        "INSERT INTO events (id, started_at, category, title, n_items, n_sources, high_impact) "
-        "VALUES ('e1', ?, 'war_conflict', 't', 3, 3, 1), ('e2', ?, 'other', 't', 1, 1, 0)",
+        "INSERT INTO events (id, started_at, category, title, n_items, n_sources) "
+        "VALUES ('e1', ?, 'war_conflict', 't', 3, 3), ('e2', ?, 'other', 't', 1, 1)",
         (T0.strftime("%Y-%m-%dT%H:%M:%S.%f+00:00"),) * 2,
     )
-    store._conn.execute("UPDATE scores SET high_impact = 1 WHERE event_id = 'e1'")
     store._conn.commit()
     return a, b, c, d, e
 
@@ -72,7 +71,6 @@ def test_dry_run_writes_nothing(tmp_path):
     assert "Dry run" in text
     with NewsStore(db) as store:
         assert store.get_score(b).category == "war_conflict"
-        assert store.get_event("e1").high_impact is True
 
 
 def test_real_run_updates_changed_rows_and_events(tmp_path):
@@ -90,10 +88,8 @@ def test_real_run_updates_changed_rows_and_events(tmp_path):
         assert store.get_score(a).category == "war_conflict"
         assert store.get_score(d).category == "other"
         assert store.get_score(e).category is None  # uncategorized rows are not touched
-        # e1: majority is still war_conflict, 3 sources: stays high impact.
+        # e1: majority is still war_conflict.
         assert store.get_event("e1").category == "war_conflict"
-        assert store.get_event("e1").high_impact is True
-        assert store.get_score(a).high_impact is True
         # Row counts did not change.
         assert store.count_items() == 5
         assert len(store.query_events()) == 2
@@ -102,23 +98,22 @@ def test_real_run_updates_changed_rows_and_events(tmp_path):
     assert "After:" in "\n".join(logs)
 
 
-def test_event_flag_drops_when_majority_category_changes(tmp_path):
+def test_event_category_changes_with_the_majority(tmp_path):
     db = tmp_path / "news.db"
     with NewsStore(db) as store:
         ids = [add(store, n, "why is X stock down", "war_conflict", "e1", source=f"s{n}")
                for n in range(1, 4)]
         store._conn.execute(
-            "INSERT INTO events (id, started_at, category, title, n_items, n_sources, high_impact)"
-            " VALUES ('e1', ?, 'war_conflict', 't', 3, 3, 1)",
+            "INSERT INTO events (id, started_at, category, title, n_items, n_sources)"
+            " VALUES ('e1', ?, 'war_conflict', 't', 3, 3)",
             (T0.strftime("%Y-%m-%dT%H:%M:%S.%f+00:00"),),
         )
-        store._conn.execute("UPDATE scores SET high_impact = 1")
         store._conn.commit()
     assert recat.run(db, False, lock_path=tmp_path / "b.lock", log=lambda _: None) == 0
     with NewsStore(db) as store:
         event = store.get_event("e1")
-        assert (event.category, event.high_impact, event.n_items) == ("other", False, 3)
-        assert not any(store.get_score(i).high_impact for i in ids)
+        assert (event.category, event.n_items) == ("other", 3)
+        assert all(store.get_score(i).category == "other" for i in ids)
 
 
 def test_real_run_refuses_while_lock_is_held(tmp_path):

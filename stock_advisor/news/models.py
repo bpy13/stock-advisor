@@ -42,7 +42,7 @@ class NewsItem:
     summary: str = ""
     symbols: List[str] = field(default_factory=list)
     language: str = "en"
-    body: Optional[str] = None  # full article text, only fetched for high-impact events
+    body: Optional[str] = None  # full article text, only fetched for severe events
     id: str = ""
     # "exact": published_at is the real publication time. "batch": a clock time that is only a
     # crawl-batch stamp (GDELT); no horizons under 1 hour. "day": the source only knows the
@@ -69,7 +69,6 @@ class ItemScore:
     category: Optional[str] = None
     embedding: Optional[bytes] = None  # float32 vector bytes
     event_id: Optional[str] = None
-    high_impact: bool = False
 
 
 @dataclass
@@ -82,7 +81,7 @@ class Event:
     title: str = ""
     n_items: int = 0
     n_sources: int = 0
-    high_impact: bool = False
+    severe: bool = False  # read from the labels (store.SEVERE_EVENT_SQL), never stored
 
     def __post_init__(self) -> None:
         self.started_at = ensure_utc(self.started_at)

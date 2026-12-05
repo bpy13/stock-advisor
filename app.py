@@ -75,7 +75,7 @@ PRICE_FIELDS = ("1m", "1h", "1d")
 
 
 @st.cache_data(ttl=NEWS_TTL, show_spinner="Analyzing recent news events...")
-def _news_analyses(hours: float, high_impact_only: bool, limit: int):
+def _news_analyses(hours: float, limit: int):
     """Analyses of recent events. Opens the store for this call only (short busy timeout use,
     closed at once) so the backfill's writes are never blocked for long."""
     from stock_advisor.news import analysis as A
@@ -87,7 +87,7 @@ def _news_analyses(hours: float, high_impact_only: bool, limit: int):
     try:
         analyzer = A.NewsAnalyzer(store, targets, price_loader=default_price_loader)
         analyzer.refresh()
-        analyses = analyzer.analyze_recent(hours, high_impact_only, limit)
+        analyses = analyzer.analyze_recent(hours, limit=limit)
         # SimilarEvent has no link, so look up each past event's lead item URL here.
         links = {}
         for a in analyses:
@@ -359,7 +359,7 @@ def _render_news_tab() -> None:
     st.subheader("Recent news events")
     try:
         analyses, history, links = _news_analyses(
-            HOURS_CHOICES[window_label], False, int(max_events))
+            HOURS_CHOICES[window_label], int(max_events))
     except Exception as exc:  # a locked or missing store must not break the other tabs
         st.error(f"Could not load news events: {exc}")
         analyses, history, links = [], 0, {}

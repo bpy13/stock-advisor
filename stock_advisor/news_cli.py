@@ -2,7 +2,7 @@
 
     python -m stock_advisor.news_cli                 # events of the last 24 h from the store
     python -m stock_advisor.news_cli --collect       # fetch every source first, then show
-    python -m stock_advisor.news_cli --watch         # keep polling; print new high-impact events
+    python -m stock_advisor.news_cli --watch         # keep polling; print new severe events
 
 For each event: time, category, headline and link, outlets, the 5 most similar past events with
 their 1-day reaction, the predicted move per target for 1 minute, 1 hour and 1 day with an 80%
@@ -12,7 +12,7 @@ With too little history the predictions read "n/a" and the report says so.
 
 Watch mode polls EDGAR, RSS (without CISA) and yfinance news every 60 s; CISA, Guardian, NYT and
 GDELT every 15 min (GDELT is skipped while a backfill is running it). Ctrl+C stops it cleanly.
-`watch(..., on_new_events=callback)` calls `callback(analyses)` with the new high-impact events;
+`watch(..., on_new_events=callback)` calls `callback(analyses)` with the new severe events;
 the Telegram notifier (Task 5.4) plugs in there. All numbers come from `news.analysis`.
 """
 
@@ -79,7 +79,7 @@ def format_outlook(outlook: A.TargetOutlook) -> List[str]:
 
 def format_analysis(analysis: EventAnalysis, targets: Optional[Sequence[str]] = None) -> str:
     """The text block for one event. Guardian items show the headline and link only."""
-    tag = "HIGH IMPACT" if analysis.high_impact else "event"
+    tag = "SEVERE" if analysis.severe else "event"
     lines = [
         f"[{fmt_time(analysis.started_at)}] {analysis.category or 'uncategorized'} "
         f"({tag}; {analysis.n_items} headlines, {analysis.n_sources} sources)",
@@ -139,8 +139,7 @@ def print_report(analyses: Sequence[EventAnalysis], total: int, hours: float,
 
 def process(store, analyzer: NewsAnalyzer, finbert=None, embedder=None) -> A.ProcessResult:
     return A.process_new(
-        store, since=analyzer.clock() - PROCESS_LOOKBACK, finbert=finbert, embedder=embedder,
-        market_moving=analyzer.results.market_moving())
+        store, since=analyzer.clock() - PROCESS_LOOKBACK, finbert=finbert, embedder=embedder)
 
 
 def collect_all(store, sources: A.WatchSources, out=print) -> None:
@@ -228,15 +227,15 @@ def watch(
     daily_job: Optional[Callable[[], object]] = None,
     labeller=None,
 ) -> int:
-    """Poll until Ctrl+C (or `max_cycles`). Prints only high-impact events not seen before.
+    """Poll until Ctrl+C (or `max_cycles`). Prints only severe events not seen before.
 
-    Events already stored when the watch starts count as seen. Each new high-impact event is
+    Events already stored when the watch starts count as seen. Each new severe event is
     analyzed, printed and passed to `on_new_events(analyses)` (errors in the hook are logged).
     `daily_job()` runs once per cycle (the 11:00 morning digest decides itself whether it is due).
     `labeller.run(store)` runs after each slow poll, on the slow thread (Claude labels, Task 7.1).
     """
-    seen = {e.id for e in analyzer.recent_events(hours, high_impact_only=True)}
-    out(f"Watching (Ctrl+C to stop). {len(seen)} high-impact events already known; "
+    seen = {e.id for e in analyzer.recent_events(hours, severe_only=True)}
+    out(f"Watching (Ctrl+C to stop). {len(seen)} severe events already known; "
         "printing only new ones.")
     next_slow = clock()  # the slow group runs on the first cycle
     slow = SlowPoller(store.path, background_slow, labeller)
@@ -276,7 +275,7 @@ def _cycle(store, analyzer, group, seen, on_new_events, hours, finbert, embedder
     # One line per poll, always: scripts/run_watcher.ps1 restarts a watcher whose log goes quiet.
     logger.info("cycle: %d new, scored %d, clustered %d; %s", sum(r.new for r in results),
                 done.scored, done.clustered, fetched_per_source(results))
-    new = [e for e in analyzer.recent_events(hours, high_impact_only=True) if e.id not in seen]
+    new = [e for e in analyzer.recent_events(hours, severe_only=True) if e.id not in seen]
     if not new:
         return
     stale = (analyzer.refreshed_at is None
@@ -316,7 +315,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Current news events with similar past events, predicted moves and actions.")
     parser.add_argument("--watch", action="store_true",
-                        help="keep polling the sources and print new high-impact events")
+                        help="keep polling the sources and print new severe events")
     parser.add_argument("--no-alerts", action="store_true",
                         help="with --watch: do not send Telegram alerts")
     parser.add_argument("--collect", action="store_true",

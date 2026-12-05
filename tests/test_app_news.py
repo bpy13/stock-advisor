@@ -54,9 +54,9 @@ def test_stories_grouped_newest_first_with_labels_and_not_relevant_hidden(at):
     assert not any("Passing mention" in t for t in _tables(at))
 
 
-def test_filters_and_no_high_impact_control(at):
+def test_filters_and_no_old_flag_control(at):
     at.checkbox[0].check().run()  # show not relevant
     assert any(e.label == "BBB (1)" for e in at.expander)
     at.multiselect[0].set_value([3]).run()  # severity 3 only (the severity filter)
     assert [e.label for e in at.expander] == ["AAA (1)", "oil (1)"]
-    assert not any("High-impact" in c.label for c in at.checkbox)
+    assert [c.label for c in at.checkbox] == ["Show not relevant"]  # the old flag's box is gone
