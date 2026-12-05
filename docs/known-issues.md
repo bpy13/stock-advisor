@@ -207,3 +207,9 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **The daily table holds index rows (market `OTHER`, from 1927).** The gate runner has costs for HK and US only (`gates.DEFAULT_TRADE`), so a run on the whole table fails on them; `scripts/bench_round.py` keeps HK and US stocks only.
 - **`run_gates` names its report `<date>-<signal>.md`,** so a second variant or horizon of the same signal overwrites the first. `bench_round.py` gives each run its own folder (`runs/<ledger id>`) and joins the reports into one file per signal.
 - **The round is slow even when cut:** the 10-symbol dry run (`--symbols 10 --dry-run`) took about 10 minutes, 4 of them loading the table, adding the 8-K column and working out the gate-2 t-stats. A dry run drops the hold-out rows so it can never open the hold-out.
+
+## Market news event study (Task 4.3a, 2026-12-06)
+- **Ranged event reads must walk the time index.** SQLite's own plan for events joined to scores scans all of `scores` (6 GB with embeddings): a one-month read ran over 10 minutes. `news_events.load_events` forces `INDEXED BY idx_events_time` when a date range is given (one month: 3 to 11 s); the full run keeps the scan.
+- **Daily index bars start 1999.** `calendars` builds its calendars from 1999-01-01, so session open times, and therefore events, before 1999 are not tested.
+- **Hourly rows are exploratory only** (orchestrator's call, 2026-12-06): Yahoo's 60m index bars start December 2024, after `HOLDOUT_START`, so those rows cannot pass and do not open the daily hold-out.
+- **Market-level tests have a weak baseline.** News happens nearly every day, so the 250-day estimation window holds other event days too; a kind that covers most days measures little.
