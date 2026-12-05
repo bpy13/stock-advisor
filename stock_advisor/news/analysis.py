@@ -54,7 +54,9 @@ BACKFILL_STATUS_PATH = NEWS_CACHE_DIR / "backfill_status.json"
 REACTION_COLUMNS = ["event_id", "target", "horizon", "raw", "adjusted", "start_ts",
                     "start_source"]
 
-REDUCE, ADD, HOLD = "reduce", "add", "hold"
+# No "reduce": the news model never advises selling (Brian, decision 2026-12-05).
+ADD, HOLD = "add", "hold"
+NO_SELL_WINDOW = "none (news gives no sell advice)"  # window text for a predicted drop
 
 NAN = float("nan")
 
@@ -156,13 +158,10 @@ def open_store(path=None) -> NewsStore:
 
 
 def decide_action(predicted_1d: float, threshold_pct: float = NEWS_ACTION_THRESHOLD_PCT) -> str:
-    """"reduce" at or below -threshold %, "add" at or above +threshold %, else "hold"."""
+    """"add" at or above +threshold %, else "hold". A predicted drop never gives sell advice."""
     if predicted_1d is None or math.isnan(predicted_1d):
         return HOLD
-    pct = predicted_1d * 100.0
-    if pct <= -threshold_pct:
-        return REDUCE
-    if pct >= threshold_pct:
+    if predicted_1d * 100.0 >= threshold_pct:
         return ADD
     return HOLD
 
@@ -464,6 +463,9 @@ class NewsAnalyzer:
         outlook.has_prediction = not math.isnan(move)
         outlook.action = decide_action(move, self.threshold_pct)
         outlook.action_proven = self.results.is_proven(target, ACTION_HORIZON)
+        if move < 0:  # an exit window for a predicted drop would be sell timing (2026-12-05)
+            outlook.window_text, outlook.window_status = NO_SELL_WINDOW, "no_direction"
+            return outlook
         try:
             window = window_for(self.model, record, target, move)
             outlook.window_text, outlook.window_status = window.text, window.status

@@ -12,6 +12,54 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
 - Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
 
+**May the story-linking job run now, ahead of the game jobs?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: milestone 2 (the news watch) waits on one queued job: cpu job 276 links every stored story to the stocks it names. It has sat in the queue since 20 Nov behind the game projects' jobs, which the queue ranks first. Eleven plan tasks wait on it.
+- Example: today's measurement links 2,200 stories a second on one thread; 2,154,205 stories are unlinked, so the job needs an estimated 1 to 3 hours and 1 thread, not the 8 it asks for. The queue held 22 game jobs ahead of it at 14:40 today.
+- Why it matters: until it runs, no story is tied to a stock, so the paid Haiku sample, the live labelling and the labelled history cannot start. Nothing else in milestone 2 is blocked by anything but this.
+- Options: **Default:** (a) a worker re-adds the job with one thread and you let it start now, ahead of the game jobs (in the day, not at 02:00, to stay clear of the backfill's long writes). Or (b) it keeps its place and waits for a gap in the game jobs. Or (c) a worker runs it inside its own task, outside the queue, since it uses one thread.
+- Checked: job files 276.json and 254.err.log, the queue's priority rules, the linker's speed and the unlinked count. Inferred: the 1 to 3 hour total (database writes not timed).
+
+**May milestone 3's test bench, signal table, first round and live record start now, beside milestone 2?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: milestone 3 builds the tests that decide whether a trading signal is real (the five gates you approved on 10 Nov) and runs candidate signals through them. Most of it needs only price data and the insider, short-position and CFTC tables already stored. Only per-stock news signals need milestone 2's labelled history. Your rule today is that workers build only toward the current milestone.
+- Example: the price rule the dashboard shows today (buy when a stock is in its cheapest fifth of the past year) has never been tested after costs or on held-out years. Round 1 would put it through the gates with the other price and slow signals; a fail means the dashboard keeps marking it unproven.
+- Why it matters: the proposal (`docs/proposals/2026-12-05-main-module-and-experiments.md`, section 2) estimates that most of milestone 3 can be built while milestone 2 waits, so the two no longer run one after the other. The alternative is weeks of idle time for stock.
+- Options: **Default:** (a) yes: a plan for the bench, the table, round 1 (price and slow signals, plus a market-level news event study) and the live record is written for your approval; per-stock news signals wait for milestone 2. Or (b) no: milestone 3 starts after milestone 2 is reached. Or (c) only the bench and the live record now, no round 1.
+- Checked: the code has no ledger, no deflated Sharpe ratio and no serial-correlation correction yet; the validate command uses a plain t-test on overlapping days and no costs. Inferred: the effort estimates in the proposal.
+
+**Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: you asked for a Fable session that manages the main module with an open mind, arranging helpers for research and experiments. The orchestrator session already runs on Fable. The proposal (section 5) gives three forms: A, the orchestrator session also leads stock research; B, a second standing Fable session pinned to stock; C, a recurring Fable "round review" worker task that reads the results, writes the next round's tasks and puts promotion choices into the inbox.
+- Example: under C, when round 1 finishes, a Fable worker runs for about 25 minutes (the measured median of Fable runs), judges the gate reports, writes round 2 into the plan and re-adds itself; you get one card per round.
+- Why it matters: B gives you a chat you can talk to about strategy but brings back a pinned session (retired 26 Nov) and a second editor of the plan; C costs an estimated 0.5 to 1.5 Fable hours a week and keeps one contact session; A loads the orchestrator session further.
+- Options: **Default:** (c) the recurring Fable round review. Or (a) the orchestrator session leads. Or (b) a second standing Fable session, with the rule that only it writes the rounds plan.
+- Checked: `orchestrator-session\.claude\settings.json` model fable; durations.ps1 figures. Inferred: the hours per week.
+
+**Should the live record start now, before any signal is proven?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: every day after each market closes, the tool would store the label it shows for each stock (buy, hold, sell), any forecast, the time it was computed and the first price it could have traded at. Nothing is sent to you. Milestone 3 requires three months of this record before any alert may use a signal; starting it now starts that clock.
+- Example: on 2026-12-05 the rule says BUY on a stock at 16:00 Hong Kong time. The record stores that, with the 09:30 open of 2026-12-08 as the first tradable price. In March the record shows how often such labels were right.
+- Why it matters: without it the three-month clock starts only after milestone 3 ends, and the delay from signal to tradable price stays an estimate (today's store has no fetched-at time and no alert has ever been sent, so it cannot be measured).
+- Options: **Default:** (a) yes, start it as part of the milestone 3 plan's first phase. Or (b) wait until a signal passes the gates.
+- Checked: `sent_alerts` holds two digest rows and no alert; `items` has no fetched-at column. Inferred: none.
+
+**Will you start Futu OpenD again, or should Hong Kong hourly bars wait?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: Futu OpenD is the program on your PC that serves Hong Kong prices to the tool. The nightly refresh has failed for every Hong Kong symbol since at least 3 Dec (`store futu: done=0 failed=178` on 3, 4 and 5 Dec), and the newest Futu bar in the store is from 19 Nov. Yahoo still serves daily bars, so only the hourly Hong Kong history is stale.
+- Example: a 1-hour signal on a Hong Kong stock cannot be tested or run while hourly bars stop on 19 Nov; daily and 5-day work is unaffected.
+- Why it matters: the 16 Nov decision said the orchestrator checks after 1 Dec that a Futu fetch still works, and you install the Futu desktop app for a passkey only if it fails. It has failed.
+- Options: **Default:** (a) you open Futu OpenD and log in; a worker then checks one fetch and the next night's refresh. Or (b) Hong Kong hourly bars wait; milestone 3 tests daily horizons for Hong Kong only. Or (c) a worker investigates the cause first (read-only) and reports.
+- Checked: `recorder_log.txt` lines and the store file dates. Inferred: that OpenD not running is the cause (not tested with the Futu client, which a worker may not log into).
+
+**Should the news model also stop suggesting "add" (buy more), now that it no longer suggests selling?** (requests Task R13, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- What it is: the news model predicts each stock's move over the next day from similar past news. Since today it never says "reduce" (sell). When it predicts a rise of 1.5% or more, it still says "add". Once the backtest proves the model for that stock, "add" also moves the report's signal one step up (SELL to HOLD, HOLD to BUY).
+- Example: a story about a chip export deal makes the model predict +2.0% for 0700.HK tomorrow. The alert and dashboard say "action: add" with "exit within 1–3 days". If the model were proven for 0700.HK, the report's HOLD would become BUY.
+- Why it matters: if you want no trading advice from news at all, "add" is the same kind of advice in the other direction. If you only distrust the sell side, keeping "add" leaves the buy hints you get today.
+- Options: **Default:** (a) keep "add" as it is. Or (b) remove "add" too, so news only shows the predicted move, with no action and no signal change.
+- Checked: the code paths (alerts, report, dashboard, news CLI) and tests. Inferred: nothing else reads the action.
+
 ## Answered
 
 **How does Brian approve a drafted idea, and may the real run send the drafts to his phone?** (requests Task R7, 2026-11-29)
@@ -148,3 +196,16 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 
 - 2026-12-04: Brian, on the 11:00 digest line (headline vs written one-sentence summary): "headline" -> keep the headline as the one sentence (R8b as built).
 - 2026-12-05: Brian, 2026-12-05, asked "may workers restart the stock watcher and 8020 now?": "restart them now if you can". -> Task R9 unblocked (worker restarts the watcher), R10 follows.
+- 2026-12-05: Brian: "Stock CI failed, please check. Also I asked before the gap for it to not provide sell recommendations based on news regression, tell me about it" -> Tasks R12 (CI), R13 (no news-based sell).
+
+**How should GitHub's CI get the `tg-bot` package, which lives in a private repo?** (requests Task R12, 2026-12-05)
+- What it is: CI installs `tg-bot` from `bpy13/claude-workflow` (tag `tg-bot-v0.2.0`). That repo is private, so GitHub's machine cannot read it without a secret. `requirements.txt` also points at a path that exists only on your PC, which is why every CI run since 4 Dec fails in 10 seconds.
+- Example: CI runs `pip install git+https://github.com/bpy13/claude-workflow.git@tg-bot-v0.2.0#subdirectory=packages/tg-bot`. GitHub answers "repository not found" because the run has no login.
+- Why it matters: CI stays red until you choose. This repo is public, so the package cannot be copied in without publishing its code.
+- Options: **Default:** (a) you create a read-only deploy token for `claude-workflow` and add it as a GitHub Actions secret `FRAMEWORK_TOKEN`; the worker then makes CI install through https with it (you add the secret yourself; workers never handle secrets). Or (b) make `claude-workflow` public. Or (c) copy `tg-bot` into this public repo (publishes its code). Or (d) CI skips the tests that import `tg-bot` (not recommended).
+- Checked: the repo is private (`gh repo view`); the tag exists. Inferred: the https install works once a token exists.
+- 2026-12-05: Brian on the R12 CI question (how CI gets tg-bot): "Probably a, Sunday evening". Not final; R12 keeps waiting until he adds the FRAMEWORK_TOKEN secret or says otherwise.
+- 2026-12-05: Brian: "For stock, can you then check why Milestone 2 stalled, and whether later stages work can start earlier with some experimentation that can further help with decision making? My vision is that the main stock module is running something that it trusts, while running tests on alternative/additional strategies in the background to improve the main module. The session for managing the main module should be in Fable, and it should have an open mind to carry out its orchestrator works to arrange different sub-agents to help with researches and experiments, to reach the ultimate goal which is to generate signal that can be acted upon within it's associated timestamp" -> requests Task R14 (proposal).
+- 2026-12-05: Brian on R14: "It may even overwrite my initial plan to look at price fluctuations combining with news regression, although I assume news to play a big part".
+- 2026-12-05: Brian on R13 "add" question: "a. It should keep add when I have cashflow" -> Task R15.
+- 2026-12-05: Brian corrected his answer on the R13 "add" question: "For when I have*", so it reads "a. It should keep add for when I have cashflow" = option (a), keep "add" as it is. Task R15 dropped. The next stock worker moves the question to Answered.

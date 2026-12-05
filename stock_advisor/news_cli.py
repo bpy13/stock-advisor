@@ -6,7 +6,7 @@
 
 For each event: time, category, headline and link, outlets, the 5 most similar past events with
 their 1-day reaction, the predicted move per target for 1 minute, 1 hour and 1 day with an 80%
-range, the action (reduce / add / hold) and the profitable window. A prediction is marked
+range, the action (add / hold; never sell advice) and the profitable window. A prediction is marked
 "unproven" unless the walk-forward backtest (results.json) proved that target and horizon.
 With too little history the predictions read "n/a" and the report says so.
 
