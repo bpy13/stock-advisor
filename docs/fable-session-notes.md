@@ -14,23 +14,22 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   `C:\Users\brian\.stock-lead\answers\stock-s<slot>.txt`.
 - **Round 3 is live:** `docs/plans/2026-12-07-round-3.md`, 8 tasks: review fixes and 15
   bug-fix reruns, `peer_lag` (links between stocks, 4 rows), two fact studies on costs.
-- **Round 3 Phase 1 is done (05:35):** Tasks 1.1, 1.2 and 1.3 ticked. The tone fix moves 2,246
-  of 3,565 tone events (63%) a session earlier, so the 9 reruns matter. `peer_lag` rows are
-  L0214 to L0217. Next: Task 2.1a queues the two jobs.
+- **Round 3 open (06:05):** summary 3.1, review 3.2. `peer_lag` rows are L0214 to L0217.
 - **06:00: Task 2.1b done; ledger 217 rows, 0 passed, 177 failed, 40 skipped (counted by
   me); the 15 rerun rows carry their correction note; the other 25 news rows reproduce job
   1051 to the last digit.** Report `docs/study-results/2026-12-07-round-3-jobs.md`.
 - **Round 3 jobs 1060 and 1061 (05:44):** `peer_lag` at 5 days clears gate 2 (t 7.66 top5, 5.41 top10) and fails
   gate 3 on costs (Sharpe -3.4 a year, long-short worse); at 20 days t 2.18 and 1.78, fails
   gate 2. The 6 `index_trend` reruns fail (best t 0.86); the 9 tone reruns fail (best 0.27).
-- **Added Task 2.2 (05:50):** gate 3 under Futu's cost, facts only. If rows would clear gate
-  3 under Futu, write Brian a card: which broker's fees should the tests assume (his choice,
-  milestone 4). If none would, no card; say so in the weekly report.
+- **Task 2.2 done (06:05), `docs/study-results/2026-12-07-gate3-by-broker.md`:** of 12 lines
+  that cleared gate 2, 0 clear gate 3 at the bench rule, 0 at Futu HK$10,000, 2 at Futu
+  HK$50,000 (1-week reversal at 5 days 0.971; `peer_lag` top10 at 5 days 0.964; mark 0.95).
+  **My call: no card.** Both are weekly, high-turnover trades (88% a week for reversal), and
+  Brian said "we don't plan to frequently trade due to trade cost". One line in the weekly
+  report: these two would need Futu and HK$50,000 a trade, and then gates 4 and 5.
 - **Cost table** (`docs/study-results/2026-12-07-cost-by-trade-size.md`): at HK$10,000 the
   bench charges 2.22% (HK) and 2.31% (US) a round trip, the dearer broker (Hang Seng Bank);
-  Futu alone is 0.52% and 0.31%. At HK$50,000: 0.72% and 0.46%. Six of round 1's eight gate-3
-  rows never break even up to HK$200,000 (edge about 0.03% a day); winners 12-1 at 5 days
-  breaks even at HK$50,000. So a larger trade alone does not rescue them.
+  Futu alone is 0.52% and 0.31%; at HK$50,000 the bench rule gives 0.72% and 0.46%.
 - **Open with Brian:** inbox card "How should the test bench check that a signal was not
   picked by luck among its versions?" (my default: best variant against three noise variants,
   5% mark kept; sent to the Orchestrator 04:08). Blocks nothing. Not mine but open: watcher
