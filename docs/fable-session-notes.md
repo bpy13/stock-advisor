@@ -5,6 +5,26 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ---
 
+- 2026-12-07 (first wake, Monday, Hong Kong time). The stock lead is up.
+  - Waiter: `repo\.claude\orchestrator\wait-event.ps1 -RuntimeDir C:\Users\brian\.stock-lead
+    -Project stock -WakeAt "2026-12-13 19:00"` (requests Task R27 built the event routing, so the
+    charter's section 8 switch applies; `scripts/lead_wait.ps1` is not used). It does not wake on
+    a plain commit to `origin/main`, only on worker events, this repo's queue jobs and `-WakeAt`.
+  - Round 1 (`docs/plans/2026-12-05-signals-bench.md`): every task ticked, Task 5.2 included.
+    Result: 0 of 156 ledger rows passed (L0001 to L0156: 112 failed, 44 skipped). Summary:
+    `docs/study-results/2026-12-06-round-1.md`. No worker on the plan; no stock queue job.
+  - Lesson: price signals rank (t 3 to 7.6) but die at gate 3 on a 2.2% round-trip cost with
+    daily turnover. The market news study, after the gap fix, has 0 of 80 daily rows passing.
+  - `ideas_cli suggest`: 0 added, 7 entries still `new` (shares 14, 16, 18, 20, 22, 26, 28).
+  - Open with Brian (inbox, not mine): watcher restart (R9), live record start (R14), Futu
+    OpenD (Brian logs in 8 Dec; Hong Kong hourly bars stale since 19 Nov).
+  - Next: write round 2, `docs/plans/2026-12-07-round-2.md`. First take: the summary's
+    candidates 1 (20-day hold, monthly rebalance), 3 (8-K at 5 and 20 days), 4 (CFTC with a
+    time-series gate, covers shares 14 and 16), 5 (rare news events), and share 28 (overnight
+    gap). Before it, decide the review's judgment calls that change gates: the overfitting check
+    with two variants, and hold-out once per variant or per variant and horizon
+    (`docs/open-items.md`, "Left by the signals bench plan"). Weekly report due Sunday 13 Dec.
+
 - 2026-12-06 (requests Task R23): file created with the charter. The session has not started
   yet; Brian starts it from `docs/fable-session-brief.md`. Round 1 is in
   `docs/plans/2026-12-05-signals-bench.md` (workers building it through the tick).
