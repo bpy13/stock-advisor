@@ -39,7 +39,8 @@ LOOKBACK = 252  # the current rule's window (AnalysisConfig.valuation_lookback)
 COT_MARKET_FOR = {"QQQ": "^NDX", "^NDX": "^NDX", "^GSPC": "^GSPC", "^TNX": "^TNX", "CL=F": "CL=F"}
 COT_DEFAULT_BY_MARKET = {"US": "^GSPC"}
 RETURN_DAYS = (1, 5, 21, 252)
-FORWARD_DAYS = (1, 5)
+FORWARD_DAYS = (1, 5, 20)
+SUM_DAYS = 20  # window of overnight_20d and intraday_20d
 RETURN_BARS = (1, 7)
 _LOCAL_TZ = {"HK": "Asia/Hong_Kong", "US": "America/New_York"}
 
@@ -87,6 +88,12 @@ def price_columns(bars: pd.DataFrame) -> pd.DataFrame:
     entry = tradable.shift(-1)
     for h in FORWARD_DAYS:
         out[f"fwd_{h}d"] = tradable.shift(-1 - h) / entry - 1
+    # Overnight (previous close to open) and intraday (open to close) returns; a bad open of 0
+    # gives neither. The 20-session sums include the row's own session.
+    out["ret_overnight"] = tradable / close.shift(1) - 1
+    out["ret_intraday"] = close / tradable - 1
+    out["overnight_20d"] = out["ret_overnight"].rolling(SUM_DAYS, min_periods=SUM_DAYS).sum()
+    out["intraday_20d"] = out["ret_intraday"].rolling(SUM_DAYS, min_periods=SUM_DAYS).sum()
     out["rule_z"], out["rule_pct"] = rule_stats(close)
     out["dist_ma200"] = close / close.rolling(200).mean() - 1
     return out

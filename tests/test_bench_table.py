@@ -152,3 +152,20 @@ def test_build_table_hourly_flags_stale(monkeypatch):
         "AAA": table[table.symbol == "AAA"]["bar_start"].max(),
         "BBB": table[table.symbol == "BBB"]["bar_start"].max()}
     assert table[table.symbol == "BBB"]["stale"].all() and not table[table.symbol == "AAA"]["stale"].any()
+
+
+def test_twenty_day_horizon_and_overnight_columns():
+    from stock_advisor.bench import gates, signals
+    b = _bars()
+    b.iloc[40, b.columns.get_loc("open")] = 0.0
+    out = t.price_columns(b)
+    o, c = b["open"].to_numpy(), b["close"].to_numpy()
+    assert np.isclose(out["fwd_20d"].iloc[10], o[31] / o[11] - 1)
+    assert np.isclose(out["ret_overnight"].iloc[10], o[10] / c[9] - 1)
+    assert np.isclose(out["ret_intraday"].iloc[10], c[10] / o[10] - 1)
+    assert np.isclose(out["overnight_20d"].iloc[30], out["ret_overnight"].iloc[11:31].sum())
+    assert np.isclose(out["intraday_20d"].iloc[30], out["ret_intraday"].iloc[11:31].sum())
+    assert out["overnight_20d"].iloc[:19].isna().all()
+    assert np.isnan(out[["ret_overnight", "ret_intraday"]].iloc[40]).all()  # open of 0
+    assert gates.horizon_steps("20d") == 20
+    assert signals.forward_column("20d") in out.columns
