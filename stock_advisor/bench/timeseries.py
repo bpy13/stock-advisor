@@ -47,6 +47,7 @@ from .config import (
     GATE_OVERFITTING,
     GATE_T_STAT,
     HOLDOUT_START,
+    TIMESERIES_START,
 )
 from .gates import (
     DEFAULT_TRADE,
@@ -108,7 +109,14 @@ def index_panel(table: pd.DataFrame, scores: pd.Series, horizon: str) -> Panel:
 
 
 def covered(table: pd.DataFrame, scores: pd.Series) -> pd.DataFrame:
-    """The rows of the indices the signal scores (a score that is not NaN on some row)."""
+    """The rows from ``TIMESERIES_START`` of the indices the signal scores (a score that is
+    not NaN on some row). Scores are computed on the whole table first, so a rule that reads
+    past sessions still sees the years before the start."""
+    when = pd.to_datetime(table[date_column(table)])
+    start = pd.Timestamp(TIMESERIES_START)
+    if when.dt.tz is not None:
+        start = start.tz_localize(when.dt.tz)
+    table = table[when >= start]
     has_score = scores.reindex(table.index).notna().groupby(table["symbol"]).any()
     symbols = has_score[has_score].index
     if len(symbols) == 0:

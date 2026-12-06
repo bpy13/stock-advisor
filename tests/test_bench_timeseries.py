@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from stock_advisor.bench import gates, ledger, timeseries
-from stock_advisor.bench.config import GATE_T_STAT, HOLDOUT_START
+from stock_advisor.bench.config import GATE_T_STAT, HOLDOUT_START, TIMESERIES_START
 from stock_advisor.bench.signals import Signal, forward_column
 from stock_advisor.bench.table import price_columns
 
@@ -153,6 +153,17 @@ def test_each_index_steps_on_its_own_sessions(table):
         used = panel.dates[~np.isnan(panel.fwd[:, j])]
         steps = np.diff(own.get_indexer(pd.DatetimeIndex(used)))
         assert (steps == gates.horizon_steps(HORIZON)).all(), symbol
+
+
+def test_index_rows_before_the_series_start_are_dropped(table):
+    """Before 1987 the S&P 500 stood alone and its early opens may repeat the close."""
+    early = table.assign(date=table["date"] - pd.DateOffset(years=20))  # 1981 to 2006
+    scores = random_rule(0)(early, HORIZON)
+    rows = timeseries.covered(early, scores)
+    assert TIMESERIES_START == "1987-01-01"
+    assert pd.to_datetime(rows["date"]).min() >= pd.Timestamp(TIMESERIES_START)
+    panel, _ = timeseries.panels(early, scores, HORIZON, holdout_start="2004-12-01")
+    assert pd.Timestamp(panel.dates.min()) >= pd.Timestamp(TIMESERIES_START)
 
 
 # --- The rule and its costs -------------------------------------------------------------------

@@ -373,7 +373,8 @@ def rare_events_on(events: pd.DataFrame, kind: str, bars: pd.DataFrame, index: s
 
 
 def stock_panels(table: pd.DataFrame, index_bars: Dict[str, pd.DataFrame]) -> Dict[str, tuple]:
-    """Per market: (dates, stock opens one column per symbol, index opens) on the index's own
+    """Per market: (dates, stock opens one column per symbol, index opens, index open times in
+    UTC) on the index's own
     sessions. ``table`` is the stock table (before ``HOLDOUT_START``); an open of 0 or below is
     a data error and stays NaN."""
     out = {}
@@ -383,32 +384,53 @@ def stock_panels(table: pd.DataFrame, index_bars: Dict[str, pd.DataFrame]) -> Di
         opens = (rows.assign(date=pd.to_datetime(rows["date"]).dt.tz_localize(None).dt.normalize())
                  .pivot_table(index="date", columns="symbol", values="open", aggfunc="first")
                  .reindex(bars.index))
-        out[market] = (bars.index, opens.where(opens > 0), bars["open"])
+        out[market] = (bars.index, opens.where(opens > 0), bars["open"], bars["opens_at"])
     return out
 
 
 def stock_events(table: pd.DataFrame, signal: str, variant: str, horizon: str) -> pd.DataFrame:
     """Stock-sessions where the variant's score is set and not 0: symbol, market, date and the
-    direction (the score's sign)."""
+    direction (the score's sign). A tone variant also carries ``after``, the session's last
+    story time (`news_last`), from which its score is known."""
     score = signals.get(signal).variants[variant](table, horizon)
     keep = (score.notna() & (score != 0)).to_numpy()
-    return pd.DataFrame({"symbol": table["symbol"].to_numpy()[keep],
-                         "market": table["market"].to_numpy()[keep],
-                         "date": pd.to_datetime(table["date"].to_numpy()[keep]),
-                         "direction": np.sign(score.to_numpy(float)[keep])})
+    out = pd.DataFrame({"symbol": table["symbol"].to_numpy()[keep],
+                        "market": table["market"].to_numpy()[keep],
+                        "date": pd.to_datetime(table["date"].to_numpy()[keep]),
+                        "direction": np.sign(score.to_numpy(float)[keep])})
+    if variant == "tone" and "news_last" in table:
+        out["after"] = pd.DatetimeIndex(table["news_last"])[keep]
+    return out
+
+
+def event_bars(events: pd.DataFrame, dates, opens_at) -> np.ndarray:
+    """Row of ``dates`` (index sessions, open times ``opens_at`` in UTC) holding each event's
+    first tradable open; ``len(dates)`` when none is left.
+
+    A tone event starts at the first open after its session's last story (``after``): a story
+    after the 16:00 close or before the open is tradable at the next open, not one session
+    later (round 3, decision 1). A move event starts at the open after its session: the
+    session's move is known only at its close."""
+    # Same unit on both sides: the store's dates are ms, the table's us (asi8 is raw ints).
+    day = pd.DatetimeIndex(events["date"]).tz_localize(None).normalize().as_unit("ns")
+    bar = np.searchsorted(pd.DatetimeIndex(dates).as_unit("ns").asi8, day.asi8, side="right")
+    if "after" in events:
+        after = pd.DatetimeIndex(events["after"]).as_unit("ns")
+        first_open = np.searchsorted(pd.DatetimeIndex(opens_at).as_unit("ns").asi8, after.asi8,
+                                     side="right")
+        bar = np.where(after.notna(), first_open, bar)
+    return bar
 
 
 def stock_study(events: pd.DataFrame, panels: Dict[str, tuple], sessions: int) -> dict:
-    """Per-stock event study: each event starts at the first open after its session, against a
-    market model on the stock's own index."""
+    """Per-stock event study: each event starts at its first tradable open (``event_bars``),
+    against a market model on the stock's own index."""
     parts = []
-    for market, (dates, opens, index_open) in panels.items():
+    for market, (dates, opens, index_open, opens_at) in panels.items():
         ev = events[events["market"] == market]
         if ev.empty:
             continue
-        # Same unit on both sides: the store's dates are ms, the table's us (asi8 is raw ints).
-        day = pd.DatetimeIndex(ev["date"]).tz_localize(None).normalize().as_unit("ns")
-        bar = np.searchsorted(pd.DatetimeIndex(dates).as_unit("ns").asi8, day.asi8, side="right")
+        bar = event_bars(ev, dates, opens_at)
         ev = ev.assign(bar=bar)[(bar < len(dates)) & ev["symbol"].isin(opens.columns).to_numpy()]
         parts.append(directed_study(opens.reset_index(drop=True), ev, sessions,
                                     index_open.reset_index(drop=True)))
@@ -466,8 +488,10 @@ def run_round2(rows: List[Dict[str, str]], events: pd.DataFrame,
             line["events"] = len(ev)
             res = stock_study(ev, panels, sessions)
         line.update(res)
-        if line["events"] < MIN_EVENTS:
-            line.update(status="skipped", note=f"too few events ({line['events']})")
+        # Events tested: those with a full window and fit (round 3, decision 2).
+        if line["n"] < MIN_EVENTS:
+            line.update(status="skipped",
+                        note=f"too few events tested ({line['n']} of {line['events']})")
         out.append(line)
     table_out = pd.DataFrame(out)
     for col in ("events", "n", "mean_car", "t_bmp", "r", "t_kp", "p"):
@@ -571,6 +595,7 @@ def _round2_inputs(root: Path, with_table: bool, start: Optional[str], end: Opti
             table.loc[outside.to_numpy(), "news_tone"] = np.nan
             table.loc[outside.to_numpy(), ["news_sev", "news_n"]] = 0
             table.loc[outside.to_numpy(), "news_types"] = ""
+            table.loc[outside.to_numpy(), "news_last"] = pd.NaT
     return events, index_bars, table
 
 

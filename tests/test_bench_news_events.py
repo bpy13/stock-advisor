@@ -256,6 +256,40 @@ def test_holdout_sessions_never_read(monkeypatch):
     assert res["n"] <= len(ev) - late
 
 
+def test_tone_rows_start_at_the_first_open_after_the_last_story():
+    # New York sessions open 14:30 UTC (09:30). Each row is the session its stories count on.
+    dates = pd.bdate_range("2024-03-04", periods=5).as_unit("ms")  # Mon..Fri
+    opens_at = (dates + pd.Timedelta(hours=14.5)).tz_localize("UTC")
+    utc = lambda s: pd.Timestamp(s, tz="UTC")  # noqa: E731
+    table = pd.DataFrame({
+        "symbol": "A", "market": "US", "date": dates[1:4].as_unit("ns"),
+        "news_sev": 3, "news_types": "", "news_tone": [0.5, -0.5, 0.5], "ret_1d": [0.01, -0.02, 0.03],
+        "news_last": [utc("2024-03-04 21:30"),  # 16:30 Monday: counts on Tuesday, tradable Tuesday
+                      utc("2024-03-06 13:00"),  # 08:00 Wednesday: tradable at Wednesday's open
+                      utc("2024-03-07 17:30")],  # 08:00 and 12:30 Thursday: tradable Friday
+    })
+    tone = ne.stock_events(table, "news_severe", "tone", "1d")
+    assert ne.event_bars(tone, dates, opens_at).tolist() == [1, 2, 4]
+    # A move row is known only at its session's close: it starts at the next open.
+    move = ne.stock_events(table, "news_severe", "move", "1d")
+    assert ne.event_bars(move, dates, opens_at).tolist() == [2, 3, 4]
+
+
+def test_minimum_counts_events_tested_not_events_found(ledger_path, tmp_path, monkeypatch):
+    ledger.append_planned("news_severe", "news", "tone", "1d", "watchlist", path=ledger_path,
+                          transactions_path=tmp_path / "none.csv")
+    table, index_bars = _stock_world(3, 0.01)
+    found = len(ne.stock_events(table, "news_severe", "tone", "1d"))
+    # Every event is found; ten lack a full window, so fewer are tested than the minimum.
+    monkeypatch.setattr(ne, "MIN_EVENTS", found)
+    real = ne.stock_study
+    monkeypatch.setattr(ne, "stock_study", lambda ev, *a: real(ev.iloc[10:], *a))
+    out = ne.run_round2(ne.round2_rows(ledger.read_rows(ledger_path)), pd.DataFrame(),
+                        index_bars, table).iloc[0]
+    assert out["events"] == found and out["n"] < found
+    assert out["status"] == "skipped" and out["note"] == f"too few events tested ({out['n']} of {found})"
+
+
 def _rare_world(seed: int = 11):
     rng = np.random.default_rng(seed)
     dates = pd.bdate_range("2010-01-04", periods=N_BARS)

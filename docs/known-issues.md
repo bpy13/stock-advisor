@@ -239,3 +239,9 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **A queue snapshot holds no `data/`.** `bench_round_job.ps1` runs the snapshot's code and passes `--table` and `--news-db` from the project folder; the ledger it copies is the snapshot's committed one.
 - **In a 10-stock dry run the `filing_8k` rows are skipped** ("fewer than 3 periods with a rank IC"): 8-K scores cover US stocks only, and 5 US stocks are too few to rank. The full run has enough.
 - The round 2 dry run (`--symbols 10 --dry-run`, 27 rows) took 1 min 41 s.
+
+## Round 3 fixes (round 3 Task 1.1, 2026-12-07)
+- **News labels made in 2026 may carry hindsight** (a 2008 story marked severe by a model that knows what followed); no code can remove it.
+  Rule (round 3, decision 3): a news row that clears gate 2 on history goes on only if it also clears gate 2 on stories labelled within 7 days of publication.
+- **A per-stock tone row starts at the first open after the session's last story** (`signals` column `news_last`), not the open after the session: 2,246 of 3,565 round 2 tone events (63%) start one session earlier. Move rows keep the open after the session.
+- **Index timing rows start at `config.TIMESERIES_START` (1987-01-01)**: `timeseries.covered` drops earlier rows after scoring, so a rule still reads the years before.

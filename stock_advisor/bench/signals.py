@@ -334,7 +334,7 @@ def add_filing_column(table: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame
 
 # Per-stock news (round 2, Task 1.4): labelled stories linked to a stock, per session.
 
-NEWS_COLUMNS = ("news_n", "news_sev", "news_types", "news_tone")
+NEWS_COLUMNS = ("news_n", "news_sev", "news_types", "news_tone", "news_last")
 SESSION_CLOSE = pd.Timedelta(hours=16)  # 16:00 local in both Hong Kong and New York
 
 
@@ -368,10 +368,12 @@ def add_news_columns(table: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     clock) comes after it: 12:30 Hong Kong counts that day, 16:30 New York the next session.
     Like `reactions.py`, a story at exactly 16:00 counts on the next session. A story before the
     stock's first row has no previous close in the table and is dropped. A session with no story
-    has `news_n` 0, `news_sev` 0, `news_types` "" and `news_tone` NaN.
+    has `news_n` 0, `news_sev` 0, `news_types` "" and `news_tone` NaN. `news_last` is the time
+    (UTC) of the session's last story, when its tone became known (NaT without a story).
     """
     out = table.copy()
     out["news_n"], out["news_sev"], out["news_types"], out["news_tone"] = 0, 0, "", np.nan
+    out["news_last"] = pd.Series(pd.NaT, index=out.index, dtype="datetime64[ns, UTC]")
     if events.empty:
         return out
     rows = pd.DataFrame({"row": table.index, "symbol": table["symbol"].to_numpy(),
@@ -397,6 +399,7 @@ def add_news_columns(table: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     hit = pd.concat(hits)
     per_row = hit.groupby("row").agg(
         news_n=("symbol", "size"), news_sev=("severity", "max"), news_tone=("tone", "mean"),
+        news_last=("public_at", "max"),
         news_types=("event_type", lambda s: ",".join(sorted(set(s.dropna())))))
     idx = per_row.index.astype(table.index.dtype)
     for col in NEWS_COLUMNS:

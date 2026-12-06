@@ -212,6 +212,10 @@ def test_news_columns_follow_each_market_clock_and_filter_stories():
     assert row("AAPL", "2024-03-08")["news_tone"] == pytest.approx(0.8)
     assert row("AAPL", "2024-03-11")[["news_n", "news_sev", "news_types"]].tolist() == [2, 2, "deal,rating"]
     assert row("AAPL", "2024-03-11")["news_tone"] == pytest.approx((0.4 - 0.2) / 2)
+    # The session's last story: its tone is known only from then on.
+    assert row("AAPL", "2024-03-11")["news_last"] == pd.Timestamp("2024-03-11T14:00:00Z")
+    assert row("AAPL", "2024-03-08")["news_last"] == pd.Timestamp("2024-03-07T21:30:00Z")
+    assert pd.isna(row("MSFT", "2024-03-08")["news_last"])
     assert row("0700.HK", "2024-03-07")[["news_n", "news_sev", "news_types"]].tolist() == [1, 3, "deal"]
     assert row("0700.HK", "2024-03-07")["news_tone"] == pytest.approx(-0.4)
     assert row("MSFT", "2024-03-07")["news_n"] == 1
