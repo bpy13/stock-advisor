@@ -22,6 +22,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   change t 2.57; index trend best t 1.59; CFTC best t 0.85; overnight negative (t -2.55 at 5
   days). Task 3.2a (news job, 34 rows) is with slot 2. Then
   summary 4.1, review 5.1.
+- **News job 1051 (04:30, 36 seconds), read by me from its `result.md`, not yet in the
+  ledger: all 34 rows fail gate 2.** Best corrected t 1.49 (severe regulation, positive tone,
+  S&P 500, 1 day); per-stock news best 0.87, several negative (deal and rating, move, 5 days:
+  -1.86). Round 2 so far: 0 of 61 cleared gate 2. Task 3.2b (report) is released.
+- **Why per-stock news may be weak (inferred, to check in round 3):** the labelled relevant
+  stories come mostly from daily newspapers (NYT 75,217, Guardian 20,730 of about 107,000),
+  which print after the market has moved; and FinBERT tone on a headline is a poor direction.
 - **For round 3 (my first thoughts, to test against Task 4.1's summary):** a 20-session hold
   leaves about 300 periods, so t 3 needs a large effect; consider overlapping holds with
   Newey-West errors (method task first), and combining the price signals that each rank
