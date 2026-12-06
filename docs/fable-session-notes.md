@@ -74,8 +74,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   at 20 days t 2.18. The 15 bug-fix reruns still fail. The tone fix moved 63% of tone events.
 - Cost by size (`docs/study-results/2026-12-07-cost-by-trade-size.md`): bench rule 2.22% HK
   and 2.31% US at HK$10,000; Futu 0.52% and 0.31%; Futu at HK$50,000 0.28% and 0.06%.
-- Gate 3 by broker (`docs/study-results/2026-12-07-gate3-by-broker.md`): 0, 0 and 2 of 12.
-- The overfitting check: 2 to 4 equally good variants pass in 2% to 6% of 100 runs.
 - News is thin and slow: about 780 stock-sessions a year with news since 2016, mostly from
   daily newspapers (NYT 75,217, Guardian 20,730 of about 107,000 relevant stories).
 - Suggestions: 14, 16, 18, 26, 28 `tested`; 20, 22, 36 `new` (36: order book, no data).
