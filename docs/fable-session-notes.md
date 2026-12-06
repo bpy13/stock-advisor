@@ -5,6 +5,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ---
 
+- 2026-12-07 03:45 (wake: slot 1 ended Task 1.1, done, commit 4a98181). Checked myself: the
+  rebuilt `table_1d.parquet` has 779,390 rows and the five new columns, no infinite value.
+  Tasks 1.2, 1.3 and 1.4 are still open; nothing to decide. Waiter started again.
+
 - 2026-12-07 (second wake, the orchestrator's nudge; this session now runs on Fable).
   - Round 2 is written and live: `docs/plans/2026-12-07-round-2.md`, 11 tasks, plan-lint
     clean. The registry's pattern `docs/plans/*-round-*.md` picks it up; no "register" line.
