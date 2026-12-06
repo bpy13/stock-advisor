@@ -19,6 +19,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 3 Phase 1 is done (05:35):** Tasks 1.1, 1.2 and 1.3 ticked. The tone fix moves 2,246
   of 3,565 tone events (63%) a session earlier, so the 9 reruns matter. `peer_lag` rows are
   L0214 to L0217. Next: Task 2.1a queues the two jobs.
+- **Round 3 jobs 1060 and 1061 ended (05:44), read by me from their `result.md`, not yet
+  in the ledger:** `peer_lag` at 5 days clears gate 2 (t 7.66 top5, 5.41 top10) and fails
+  gate 3 on costs (Sharpe -3.4 a year, long-short worse); at 20 days t 2.18 and 1.78, fails
+  gate 2. The 6 `index_trend` reruns fail (best t 0.86); the 9 tone reruns fail (best 0.27).
+- **Added Task 2.2 (05:50):** gate 3 under Futu's cost, facts only. If rows would clear gate
+  3 under Futu, write Brian a card: which broker's fees should the tests assume (his choice,
+  milestone 4). If none would, no card; say so in the weekly report.
 - **Cost table** (`docs/study-results/2026-12-07-cost-by-trade-size.md`): at HK$10,000 the
   bench charges 2.22% (HK) and 2.31% (US) a round trip, the dearer broker (Hang Seng Bank);
   Futu alone is 0.52% and 0.31%. At HK$50,000: 0.72% and 0.46%. Six of round 1's eight gate-3
