@@ -141,6 +141,13 @@ def test_no_in_sample_row_touches_the_holdout(table):
     assert (steps == gates.horizon_steps(HORIZON)).all()
 
 
+def test_a_cut_without_holdout_rows_gives_an_empty_holdout_panel(table):
+    """A dry run drops the hold-out rows; the hold-out panel is then empty, not an error."""
+    cut = table[pd.to_datetime(table["date"]) < pd.Timestamp(HOLDOUT_START)]
+    panel, ho_panel = timeseries.panels(cut, random_rule(0)(cut, HORIZON), HORIZON)
+    assert len(panel.dates) > 0 and len(ho_panel.dates) == 0
+
+
 def test_each_index_steps_on_its_own_sessions(table):
     """A Hong Kong holiday must not shorten a US period (or the reverse): every index keeps
     every 5th of its own sessions, so its forward windows never overlap."""

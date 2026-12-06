@@ -3,10 +3,14 @@
   python scripts/bench_round.py --out DIR                          # round 1 (bench_round_job.ps1)
   python scripts/bench_round.py --out DIR --round 2 --asked-by "plan 2026-12-07 round 2, Task 2.1" \
       --ids L0025,L0026,L0027,L0028 --skip-family news             # round 2, price and index rows
+  python scripts/bench_round.py --out DIR --round 3 --asked-by "plan 2026-12-07 round 3, Task 1.2" \
+      --rerun L0190,L0191 --cap-from RUN_1047/gate2.json            # round 3: new rows and bug-fix reruns
   python scripts/bench_round.py --out DIR --symbols 10 --dry-run   # a quick cut, hold-out rows dropped
 
-Rows: those whose `asked_by` is `--asked-by` (round 1's by default), plus the `--ids` rows, less
-the families in `--skip-family`.
+Rows: those whose `asked_by` is `--asked-by` (round 1's by default), plus the `--ids` and
+`--rerun` rows, less the families in `--skip-family`. A `--rerun` row already holds a result: the
+run folder's ledger copy sets it back to `planned` (a bug-fix rerun, no new try), and with
+`--cap-from` its false-find cap is its first job's.
 
 Everything goes to DIR, nothing tracked changes (the report task copies the results into the repo):
 - `signals.csv`: a copy of the ledger, updated as each row runs (status, gate, result, the
@@ -112,10 +116,15 @@ def gate2_tstat(signal: signals.Signal, variant: str, horizon: str, table: pd.Da
     return float(stats.newey_west_tstat(ic, lag=1)[2])
 
 
-def prepass(rows: list[dict], stocks: pd.DataFrame, indices: pd.DataFrame, path: Path) -> dict:
+def prepass(rows: list[dict], stocks: pd.DataFrame, indices: pd.DataFrame, path: Path,
+            rerun: set[str] = frozenset(), cap_from: Path | None = None) -> dict:
     """Gate-2 t-stat of every row and whether it is a find under the round's cap; saved once.
     The saved file is reused only for the same rows: a rerun that selects other rows rebuilds
-    it, so no row escapes the false-find cap."""
+    it, so no row escapes the false-find cap.
+
+    With ``cap_from`` (the first job's gate2.json), a bug-fix rerun row in ``rerun`` is judged
+    across that job's rows, its own new p in place of the old one (round 3 rule); the other
+    rows are judged across themselves."""
     if path.exists():
         saved = json.loads(path.read_text(encoding="utf-8"))
         if set(saved) == {r["id"] for r in rows}:
@@ -130,10 +139,21 @@ def prepass(rows: list[dict], stocks: pd.DataFrame, indices: pd.DataFrame, path:
             out[r["id"]] = {"error": str(exc)}
             continue
         out[r["id"]] = {"t": t, "p": float(sps.norm.sf(t)) if np.isfinite(t) else 1.0}
-    ids = [i for i, v in out.items() if "p" in v]
-    finds = stats.benjamini_yekutieli(np.array([out[i]["p"] for i in ids]), GATE_FALSE_FINDS)
-    for i, find in zip(ids, finds):
-        out[i]["find"] = bool(find)
+    first = json.loads(cap_from.read_text(encoding="utf-8")) if cap_from else None
+    reruns = {i for i in rerun if i in out and "p" in out[i]} if first else set()
+    new = [i for i, v in out.items() if "p" in v and i not in reruns]
+    finds = stats.benjamini_yekutieli(np.array([out[i]["p"] for i in new]), GATE_FALSE_FINDS)
+    for i, find in zip(new, finds):
+        out[i].update(find=bool(find), cap=f"this job's {len(new)} {'new ' if first else ''}rows")
+    if reruns:
+        missing = reruns - set(first)
+        if missing:
+            raise SystemExit(f"{cap_from} has no row {sorted(missing)}: not their first job")
+        p = {i: v["p"] for i, v in first.items() if "p" in v} | {i: out[i]["p"] for i in reruns}
+        ids = list(p)
+        finds = dict(zip(ids, stats.benjamini_yekutieli(np.array([p[i] for i in ids]), GATE_FALSE_FINDS)))
+        for i in reruns:
+            out[i].update(find=bool(finds[i]), cap=f"first job's {len(ids)} rows")
     path.write_text(json.dumps(out, indent=1), encoding="utf-8")
     return out
 
@@ -169,7 +189,8 @@ def run_row(row: dict, stocks: pd.DataFrame, indices: pd.DataFrame, g2: dict, ou
         return
     if info.get("t", -np.inf) >= GATE_T_STAT and not info.get("find"):
         summary = (f"g2 t-stat: t = {info['t']:.2f}, but not a find under the round's "
-                   f"false-find cap (Benjamini-Yekutieli {GATE_FALSE_FINDS:.0%})")
+                   f"false-find cap (Benjamini-Yekutieli {GATE_FALSE_FINDS:.0%}"
+                   + (f" across the {info['cap']}" if "cap" in info else "") + ")")
         ledger.update_row(row["id"], ledger_path, status="failed", gate_reached="2", result=summary,
                           report_path=repo_path)
         if not signal_file.exists():
@@ -209,7 +230,9 @@ def write_result(out: Path, rows: list[dict], ledger_path: Path, g2: dict, meta:
         gates.UNIVERSE_NOTE, "",
         "1-hour tests: none in this run (daily horizons only).", "",
         f"Gate 2 false-find cap: Benjamini-Yekutieli at {GATE_FALSE_FINDS:.0%} across the "
-        f"{sum('p' in v for v in g2.values())} rows with a t-stat (one-sided p), time-series rows included.", "",
+        f"{sum('p' in v for v in g2.values())} rows with a t-stat (one-sided p), time-series rows included"
+        + (f"; bug-fix reruns ({meta['rerun']}) are judged across their first job's rows instead "
+           f"(`{meta['cap_from']}`), their new p in place of the old" if meta["rerun"] else "") + ".", "",
         "| Ledger | Signal | Variant | Horizon | Status | Gate reached | Gate 2 t | Find | Result |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
@@ -235,6 +258,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--asked-by", default=ROUND_ASKED_BY, help="run the rows with this asked_by")
     parser.add_argument("--ids", default="", help="comma-separated ledger ids to run as well")
     parser.add_argument("--skip-family", default="", help="comma-separated families to leave out")
+    parser.add_argument("--rerun", default="",
+                        help="comma-separated ledger ids holding a result to run again (a bug-fix rerun, no new try)")
+    parser.add_argument("--cap-from", type=Path, default=None,
+                        help="the first job's gate2.json: the --rerun rows are judged with its false-find cap")
     parser.add_argument("--symbols", type=int, default=None, help="cut to N stocks (half HK, half US)")
     parser.add_argument("--dry-run", action="store_true", help="drop hold-out rows; for a quick check")
     args = parser.parse_args(argv)
@@ -243,10 +270,16 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     ids = {i.strip() for i in args.ids.split(",") if i.strip()}
     skip = {f.strip() for f in args.skip_family.split(",") if f.strip()}
+    rerun = {i.strip() for i in args.rerun.split(",") if i.strip()}
+    ids |= rerun
 
     ledger_path = args.out / "signals.csv"
     if not ledger_path.exists():
         shutil.copyfile(args.ledger, ledger_path)
+        # Only in the fresh copy, so a resumed job keeps the rerun rows it already finished.
+        # The tracked ledger keeps the first result until the report task writes the new one.
+        for row_id in sorted(rerun):
+            ledger.update_row(row_id, ledger_path, status="planned", gate_reached="", result="")
     for r in select_rows(ledger_path, args.asked_by, ids, skip):
         if r["status"] == "running":  # a stopped job left it half done
             log.info("resume: %s %s/%s/%s runs again", r["id"], r["signal"], r["variant"], r["horizon"])
@@ -264,13 +297,14 @@ def main(argv: list[str] | None = None) -> int:
             "table": args.table.name, "rows": len(stocks), "symbols": stocks["symbol"].nunique(),
             "index_rows": len(indices), "indices": indices["symbol"].nunique(),
             "first": dates.min().date(), "last": dates.max().date(), "asked_by": args.asked_by,
-            "ids": ", ".join(sorted(ids)), "skip": ", ".join(sorted(skip))}
+            "ids": ", ".join(sorted(ids)), "skip": ", ".join(sorted(skip)),
+            "rerun": ", ".join(sorted(rerun)), "cap_from": args.cap_from}
     log.info("table: %s stock rows, %s symbols, %s to %s; %s index rows", meta["rows"], meta["symbols"],
              meta["first"], meta["last"], meta["index_rows"])
 
     rows = select_rows(ledger_path, args.asked_by, ids, skip)
     log.info("rows: %s (%s planned)", len(rows), sum(r["status"] == "planned" for r in rows))
-    g2 = prepass(rows, stocks, indices, args.out / "gate2.json")
+    g2 = prepass(rows, stocks, indices, args.out / "gate2.json", rerun, args.cap_from)
     for r in rows:
         if r["status"] != "planned":
             continue

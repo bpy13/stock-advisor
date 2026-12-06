@@ -4,12 +4,16 @@
 # run folder keeps finished rows and runs a row left half done again.
 # Without arguments it runs round 1's rows. Round 2, price and index rows (Task 3.1a):
 #   jobq.ps1 add -Lane cpu -Snapshot -Script <this file> -ScriptArgs "-Round 2 -AskedBy 'plan 2026-12-07 round 2, Task 2.1' -Ids 'L0025,L0026,L0027,L0028' -SkipFamily news"
+# Round 3, new rows plus bug-fix reruns judged with their first job's cap (Task 2.1a):
+#   -ScriptArgs "-Round 3 -AskedBy 'plan 2026-12-07 round 3, Task 1.2' -Rerun 'L0190,...' -CapFrom '<run 1047>\gate2.json'"
 # The code runs from this file's folder (a queue snapshot); data comes from the project folder.
 param(
     [int]$Round = 1,
     [string]$AskedBy = '',
     [string]$Ids = '',
-    [string]$SkipFamily = ''
+    [string]$SkipFamily = '',
+    [string]$Rerun = '',
+    [string]$CapFrom = ''
 )
 . 'C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1'
 foreach ($v in 'OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMEXPR_NUM_THREADS') {
@@ -22,4 +26,6 @@ $pyArgs = @("$PSScriptRoot\bench_round.py", '--out', $HkqRunDir, '--round', "$Ro
 if ($AskedBy) { $pyArgs += @('--asked-by', $AskedBy) }
 if ($Ids) { $pyArgs += @('--ids', $Ids) }
 if ($SkipFamily) { $pyArgs += @('--skip-family', $SkipFamily) }
+if ($Rerun) { $pyArgs += @('--rerun', $Rerun) }
+if ($CapFrom) { $pyArgs += @('--cap-from', $CapFrom) }
 Invoke-Native $py @pyArgs

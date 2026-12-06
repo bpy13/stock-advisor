@@ -98,7 +98,8 @@ def index_panel(table: pd.DataFrame, scores: pd.Series, horizon: str) -> Panel:
     col = date_column(table)
     present = (table.assign(_row=1.0)
                .pivot_table(index=col, columns="symbol", values="_row", aggfunc="first")
-               .reindex(index=panel.dates, columns=panel.symbols).notna().to_numpy())
+               .reindex(index=panel.dates, columns=panel.symbols).notna()
+               .to_numpy(dtype=bool))  # an empty table (a cut's hold-out) pivots to float
     keep = present & ((np.cumsum(present, axis=0) - 1) % horizon_steps(horizon) == 0)
     rows = keep.any(axis=1)
     score = np.where(keep, panel.score, np.nan)[rows]
