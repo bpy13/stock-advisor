@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="690" viewBox="0 0 640 690" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="640" height="690" fill="#ffffff"/>
+<text x="12" y="30" font-size="22" font-weight="600" fill="#1a1a19">Round 3: 0 of 19 tests passed</text>
+<text x="12" y="54" font-size="14" fill="#555">Gate 3 (money after costs), deflated Sharpe by cost.</text>
+<text x="12" y="74" font-size="14" fill="#555">2 of 12 lines reach 0.95 only at Futu, HK$50,000 a trade.</text>
+<circle cx="20" cy="93" r="5" fill="#2a78d6"/>
+<text x="32" y="98" font-size="13" fill="#333">Bench rule (dearer broker), HK$10,000</text>
+<rect x="15" y="106" width="10" height="10" fill="#eb6834"/>
+<text x="32" y="116" font-size="13" fill="#333">Futu, HK$10,000</text>
+<path d="M20 123 L26 129 L20 135 L14 129 Z" fill="#1baf7a"/>
+<text x="32" y="134" font-size="13" fill="#333">Futu, HK$50,000</text>
+<line x1="250" y1="142" x2="250" y2="630" stroke="#eee"/>
+<text x="250" y="648" font-size="12" fill="#666" text-anchor="middle">0</text>
+<line x1="340.0" y1="142" x2="340.0" y2="630" stroke="#eee"/>
+<text x="340.0" y="648" font-size="12" fill="#666" text-anchor="middle">0.25</text>
+<line x1="430.0" y1="142" x2="430.0" y2="630" stroke="#eee"/>
+<text x="430.0" y="648" font-size="12" fill="#666" text-anchor="middle">0.5</text>
+<line x1="520.0" y1="142" x2="520.0" y2="630" stroke="#eee"/>
+<text x="520.0" y="648" font-size="12" fill="#666" text-anchor="middle">0.75</text>
+<line x1="610.0" y1="142" x2="610.0" y2="630" stroke="#eee"/>
+<text x="610.0" y="648" font-size="12" fill="#666" text-anchor="middle">1</text>
+<line x1="592.0" y1="138" x2="592.0" y2="630" stroke="#1a1a19" stroke-dasharray="4 3"/>
+<text x="588.0" y="134" font-size="12" fill="#1a1a19" text-anchor="end">mark 0.95</text>
+<text x="12" y="175.0" font-size="13" fill="#1a1a19">8-K filings, results, 1d</text>
+<line x1="250" y1="170.0" x2="610" y2="170.0" stroke="#f4f4f2"/>
+<circle cx="275.56" cy="161.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>8-K filings, results, 1d: 0.071</title></circle>
+<rect x="503.84" y="165.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>8-K filings, results, 1d: 0.719</title></rect>
+<path d="M534.04 173.0 L540.04 179.0 L534.04 185.0 L528.04 179.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>8-K filings, results, 1d: 0.789</title></path>
+<text x="12" y="215.0" font-size="13" fill="#1a1a19">Above 200-day line, 1d</text>
+<line x1="250" y1="210.0" x2="610" y2="210.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="201.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Above 200-day line, 1d: 0.000</title></circle>
+<rect x="245.0" y="205.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Above 200-day line, 1d: 0.000</title></rect>
+<path d="M250.0 213.0 L256.0 219.0 L250.0 225.0 L244.0 219.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Above 200-day line, 1d: 0.000</title></path>
+<text x="12" y="255.0" font-size="13" fill="#1a1a19">Winners 12-1, 1d</text>
+<line x1="250" y1="250.0" x2="610" y2="250.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="241.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Winners 12-1, 1d: 0.000</title></circle>
+<rect x="245.0" y="245.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Winners 12-1, 1d: 0.000</title></rect>
+<path d="M320.92 253.0 L326.92 259.0 L320.92 265.0 L314.92 259.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Winners 12-1, 1d: 0.197</title></path>
+<text x="12" y="295.0" font-size="13" fill="#1a1a19">Winners 12-1, 5d</text>
+<line x1="250" y1="290.0" x2="610" y2="290.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="281.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Winners 12-1, 5d: 0.000</title></circle>
+<rect x="298.64" y="285.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Winners 12-1, 5d: 0.149</title></rect>
+<path d="M392.92 293.0 L398.92 299.0 L392.92 305.0 L386.92 299.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Winners 12-1, 5d: 0.397</title></path>
+<text x="12" y="335.0" font-size="13" fill="#1a1a19">Winners 6-1, 1d</text>
+<line x1="250" y1="330.0" x2="610" y2="330.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="321.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Winners 6-1, 1d: 0.000</title></circle>
+<rect x="245.0" y="325.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Winners 6-1, 1d: 0.000</title></rect>
+<path d="M255.4 333.0 L261.4 339.0 L255.4 345.0 L249.4 339.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Winners 6-1, 1d: 0.015</title></path>
+<text x="12" y="375.0" font-size="13" fill="#1a1a19">Reversal 1w, 1d</text>
+<line x1="250" y1="370.0" x2="610" y2="370.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="361.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Reversal 1w, 1d: 0.000</title></circle>
+<rect x="245.0" y="365.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Reversal 1w, 1d: 0.000</title></rect>
+<path d="M394.72 373.0 L400.72 379.0 L394.72 385.0 L388.72 379.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Reversal 1w, 1d: 0.402</title></path>
+<text x="12" y="415.0" font-size="13" fill="#1a1a19">Reversal 1w, 5d</text>
+<line x1="250" y1="410.0" x2="610" y2="410.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="401.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Reversal 1w, 5d: 0.000</title></circle>
+<rect x="313.4" y="405.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Reversal 1w, 5d: 0.190</title></rect>
+<path d="M599.56 413.0 L605.56 419.0 L599.56 425.0 L593.56 419.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Reversal 1w, 5d: 0.971</title></path>
+<text x="12" y="455.0" font-size="13" fill="#1a1a19">SFC short change, 1d</text>
+<line x1="250" y1="450.0" x2="610" y2="450.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="441.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>SFC short change, 1d: 0.000</title></circle>
+<rect x="245.0" y="445.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>SFC short change, 1d: 0.000</title></rect>
+<path d="M257.2 453.0 L263.2 459.0 L257.2 465.0 L251.2 459.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>SFC short change, 1d: 0.020</title></path>
+<text x="12" y="495.0" font-size="13" fill="#1a1a19">Peer lag top5, 5d</text>
+<line x1="250" y1="490.0" x2="610" y2="490.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="481.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Peer lag top5, 5d: 0.000</title></circle>
+<rect x="277.04" y="485.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Peer lag top5, 5d: 0.089</title></rect>
+<path d="M579.04 493.0 L585.04 499.0 L579.04 505.0 L573.04 499.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Peer lag top5, 5d: 0.914</title></path>
+<text x="12" y="535.0" font-size="13" fill="#1a1a19">Peer lag top5, 5d, L-S</text>
+<line x1="250" y1="530.0" x2="610" y2="530.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="521.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Peer lag top5, 5d, L-S: 0.000</title></circle>
+<rect x="245.0" y="525.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Peer lag top5, 5d, L-S: 0.000</title></rect>
+<path d="M345.04 533.0 L351.04 539.0 L345.04 545.0 L339.04 539.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Peer lag top5, 5d, L-S: 0.264</title></path>
+<text x="12" y="575.0" font-size="13" fill="#1a1a19">Peer lag top10, 5d</text>
+<line x1="250" y1="570.0" x2="610" y2="570.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="561.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Peer lag top10, 5d: 0.000</title></circle>
+<rect x="302.6" y="565.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Peer lag top10, 5d: 0.160</title></rect>
+<path d="M597.04 573.0 L603.04 579.0 L597.04 585.0 L591.04 579.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Peer lag top10, 5d: 0.964</title></path>
+<text x="12" y="615.0" font-size="13" fill="#1a1a19">Peer lag top10, 5d, L-S</text>
+<line x1="250" y1="610.0" x2="610" y2="610.0" stroke="#f4f4f2"/>
+<circle cx="250.0" cy="601.0" r="5" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>Peer lag top10, 5d, L-S: 0.000</title></circle>
+<rect x="245.0" y="605.0" width="10" height="10" fill="#eb6834" stroke="#fff" stroke-width="2"><title>Peer lag top10, 5d, L-S: 0.000</title></rect>
+<path d="M361.6 613.0 L367.6 619.0 L361.6 625.0 L355.6 619.0 Z" fill="#1baf7a" stroke="#fff" stroke-width="2"><title>Peer lag top10, 5d, L-S: 0.310</title></path>
+<text x="430.0" y="668" font-size="12" fill="#666" text-anchor="middle">Deflated Sharpe (0 = no edge after costs; L-S = long-short)</text>
+</svg>

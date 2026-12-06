@@ -101,6 +101,6 @@
     "testable_now": false,
     "testable_note": "Order-book depth data is not stored, so the sell-wall signal cannot be measured; only a proxy using stored hourly or daily bars and news or filing events could be tested, which would not test the order-book claim itself.",
     "status": "new",
-    "status_note": ""
+    "status_note": "not testable: no order-book data is stored and none is free"
   }
 ]
