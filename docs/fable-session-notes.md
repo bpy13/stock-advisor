@@ -22,8 +22,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   change t 2.57; index trend best t 1.59; CFTC best t 0.85; overnight negative (t -2.55 at 5
   days). Task 3.2a (news job, 34 rows) is with slot 2. Then
   summary 4.1, review 5.1.
-- **News job 1051 (04:30, 36 seconds), read by me from its `result.md`, not yet in the
-  ledger: all 34 rows fail gate 2.** Best corrected t 1.49 (severe regulation, positive tone,
+- **04:40: Task 3.2b done; the ledger holds all 61 round 2 rows as `failed` at gate 2
+  (counted by me).** Report `docs/study-results/2026-12-07-market-news-rare.md`. Open in the
+  plan: summary 4.1, review 5.1.
+- **News job 1051 (04:30, 36 seconds): all 34 rows fail gate 2.** Best corrected t 1.49 (severe regulation, positive tone,
   S&P 500, 1 day); per-stock news best 0.87, several negative (deal and rating, move, 5 days:
   -1.86). Round 2 so far: 0 of 61 cleared gate 2. Task 3.2b (report) is released.
 - **Why per-stock news may be weak (inferred, to check in round 3):** the labelled relevant
