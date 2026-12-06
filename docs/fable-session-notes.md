@@ -5,6 +5,17 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ---
 
+- 2026-12-07 03:55 (wake: slot 4 ended Task 1.4, done, commit 627bad3).
+  - Finding: news is thin per stock. Since 2016 about 780 stock-sessions a year carry news
+    and about 100 to 170 a severity-3 story; before 2016 far fewer. The rank test needs 5
+    stocks a date, so the 18 `news_*` rows cannot be ranked.
+  - Plan amended before Task 2.1 started: the `news_*` rows keep their ledger rows and move
+    to the news job (Task 3.2a) as a per-stock event study, gate 2 only. Task 3.1a's job runs
+    27 rows, the news job 34.
+  - Owed by me if a `news_*` row clears gate 2: plan the event version of gates 3 to 5 (a
+    trade per event, round-trip cost on each) before any hold-out opens.
+  - Tasks 1.2 and 1.3 still open. Waiter started again.
+
 - 2026-12-07 03:45 (wake: slot 1 ended Task 1.1, done, commit 4a98181). Checked myself: the
   rebuilt `table_1d.parquet` has 779,390 rows and the five new columns, no infinite value.
   Tasks 1.2, 1.3 and 1.4 are still open; nothing to decide. Waiter started again.
