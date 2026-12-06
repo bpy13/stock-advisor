@@ -549,3 +549,102 @@ register(Signal(
     reason="Brian's share 14: hold the index only above its trend line; the three lengths are "
            "the sweep the share asks for, fixed in advance. S&P 500, Nasdaq-100 and Hang Seng.",
 ))
+
+
+# --- Round 3 (plan 2026-12-07 round 3, Task 1.2) ---------------------------------------------
+# Links between stocks: a stock that lags its most correlated peers. Peers are chosen once per
+# calendar month and market from the 252 sessions before the month, so nothing after a row's
+# session is used.
+
+PEER_WINDOW = 252  # sessions of daily returns behind each month's peer choice
+PEER_MIN_SHARED = 200  # sessions both stocks must have in the window to count as peers
+
+
+def peer_table(table: pd.DataFrame, n_peers: int) -> pd.DataFrame:
+    """Each stock's `n_peers` most correlated stocks of its own market, per calendar month.
+
+    Columns: market, month (first day), symbol, peers (tuple, most correlated first). The
+    window is the market's last `PEER_WINDOW` sessions before the month; a pair needs
+    `PEER_MIN_SHARED` shared sessions in it. A stock with fewer than `n_peers` such partners has
+    no row. Index symbols are never peers and get no peers.
+    """
+    out = []
+    dates = pd.to_datetime(table["date"])
+    for market in STOCK_MARKETS:
+        mine = (table["market"] == market) & ~table["symbol"].isin(INDEX_SYMBOLS)
+        if not mine.any():
+            continue
+        ret = (pd.DataFrame({"date": dates[mine], "symbol": table.loc[mine, "symbol"],
+                             "r": table.loc[mine, "ret_1d"].astype(float)})
+               .pivot_table(index="date", columns="symbol", values="r", aggfunc="last")
+               .sort_index())
+        sessions = ret.index
+        for month in sessions.to_period("M").unique():
+            start = month.start_time
+            before = int(sessions.searchsorted(start))  # sessions strictly before the month
+            if before < PEER_MIN_SHARED:
+                continue
+            window = ret.iloc[max(0, before - PEER_WINDOW):before]
+            window = window.loc[:, window.notna().sum() >= PEER_MIN_SHARED]
+            if window.shape[1] <= n_peers:
+                continue
+            corr = window.corr(min_periods=PEER_MIN_SHARED).to_numpy(copy=True)
+            np.fill_diagonal(corr, np.nan)
+            names = window.columns.to_numpy()
+            for i, symbol in enumerate(names):
+                row = corr[i]
+                valid = np.flatnonzero(~np.isnan(row))
+                if len(valid) < n_peers:
+                    continue
+                top = valid[np.argsort(-row[valid], kind="stable")[:n_peers]]
+                out.append((market, start, symbol, tuple(names[top])))
+    return pd.DataFrame(out, columns=["market", "month", "symbol", "peers"])
+
+
+def _peer_lag(n_peers: int) -> ScoreFn:
+    """Mean `ret_5d` of the stock's peers at the row's session minus its own: positive when
+    the stock lags its peers. NaN when it has no peers that month or no peer has a `ret_5d`."""
+    def score(table: pd.DataFrame, horizon: str) -> pd.Series:
+        result = pd.Series(np.nan, index=table.index, dtype=float)
+        peers = peer_table(table, n_peers)
+        if peers.empty:
+            return result.rename("score")
+        stocks = table[~table["symbol"].isin(INDEX_SYMBOLS)]
+        dates = pd.to_datetime(stocks["date"])
+        groups = stocks.groupby([stocks["market"], dates.dt.to_period("M").dt.start_time]).indices
+        for (market, start), group in peers.groupby(["market", "month"], sort=False):
+            at = groups.get((market, start))
+            if at is None:
+                continue
+            rows = stocks.iloc[at]
+            long = pd.DataFrame({"date": dates.iloc[at], "symbol": rows["symbol"],
+                                 "r": rows["ret_5d"].astype(float)})
+            r5 = long.pivot_table(index="date", columns="symbol", values="r", aggfunc="last",
+                                  dropna=False)
+            col = {s: j for j, s in enumerate(r5.columns)}
+            # weights[i, j] = 1 when stock j is a peer of stock i this month
+            weights = np.zeros((len(col), len(col)))
+            for symbol, plist in zip(group["symbol"], group["peers"]):
+                if symbol in col:
+                    weights[col[symbol], [col[p] for p in plist if p in col]] = 1.0
+            values = r5.to_numpy()
+            have = ~np.isnan(values)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                peer_mean = (np.where(have, values, 0.0) @ weights.T) / (have @ weights.T)
+            lag = pd.DataFrame(peer_mean - values, index=r5.index, columns=r5.columns)
+            keys = pd.MultiIndex.from_arrays([long["date"], long["symbol"]])
+            result.loc[rows.index] = lag.stack(future_stack=True).reindex(keys).to_numpy()
+        return result.rename("score")
+    return score
+
+
+register(Signal(
+    name="peer_lag", family="links",
+    variants={"top5": _peer_lag(5), "top10": _peer_lag(10)},
+    pairs=True,
+    reason="a stock that lags its most correlated peers over a week tends to catch up (pairs "
+           "trading; milestone backlog 'links between stocks'; Brian 2026-11-11: long-short "
+           "version through moomoo); published source: Gatev, Goetzmann, Rouwenhorst 2006, 'Pairs "
+           "Trading: Performance of a Relative-Value Arbitrage Rule', Review of Financial "
+           "Studies 19(3), up to 11% a year on matched pairs, 1962 to 2002",
+))

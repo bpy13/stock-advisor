@@ -327,3 +327,101 @@ def test_index_trend_scores_index_rows_only():
         last = t.index[(t["symbol"] == "^HSI")][-1]
         assert score[last] == pytest.approx(260.0 / close[-days:].mean() - 1)
         assert score[t["symbol"] == "^GSPC"].iloc[: days - 1].isna().all()
+
+
+# --- Round 3: peer_lag (plan 2026-12-07 round 3, Task 1.2) -----------------------------------
+
+def _peer_world(n_stocks=8, start="2021-01-01", end="2022-12-30", seed=7):
+    """US stocks of independent noise, except LEAD and LAG, which share a common factor, and
+    ^GSPC (an index row in market US), which copies LEAD exactly."""
+    rng = np.random.default_rng(seed)
+    dates = pd.bdate_range(start, end)
+    common = rng.normal(0, 0.02, len(dates))
+    rets = {f"S{i}": rng.normal(0, 0.02, len(dates)) for i in range(n_stocks)}
+    rets["LEAD"] = common + rng.normal(0, 0.002, len(dates))
+    rets["LAG"] = common + rng.normal(0, 0.002, len(dates))
+    rets["^GSPC"] = rets["LEAD"].copy()
+    frames = []
+    for symbol, r in rets.items():
+        close = 100 * np.cumprod(1 + r)
+        frames.append(pd.DataFrame({"date": dates, "symbol": symbol, "market": "US",
+                                    "close": close, "ret_1d": r,
+                                    "ret_5d": pd.Series(close).pct_change(5).to_numpy()}))
+    return pd.concat(frames, ignore_index=True)
+
+
+def test_peer_lag_is_registered_as_a_pairs_signal():
+    sig = REGISTRY["peer_lag"]
+    assert sig.family == "links" and sig.pairs and not sig.time_series
+    assert set(sig.variants) == {"top5", "top10"}
+
+
+def test_peer_lag_scores_the_laggard_positive_and_never_uses_index_peers():
+    t = _peer_world()
+    peers = signals.peer_table(t, 1)
+    assert not peers["symbol"].isin(signals.INDEX_SYMBOLS).any()
+    assert not any("^GSPC" in p for p in peers["peers"])
+    assert set(peers.loc[peers["symbol"] == "LAG", "peers"]) == {("LEAD",)}
+    # Plant a lag: on one session LEAD rose 10% over the week while LAG stayed flat.
+    day = pd.Timestamp("2022-06-15")
+    at = t["date"] == day
+    t.loc[at & (t["symbol"] == "LEAD"), "ret_5d"] = 0.10
+    t.loc[at & (t["symbol"] == "LAG"), "ret_5d"] = 0.0
+    score = signals._peer_lag(1)(t, "5d")
+    assert score[at & (t["symbol"] == "LAG")].item() == pytest.approx(0.10)
+    assert score[at & (t["symbol"] == "LEAD")].item() == pytest.approx(-0.10)
+    assert score[t["symbol"] == "^GSPC"].isna().all()
+    top5 = REGISTRY["peer_lag"].variants["top5"](t, "5d")
+    assert top5[at & (t["symbol"] == "LAG")].item() > 0
+
+
+def test_peers_come_only_from_sessions_before_the_month():
+    t = _peer_world()
+    june = (t["date"] >= "2022-06-01") & (t["date"] < "2022-07-01")
+    later = t["date"] >= "2022-06-01"
+    # Scramble everything from June on: June's peers must not change, May's scores neither.
+    scrambled = t.copy()
+    rng = np.random.default_rng(99)
+    scrambled.loc[later, "ret_1d"] = rng.normal(0, 0.02, int(later.sum()))
+    key = ["symbol", "peers"]
+    a = signals.peer_table(t, 3)
+    b = signals.peer_table(scrambled, 3)
+    june_start = pd.Timestamp("2022-06-01")
+    pd.testing.assert_frame_equal(a.loc[a["month"] == june_start, key].reset_index(drop=True),
+                                  b.loc[b["month"] == june_start, key].reset_index(drop=True))
+    fn = REGISTRY["peer_lag"].variants["top5"]
+    cut = t[t["date"] < "2022-06-01"]
+    pd.testing.assert_series_equal(fn(t, "5d").loc[cut.index], fn(cut, "5d"), check_names=False)
+    assert fn(t, "5d")[june & (t["symbol"] == "LAG")].notna().all()
+
+
+def test_a_stock_with_under_200_shared_sessions_scores_nan():
+    t = _peer_world()
+    # NEW starts trading 150 sessions before June 2022: under 200 shared sessions in May's window.
+    dates = pd.bdate_range("2021-11-01", "2022-12-30")
+    r = np.random.default_rng(5).normal(0, 0.02, len(dates))
+    close = 100 * np.cumprod(1 + r)
+    new = pd.DataFrame({"date": dates, "symbol": "NEW", "market": "US", "close": close,
+                        "ret_1d": r, "ret_5d": pd.Series(close).pct_change(5).to_numpy()})
+    t = pd.concat([t, new], ignore_index=True)
+    score = REGISTRY["peer_lag"].variants["top5"](t, "5d")
+    june = (t["date"] >= "2022-06-01") & (t["date"] < "2022-07-01")
+    assert score[june & (t["symbol"] == "NEW")].isna().all()
+    assert score[june & (t["symbol"] == "S0")].notna().all()
+    peers = signals.peer_table(t, 5)
+    assert not any("NEW" in p for p in peers.loc[peers["month"] == "2022-06-01", "peers"])
+    # By December NEW has over 200 sessions and is scored.
+    dec = t["date"] >= "2022-12-01"
+    assert score[dec & (t["symbol"] == "NEW")].notna().any()
+
+
+def test_peers_stay_in_their_own_market():
+    us = _peer_world()
+    hk = _peer_world(seed=8)
+    hk["symbol"] = hk["symbol"].str.replace("^", "", regex=False) + ".HK"
+    hk["market"] = "HK"
+    t = pd.concat([us, hk], ignore_index=True)
+    peers = signals.peer_table(t, 5)
+    market = t.drop_duplicates("symbol").set_index("symbol")["market"]
+    for row in peers.itertuples():
+        assert all(market[p] == row.market for p in row.peers)
