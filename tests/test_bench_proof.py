@@ -219,7 +219,7 @@ def test_edge_below_double_cost_fails_gate_4(world, tmp_path):
     result = run_case(thin_signal(world["drift"]), world["table"], tmp_path)
     assert result.stopped_at == 4, [(r.gate, r.check, r.value, r.passed) for r in result.rows]
     failed = [r for r in result.rows if r.passed is False]
-    assert [r.check for r in failed] == ["mean return at double the cost"]
+    assert [r.check for r in failed] == ["mean return at double the cost (out-of-sample)"]
 
 
 def test_fresh_noise_ic_005_fails_gate_3_on_cost(world, tmp_path):
