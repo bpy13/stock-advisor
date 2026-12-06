@@ -16,7 +16,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   `docs/study-results/2026-12-07-round-3.md`; its review's calls are in `docs/open-items.md`.
 - **Round 4 is live, a bug fix only** (`docs/plans/2026-12-07-round-4.md`, 3 tasks): gate 3
   held stocks with no filing for `filing_8k` (99.4% of slots), so L0035's "best gate 3 number
-  of round 1" is wrong. Fix (a `Signal.event` flag), rerun L0035, no new try.
+  of round 1" is wrong. Fix (a `Signal.event` flag), rerun L0035, no new try. Job 1069
+  (06:36), read by me from its `result.md`, not yet in the ledger: L0035 still fails gate 3,
+  now with a Sharpe of -1.96 a year after costs (deflated 0.000; first run 0.30). So the
+  round 1 "positive after costs" was the wrong basket. Task 1.2b (report) is open.
 - **Ledger (counted by me 06:00):** 217 rows, 0 passed, 177 failed, 40 skipped.
 - **No round of new signals now.** The candidates wait on Brian or on data: the cost setting (card below),
   1-hour news (needs Futu OpenD; Brian logs in 8 Dec), index changes (no dated list, removed
