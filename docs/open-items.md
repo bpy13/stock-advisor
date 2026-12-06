@@ -177,10 +177,13 @@ Judgment calls the review raised; none is fixed in code. For the stock lead to t
 - **A failed paid search call logs no spend** (`news/search.py`, `search_one`): a timeout after the server ran its searches could bill money the US$10 monthly ceiling never sees. Options: log the error with a worst-case cost, or accept the gap.
 - **`table_1d.parquet` has infinite forward returns for 2800.HK** (stored open 0): the cause of the "Sharpe n/a" rows; requests Task R26 (slot 3) owns the fix.
 
-## Left by round 2 (pre-release review, Task 5.1, 2026-12-07; `docs/board/2026-12-07-5.1.md`)
-The stock lead decided all four in `docs/plans/2026-12-07-round-3.md` ("Decisions on the round 2 review's four judgment calls"); they leave this list when round 3's Task 1.1 is ticked.
-- Per-stock tone rows start one session late for a story after the close or before the open: fixed and rerun in round 3.
-- The 100-event minimum counts events found, not tested: fixed in round 3.
-- Labels made in 2026 may carry hindsight: a rule from round 3 on (a news row must also clear gate 2 on stories labelled within 7 days of publication).
-- Index timing rows before 1987 are the S&P 500 alone, with opens that may repeat the close: round 3 starts them at 1987-01-01 and reruns the 6 rows.
+## Left by rounds 2 and 3 of the signals bench (stock lead, 2026-12-07)
+Round 2's four review calls were fixed in round 3 (Task 1.1). Still standing, with the stock lead's call on each (`docs/board/2026-12-07-3.2-round-3.md`):
 - Round 1 ranked ^GSPC, ^NDX and ^HSI among the stocks (3 of about 211 symbols). Not rerun; round 2 on drops them.
+- **8-K filings at gate 3 hold stocks with no filing:** 99.4% of the top group's slots hold a score of 0, picked alphabetically, so round 1's gate 3 number for `filing_8k` (L0035) and the cost studies' lines for it describe the wrong basket. A bug: `docs/plans/2026-12-07-round-4.md` fixes it and reruns the row.
+- **Index timing start:** ^HSI opens equal the close on about 78% of 1987 to 1988 sessions and are clean from November 1989. Round 3 started at 1987-01-01; a later test of index timing starts at 1990-01-01. The 6 rows (best t 0.86) are not rerun.
+- **Two tone events that start at the same open:** the study keeps the older one. Left as it is; the 9 tone rows are far from the mark.
+- **A story minutes before the open counts as tradable at that open** (28 events within 10 minutes). Left; a 1-hour test must add a delay.
+- **`peer_lag` peers may include funds.** Left; the rows fail on cost by a wide margin. A later links test excludes funds.
+- **The broker and trade-size study looked at three cost settings.** If Brian picks one (`docs/inbox.md`), the reruns under it are counted as new tries.
+- Nits: `bench_round.py --rerun` without `--cap-from` judges reruns as new rows silently; `study_cost_by_size.py` loads the hold-out before cutting (no hold-out number reaches its output).

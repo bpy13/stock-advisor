@@ -12,10 +12,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   can arrive late), health events, this repo's queue jobs and `-WakeAt`; not on a plain commit.
   Worker QUESTIONs: answer by message and into
   `C:\Users\brian\.stock-lead\answers\stock-s<slot>.txt`.
-- **Round 3** (`docs/plans/2026-12-07-round-3.md`): all done but the review, Task 3.2.
-  Summary `docs/study-results/2026-12-07-round-3.md`.
+- **Round 3 is done** (06:35, review included; no round 3 number changed). Summary
+  `docs/study-results/2026-12-07-round-3.md`; its review's calls are in `docs/open-items.md`.
+- **Round 4 is live, a bug fix only** (`docs/plans/2026-12-07-round-4.md`, 3 tasks): gate 3
+  held stocks with no filing for `filing_8k` (99.4% of slots), so L0035's "best gate 3 number
+  of round 1" is wrong. Fix (a `Signal.event` flag), rerun L0035, no new try.
 - **Ledger (counted by me 06:00):** 217 rows, 0 passed, 177 failed, 40 skipped.
-- **No round 4 now.** Its candidates wait on Brian or on data: the cost setting (card below),
+- **No round of new signals now.** The candidates wait on Brian or on data: the cost setting (card below),
   1-hour news (needs Futu OpenD; Brian logs in 8 Dec), index changes (no dated list, removed
   members missing). A lower-turnover rule for the strong rankers I expect to fail at the bench
   cost (reversal earns 0.5% a week before costs and would still pay about 1%), so no try.
@@ -42,8 +45,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   more power, but `docs/milestones.md` says periods must not overlap. Mention, do not press.
 
 ## Owed by me
-- After Task 3.2: move its judgment calls into `docs/open-items.md`; remove the "Left by
-  round 2" lines there that round 3's Task 1.1 fixed.
+- After round 4: read the rerun of L0035; if it now clears gates 2 to 4, check the hold-out
+  opening was done by the rule; put the result in the weekly report either way.
 - When Brian answers card 1: a plan task to change the check.
 - When Brian answers card 2 with Futu: a round plan that reruns gate 3 for the rows that
   cleared gate 2, as counted new tries, with the hold-out rule as before.
