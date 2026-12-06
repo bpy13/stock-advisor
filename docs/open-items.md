@@ -176,3 +176,11 @@ Judgment calls the review raised; none is fixed in code. For the stock lead to t
 - **5-day windows can overlap by a day** around one market's holidays: `non_overlapping` steps over the merged Hong Kong and US date list.
 - **A failed paid search call logs no spend** (`news/search.py`, `search_one`): a timeout after the server ran its searches could bill money the US$10 monthly ceiling never sees. Options: log the error with a worst-case cost, or accept the gap.
 - **`table_1d.parquet` has infinite forward returns for 2800.HK** (stored open 0): the cause of the "Sharpe n/a" rows; requests Task R26 (slot 3) owns the fix.
+
+## Left by round 2 (pre-release review, Task 5.1, 2026-12-07; `docs/board/2026-12-07-5.1.md`)
+The stock lead decided all four in `docs/plans/2026-12-07-round-3.md` ("Decisions on the round 2 review's four judgment calls"); they leave this list when round 3's Task 1.1 is ticked.
+- Per-stock tone rows start one session late for a story after the close or before the open: fixed and rerun in round 3.
+- The 100-event minimum counts events found, not tested: fixed in round 3.
+- Labels made in 2026 may carry hindsight: a rule from round 3 on (a news row must also clear gate 2 on stories labelled within 7 days of publication).
+- Index timing rows before 1987 are the S&P 500 alone, with opens that may repeat the close: round 3 starts them at 1987-01-01 and reruns the 6 rows.
+- Round 1 ranked ^GSPC, ^NDX and ^HSI among the stocks (3 of about 211 symbols). Not rerun; round 2 on drops them.
