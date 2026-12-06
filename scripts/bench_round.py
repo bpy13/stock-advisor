@@ -230,9 +230,12 @@ def write_result(out: Path, rows: list[dict], ledger_path: Path, g2: dict, meta:
         gates.UNIVERSE_NOTE, "",
         "1-hour tests: none in this run (daily horizons only).", "",
         f"Gate 2 false-find cap: Benjamini-Yekutieli at {GATE_FALSE_FINDS:.0%} across the "
-        f"{sum('p' in v for v in g2.values())} rows with a t-stat (one-sided p), time-series rows included"
+        # Rerun rows judged with their first job's cap are not in this job's count.
+        f"{sum('p' in v and not v.get('cap', '').startswith('first') for v in g2.values())} rows with a "
+        f"t-stat (one-sided p), time-series rows included"
         + (f"; bug-fix reruns ({meta['rerun']}) are judged across their first job's rows instead "
-           f"(`{meta['cap_from']}`), their new p in place of the old" if meta["rerun"] else "") + ".", "",
+           f"(`{meta['cap_from']}`), their new p in place of the old"
+           if meta["rerun"] and meta["cap_from"] else "") + ".", "",
         "| Ledger | Signal | Variant | Horizon | Status | Gate reached | Gate 2 t | Find | Result |",
         "|---|---|---|---|---|---|---|---|---|",
     ]

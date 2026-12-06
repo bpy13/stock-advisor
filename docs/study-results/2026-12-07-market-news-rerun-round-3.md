@@ -1,4 +1,4 @@
-# News event study, round 2 (Task 3.2a)
+# News event study, round 3 bug-fix rerun (job 1061; first run: round 2 Task 3.2a)
 
 Run 2026-12-06 21:44 UTC; events all to 2024-12-01; store C:\Users\brian\OneDrive\Documents\workspace\repo\stock_advisor\data.
 Daily bars, events and stock sessions before 2024-12-01 only (hold-out closed). Each abnormal return runs open to open: from the first open after the event to the open 1, 5 or 20 sessions later, times the direction fixed before the run.

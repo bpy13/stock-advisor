@@ -139,6 +139,20 @@ def test_prepass_judges_a_rerun_row_with_its_first_jobs_cap(tmp_path, monkeypatc
     assert out["L0010"]["find"] is True and out["L0010"]["cap"] == "this job's 1 new rows"
 
 
+def test_result_header_counts_this_jobs_rows_only(tmp_path):
+    """Rerun rows judged with their first job's cap are not counted in this job's cap (review, round 3)."""
+    led = tmp_path / "ledger.csv"
+    led.write_text(",".join(ledger.COLUMNS) + "\n", encoding="utf-8")
+    g2 = {"L1": {"p": 0.1, "cap": "this job's 1 new rows"},
+          "L2": {"p": 0.2, "cap": "first job's 27 rows"}, "L3": {"p": 0.3, "cap": "first job's 27 rows"}}
+    meta = {"round": 3, "date": "2026-12-07", "dry_run": False, "table": "t.parquet", "rows": 1,
+            "symbols": 1, "index_rows": 0, "indices": 0, "first": "2000-01-03", "last": "2000-01-04",
+            "asked_by": "x", "ids": "", "skip": "", "rerun": "L2, L3", "cap_from": "gate2.json", "elapsed": 1.0}
+    bench_round.write_result(tmp_path, [], led, g2, meta)
+    text = (tmp_path / "result.md").read_text(encoding="utf-8")
+    assert "across the 1 rows with a t-stat" in text and "judged across their first job's rows" in text
+
+
 def test_rerun_rows_run_again_in_the_copy_only(tmp_path, raw_table, monkeypatch):
     path = tmp_path / "table.parquet"
     raw_table.to_parquet(path)
