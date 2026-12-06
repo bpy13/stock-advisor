@@ -21,7 +21,9 @@ from typing import Callable, Dict, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from .table import price_columns
+from stock_advisor.news.label import PROMPT_VERSION
+
+from .table import _LOCAL_TZ, price_columns
 
 log = logging.getLogger(__name__)
 
@@ -328,25 +330,100 @@ def add_filing_column(table: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame
     return out
 
 
+# Per-stock news (round 2, Task 1.4): labelled stories linked to a stock, per session.
+
+NEWS_COLUMNS = ("news_n", "news_sev", "news_types", "news_tone")
+SESSION_CLOSE = pd.Timedelta(hours=16)  # 16:00 local in both Hong Kong and New York
+
+
+def news_events(conn) -> pd.DataFrame:
+    """New, relevant, exactly timed stories linked to a stock: one row per story and symbol.
+
+    Columns: symbol, public_at (UTC), severity (1-3), event_type, tone (FinBERT positive minus
+    negative probability; NaN when the story has no score). Source `edgar` is left out: its 8-Ks
+    are the `filing_8k` signal already, so the two never count one filing twice.
+    """
+    rows = pd.read_sql_query(
+        "SELECT i.symbols, i.published_at, l.severity, l.event_type, "
+        "s.tone_pos - s.tone_neg AS tone "
+        "FROM items i JOIN labels l ON l.item_id = i.id AND l.prompt_version = ? "
+        "LEFT JOIN scores s ON s.item_id = i.id "
+        "WHERE i.link_state = 'linked' AND i.source != 'edgar' AND i.time_precision = 'exact' "
+        "AND l.status = 'ok' AND l.relevant = 1 AND l.novelty = 'new'",
+        conn, params=(PROMPT_VERSION,))
+    out = [(symbol, r.published_at, r.severity, r.event_type, r.tone)
+           for r in rows.itertuples(index=False) for symbol in json.loads(r.symbols or "[]")]
+    events = pd.DataFrame(out, columns=["symbol", "public_at", "severity", "event_type", "tone"])
+    events["public_at"] = pd.to_datetime(events["public_at"], utc=True, format="ISO8601")
+    events["tone"] = events["tone"].astype(float)
+    return events
+
+
+def add_news_columns(table: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
+    """The table with `news_n`, `news_sev`, `news_types` and `news_tone` per session.
+
+    A story counts on the first session of its stock whose 16:00 close (the stock's own market
+    clock) comes after it: 12:30 Hong Kong counts that day, 16:30 New York the next session.
+    Like `reactions.py`, a story at exactly 16:00 counts on the next session. A story before the
+    stock's first row has no previous close in the table and is dropped. A session with no story
+    has `news_n` 0, `news_sev` 0, `news_types` "" and `news_tone` NaN.
+    """
+    out = table.copy()
+    out["news_n"], out["news_sev"], out["news_types"], out["news_tone"] = 0, 0, "", np.nan
+    if events.empty:
+        return out
+    rows = pd.DataFrame({"row": table.index, "symbol": table["symbol"].to_numpy(),
+                         "market": table["market"].to_numpy(),
+                         "date": pd.to_datetime(table["date"]).astype("datetime64[ns]")})
+    hits = []
+    for market, tz in _LOCAL_TZ.items():
+        mine = rows[rows["market"] == market].sort_values("date")
+        ev = events[events["symbol"].isin(mine["symbol"].unique())]
+        if ev.empty:
+            continue
+        local = ev["public_at"].dt.tz_convert(tz).dt.tz_localize(None)
+        day = local.dt.normalize()
+        key = (day + pd.to_timedelta((local - day >= SESSION_CLOSE).astype(int), "D"))
+        ev = ev.assign(key=key.astype("datetime64[ns]")).sort_values("key")
+        first = ev["symbol"].map(mine.groupby("symbol")["date"].min())
+        ev = ev[ev["key"] >= first]
+        hit = pd.merge_asof(ev, mine[["row", "symbol", "date"]], left_on="key", right_on="date",
+                            by="symbol", direction="forward")
+        hits.append(hit.dropna(subset=["row"]))
+    if not hits:
+        return out
+    hit = pd.concat(hits)
+    per_row = hit.groupby("row").agg(
+        news_n=("symbol", "size"), news_sev=("severity", "max"), news_tone=("tone", "mean"),
+        news_types=("event_type", lambda s: ",".join(sorted(set(s.dropna())))))
+    idx = per_row.index.astype(table.index.dtype)
+    for col in NEWS_COLUMNS:
+        out.loc[idx, col] = per_row[col].to_numpy()
+    return out
+
+
 STOCK_MARKETS = ("HK", "US")  # the gate runner ranks stocks; index rows (market OTHER) are dropped
 
 
 def stock_table(table: pd.DataFrame, news_db) -> pd.DataFrame:
-    """Hong Kong and US stock rows of ``table`` with the `filing_8k` column, as a real run needs.
+    """Hong Kong and US stock rows of ``table`` with the `filing_8k` and news columns.
 
-    ``news_db``: the news store, opened read-only; when missing, every filing score is 0.
+    ``news_db``: the news store, opened read-only; when missing, every filing score is 0 and
+    no session has news.
     """
     table = table[table["market"].isin(STOCK_MARKETS)].reset_index(drop=True)
     if Path(news_db).exists():
         conn = sqlite3.connect(f"file:{Path(news_db).as_posix()}?mode=ro", uri=True)
         try:
             events = filing_events(conn)
+            news = news_events(conn)
         finally:
             conn.close()
     else:
-        log.warning("no news store at %s: filing_8k scores are all 0", news_db)
+        log.warning("no news store at %s: filing_8k scores are all 0, no news", news_db)
         events = pd.DataFrame(columns=["symbol", "public_at", "items"])
-    return add_filing_column(table, events)
+        news = pd.DataFrame(columns=["symbol", "public_at", "severity", "event_type", "tone"])
+    return add_news_columns(add_filing_column(table, events), news)
 
 
 def _filed(table: pd.DataFrame, items: Optional[Tuple[str, ...]]) -> pd.Series:

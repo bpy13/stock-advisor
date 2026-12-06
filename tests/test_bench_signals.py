@@ -12,7 +12,9 @@ from stock_advisor.bench.signals import (
     FILING_COLUMN,
     REGISTRY,
     add_filing_column,
+    add_news_columns,
     filing_events,
+    news_events,
     synthetic_table,
 )
 
@@ -158,3 +160,70 @@ def test_scores_keep_a_shuffled_table_aligned(table):
 def test_by_symbol_on_an_empty_table():
     empty = pd.DataFrame(columns=["date", "symbol", "close"])
     assert signals._by_symbol(empty, lambda r: r["close"]).empty
+
+
+def _news_store(stories):
+    """In-memory store with the columns `news_events` reads. Each story: (id, source, symbols,
+    published_at, precision, relevant, novelty, severity, event_type, tone_pos, tone_neg)."""
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE items (id TEXT, source TEXT, symbols TEXT, published_at TEXT, "
+                 "time_precision TEXT, link_state TEXT)")
+    conn.execute("CREATE TABLE labels (item_id TEXT, prompt_version TEXT, status TEXT, "
+                 "relevant INTEGER, event_type TEXT, novelty TEXT, severity INTEGER)")
+    conn.execute("CREATE TABLE scores (item_id TEXT, tone_pos REAL, tone_neg REAL)")
+    for sid, source, syms, at, prec, rel, nov, sev, etype, pos, neg in stories:
+        conn.execute("INSERT INTO items VALUES (?, ?, ?, ?, ?, 'linked')",
+                     (sid, source, json.dumps(syms), at, prec))
+        conn.execute("INSERT INTO labels VALUES (?, 'v1', 'ok', ?, ?, ?, ?)",
+                     (sid, rel, etype, nov, sev))
+        if pos is not None:
+            conn.execute("INSERT INTO scores VALUES (?, ?, ?)", (sid, pos, neg))
+    return conn
+
+
+def test_news_columns_follow_each_market_clock_and_filter_stories():
+    us = _bars(["2024-03-07", "2024-03-08", "2024-03-11"], symbol="AAPL")  # Thu, Fri, Mon
+    hk = _bars(["2024-03-07", "2024-03-08"], symbol="0700.HK", market="HK")
+    us2 = _bars(["2024-03-07", "2024-03-08"], symbol="MSFT")
+    t = pd.concat([us, hk, us2], ignore_index=True)
+    conn = _news_store([
+        # 16:30 New York Thursday: the next US session (Friday).
+        ("a", "rss", ["AAPL"], "2024-03-07T21:30:00+00:00", "exact", 1, "new", 2, "earnings", 0.9, 0.1),
+        # 12:30 Hong Kong Thursday: that session.
+        ("b", "rss", ["0700.HK"], "2024-03-07T04:30:00+00:00", "exact", 1, "new", 3, "deal", 0.2, 0.6),
+        # One story linked to two stocks, 10:00 New York Thursday: Thursday for both; no score.
+        ("c", "rss", ["AAPL", "MSFT"], "2024-03-07T15:00:00+00:00", "exact", 1, "new", 1, "legal",
+         None, None),
+        # Each of these adds nothing: a repeat, not relevant, day and batch precision, an 8-K.
+        ("d", "rss", ["AAPL"], "2024-03-07T15:00:00+00:00", "exact", 1, "repeat", 3, "deal", 0.9, 0),
+        ("e", "rss", ["AAPL"], "2024-03-07T15:00:00+00:00", "exact", 0, "new", None, None, 0.9, 0),
+        ("f", "rss", ["AAPL"], "2024-03-07T00:00:00+00:00", "day", 1, "new", 3, "deal", 0.9, 0),
+        ("g", "rss", ["AAPL"], "2024-03-07T15:00:00+00:00", "batch", 1, "new", 3, "deal", 0.9, 0),
+        ("h", "edgar", ["AAPL"], "2024-03-07T15:00:00+00:00", "exact", 1, "new", 3, "deal", 0.9, 0),
+        # 17:00 New York Friday: Monday; a second story on Monday with its own tone.
+        ("i", "rss", ["AAPL"], "2024-03-08T22:00:00+00:00", "exact", 1, "new", 1, "rating", 0.5, 0.1),
+        ("j", "rss", ["AAPL"], "2024-03-11T14:00:00+00:00", "exact", 1, "new", 2, "deal", 0.1, 0.3),
+    ])
+    out = add_news_columns(t, news_events(conn)).set_index(["symbol", "date"])
+    row = lambda s, d: out.loc[(s, pd.Timestamp(d))]  # noqa: E731
+    assert row("AAPL", "2024-03-07")[["news_n", "news_sev", "news_types"]].tolist() == [1, 1, "legal"]
+    assert np.isnan(row("AAPL", "2024-03-07")["news_tone"])  # story c has no score
+    assert row("AAPL", "2024-03-08")[["news_n", "news_sev", "news_types"]].tolist() == [1, 2, "earnings"]
+    assert row("AAPL", "2024-03-08")["news_tone"] == pytest.approx(0.8)
+    assert row("AAPL", "2024-03-11")[["news_n", "news_sev", "news_types"]].tolist() == [2, 2, "deal,rating"]
+    assert row("AAPL", "2024-03-11")["news_tone"] == pytest.approx((0.4 - 0.2) / 2)
+    assert row("0700.HK", "2024-03-07")[["news_n", "news_sev", "news_types"]].tolist() == [1, 3, "deal"]
+    assert row("0700.HK", "2024-03-07")["news_tone"] == pytest.approx(-0.4)
+    assert row("MSFT", "2024-03-07")["news_n"] == 1
+    for quiet in [("0700.HK", "2024-03-08"), ("MSFT", "2024-03-08")]:
+        assert row(*quiet)["news_n"] == 0 and np.isnan(row(*quiet)["news_tone"])
+        assert row(*quiet)["news_types"] == ""
+
+
+def test_news_before_the_first_session_is_dropped_and_no_store_means_no_news(tmp_path):
+    t = _bars(["2024-03-07", "2024-03-08"], symbol="AAPL")
+    conn = _news_store([
+        ("a", "rss", ["AAPL"], "2020-01-02T15:00:00+00:00", "exact", 1, "new", 3, "deal", 0.9, 0)])
+    assert add_news_columns(t, news_events(conn))["news_n"].tolist() == [0, 0]
+    out = signals.stock_table(t, tmp_path / "missing.db")
+    assert out["news_n"].tolist() == [0, 0] and out["news_tone"].isna().all()
