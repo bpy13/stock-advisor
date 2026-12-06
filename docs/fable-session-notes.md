@@ -17,8 +17,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 3 Phase 1 is done (05:35):** Tasks 1.1, 1.2 and 1.3 ticked. The tone fix moves 2,246
   of 3,565 tone events (63%) a session earlier, so the 9 reruns matter. `peer_lag` rows are
   L0214 to L0217. Next: Task 2.1a queues the two jobs.
-- **Round 3 jobs 1060 and 1061 ended (05:44), read by me from their `result.md`, not yet
-  in the ledger:** `peer_lag` at 5 days clears gate 2 (t 7.66 top5, 5.41 top10) and fails
+- **06:00: Task 2.1b done; ledger 217 rows, 0 passed, 177 failed, 40 skipped (counted by
+  me); the 15 rerun rows carry their correction note; the other 25 news rows reproduce job
+  1051 to the last digit.** Report `docs/study-results/2026-12-07-round-3-jobs.md`.
+- **Round 3 jobs 1060 and 1061 (05:44):** `peer_lag` at 5 days clears gate 2 (t 7.66 top5, 5.41 top10) and fails
   gate 3 on costs (Sharpe -3.4 a year, long-short worse); at 20 days t 2.18 and 1.78, fails
   gate 2. The 6 `index_trend` reruns fail (best t 0.86); the 9 tone reruns fail (best 0.27).
 - **Added Task 2.2 (05:50):** gate 3 under Futu's cost, facts only. If rows would clear gate
