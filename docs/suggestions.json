@@ -9,8 +9,8 @@
     "data_needed": "Daily price bars for the S&P 500 index or a tracking ETF over many years, plus a per-trade cost assumption; out-of-sample split and comparison with buy-and-hold.",
     "testable_now": true,
     "testable_note": "Daily US index and ETF bars are stored back many years, enough to test the rule with costs and an out-of-sample split; the post's attribution and personal results cannot be tested.",
-    "status": "new",
-    "status_note": ""
+    "status": "tested",
+    "status_note": "Round 2 (2026-12-07): index_trend, ledger L0190-L0195 (200-, 100- and 50-day lines on the S&P 500, Nasdaq-100 and Hang Seng, 5 and 20 days). All 6 failed gate 2; best t 1.59 (200-day, 5 days), mark 3."
   },
   {
     "share_id": 16,
@@ -22,8 +22,8 @@
     "data_needed": "Daily price bars for index ETFs and watchlist stocks, labelled news stories with event type and severity, and weekly CFTC futures positioning for the S&P 500, Nasdaq-100 and crude oil, with transaction costs applied.",
     "testable_now": true,
     "testable_note": "The stored daily bars, labelled news and CFTC weekly positions cover a test of a signal's out-of-sample predictive power; the claim that an AI system can run a profitable fund itself is not testable, and crypto, options and macro data beyond CFTC are not stored.",
-    "status": "new",
-    "status_note": ""
+    "status": "tested",
+    "status_note": "Round 2 (2026-12-07): cftc_positioning L0025-L0028 and L0196-L0197, news type and severity L0172-L0189 (per stock) and L0198-L0213 (market_news_rare). All 40 failed gate 2; best t 1.49 (severe regulation news, S&P 500, 1 day), mark 3."
   },
   {
     "share_id": 18,
@@ -35,8 +35,8 @@
     "data_needed": "Daily price bars for the AI infrastructure watchlist and the index/ETFs, with transaction-cost assumptions and a train/test date split; forward P/E figures are not stored.",
     "testable_now": true,
     "testable_note": "Daily price bars for US watchlist stocks and ETFs are stored, so momentum in an AI infrastructure basket can be tested; the low forward P/E claim cannot be tested because fundamentals are not stored.",
-    "status": "new",
-    "status_note": ""
+    "status": "tested",
+    "status_note": "Round 2 (2026-12-07): the rule only, 3-month winners on the watchlist, past_year_winners 3_0, ledger L0159: failed gate 2, t 0.01. The AI infrastructure basket itself was not tested: a list of AI names picked today is picked with hindsight."
   },
   {
     "share_id": 20,
@@ -49,7 +49,7 @@
     "testable_now": false,
     "testable_note": "Stored daily bars and labeled news can test a news-driven signal, but the post's core claim about the architecture and paper-trading results needs a side-by-side backtest of several simulated strategies, which the stored data does not provide on its own.",
     "status": "new",
-    "status_note": ""
+    "status_note": "Not now: it is the milestone's regression step, which needs passed signals."
   },
   {
     "share_id": 22,
@@ -62,7 +62,7 @@
     "testable_now": false,
     "testable_note": "The stored data holds no customer reviews; the review_tone module (Task R7a) can download the Amazon Reviews 2023 set (to Sept 2023) for a quarterly version of this test.",
     "status": "new",
-    "status_note": ""
+    "status_note": "Not now: no review data is stored; the one free set ends in September 2023. Kept for round 3."
   },
   {
     "share_id": 26,
@@ -74,8 +74,8 @@
     "data_needed": "Daily price bars for the chosen stocks and ETFs over many years, with a split into in-sample and out-of-sample periods and an assumed round-trip cost per trade",
     "testable_now": true,
     "testable_note": "The stored daily price bars for watchlist stocks, indexes and ETFs are enough to test a rule-based price signal out of sample; the post's 93% failure figure itself is anecdotal and cannot be verified from the stored data.",
-    "status": "new",
-    "status_note": ""
+    "status": "tested",
+    "status_note": "Round 2 (2026-12-07): every price rule of the round, ledger L0157-L0162, L0168-L0171 and L0190-L0195. All failed gate 2; best t 3.08 (12-1 month winners, 20 days), not a find under the false-find cap."
   },
   {
     "share_id": 28,
@@ -87,6 +87,19 @@
     "data_needed": "Daily open, high, low, close and adjusted-close price bars for the target stocks and indexes over many years, plus transaction cost assumptions; hourly bars would help check whether the gap is concentrated at specific times.",
     "testable_now": true,
     "testable_note": "Stored daily price bars for US and Hong Kong stocks and indexes span many years and are sufficient to test overnight versus intraday returns after costs out of sample; the 24-hour trading and liquidity or manipulation claims are not testable with the stored data since no order books or 24-hour trading data are held.",
+    "status": "tested",
+    "status_note": "Round 2 (2026-12-07): overnight, ledger L0168-L0171. All 4 failed gate 2; best t -0.81; the 20-day overnight level at 5 days had t -2.55, the wrong sign."
+  },
+  {
+    "share_id": 36,
+    "shared_on": "2026-12-06",
+    "idea": "A sharp price drop was caused by a large algorithmic sell order placed above the market and stepped lower, and reading the order book reveals this deliberate pressure before the price moves.",
+    "signal": "Detect large resting sell orders above the market in order-book depth data (for example, a single level or cluster exceeding a set dollar threshold, stepping lower over several levels) and test whether they predict subsequent negative returns.",
+    "market": "Hong Kong or US equities, a sector, or a broad index or ETF; the stored data does not include order books, so no crypto futures market can be tested with the current stored data.",
+    "horizon": "1 day, 5 days",
+    "data_needed": "Historical order-book depth snapshots (level 2 data) for the instruments of interest, with timestamps, to measure sell-wall size and placement; daily or hourly price bars to measure forward returns after costs, out of sample.",
+    "testable_now": false,
+    "testable_note": "Order-book depth data is not stored, so the sell-wall signal cannot be measured; only a proxy using stored hourly or daily bars and news or filing events could be tested, which would not test the order-book claim itself.",
     "status": "new",
     "status_note": ""
   }
