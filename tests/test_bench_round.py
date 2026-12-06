@@ -1,0 +1,152 @@
+"""scripts/bench_round.py: row selection, the stock and index tables, the round's outcomes, and
+one run on synthetic data (Task 3.1a of the round 2 plan)."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from stock_advisor.bench import ledger, signals
+from stock_advisor.bench.config import HOLDOUT_START
+from stock_advisor.bench.gates import GateResult, GateRow
+from stock_advisor.bench.signals import Signal, _planted, synthetic_table
+
+_SPEC = importlib.util.spec_from_file_location(
+    "bench_round", Path(__file__).resolve().parent.parent / "scripts" / "bench_round.py")
+bench_round = importlib.util.module_from_spec(_SPEC)
+sys.modules["bench_round"] = bench_round
+_SPEC.loader.exec_module(bench_round)
+
+ASKED = "plan test round"
+NO_TX = "no-transactions.csv"
+
+
+def plan(led: Path, signal: str, family: str, variant: str, horizon: str, asked_by: str = ASKED) -> str:
+    return ledger.append_planned(signal, family, variant, horizon, "watchlist", "a reason", asked_by=asked_by,
+                                 path=led, transactions_path=led.parent / NO_TX)
+
+
+@pytest.fixture
+def led(tmp_path):
+    path = tmp_path / "ledger.csv"
+    path.write_text(",".join(ledger.COLUMNS) + "\n", encoding="utf-8")
+    return path
+
+
+@pytest.fixture(scope="module")
+def raw_table():
+    """Synthetic stocks plus the three indices, stored with market US or HK as the real table does."""
+    stocks = synthetic_table(n_symbols=20, start="2014-01-01", end="2026-06-30", seed=3)
+    first = stocks["symbol"].iloc[0]
+    parts = [stocks]
+    for i, (symbol, market) in enumerate((("^GSPC", "US"), ("^NDX", "US"), ("^HSI", "HK"))):
+        other = stocks["symbol"].unique()[i + 1]
+        rows = stocks[stocks["symbol"] == (other if i else first)].copy()
+        rows["symbol"], rows["market"] = symbol, market
+        parts.append(rows)
+    return pd.concat(parts, ignore_index=True)
+
+
+# --- Rows ---------------------------------------------------------------------------------------
+
+def test_select_rows_filters_and_runs_longest_horizon_first(led):
+    a1 = plan(led, "s", "price", "a", "1d")
+    a20 = plan(led, "s", "price", "a", "20d")
+    a5 = plan(led, "s", "price", "a", "5d")
+    plan(led, "n", "news", "a", "20d")  # left out by family
+    plan(led, "s", "price", "b", "5d", asked_by="another round")  # not asked by this round
+    old = plan(led, "c", "positioning", "a", "1d", asked_by="round 1")  # brought in by id
+    rows = bench_round.select_rows(led, ASKED, {old}, {"news"})
+    assert [r["id"] for r in rows] == [a20, a5, a1, old]
+
+
+# --- Tables -------------------------------------------------------------------------------------
+
+def test_indices_are_kept_apart_from_the_stocks(tmp_path, raw_table):
+    path = tmp_path / "table.parquet"
+    raw_table.to_parquet(path)
+    stocks, indices = bench_round.load_tables(path, None, False, tmp_path / "no-news.db")
+    assert not set(stocks["symbol"]) & set(signals.INDEX_SYMBOLS)
+    assert set(indices["symbol"]) == set(signals.INDEX_SYMBOLS)
+    assert stocks["symbol"].nunique() == 20
+
+
+def test_cut_keeps_the_indices_and_drops_the_holdout(tmp_path, raw_table):
+    path = tmp_path / "table.parquet"
+    raw_table.to_parquet(path)
+    stocks, indices = bench_round.load_tables(path, 6, True, tmp_path / "no-news.db")
+    assert stocks["symbol"].nunique() == 6
+    assert set(stocks["market"]) == {"HK", "US"}
+    assert set(indices["symbol"]) == set(signals.INDEX_SYMBOLS)
+    for t in (stocks, indices):
+        assert pd.to_datetime(t["date"]).max() < pd.Timestamp(HOLDOUT_START)
+
+
+# --- The round's outcomes -----------------------------------------------------------------------
+
+def result(stopped, rows):
+    r = GateResult()
+    r.stopped_at, r.rows[:] = stopped, rows
+    return r
+
+
+def test_outcome_holdout_already_opened():
+    r = result(5, [GateRow(4, "mean return at double the cost (out-of-sample)", "0.1%", "> 0", True),
+                   GateRow(5, "hold-out opening", "refused: already opened 2026-12-07T10:00:00 (ledger L0007)",
+                           "first opening", False)])
+    assert bench_round.round_outcome(r) == "passed gate 4, hold-out already opened (ledger L0007)"
+
+
+def test_outcome_overfitting_check_only():
+    pbo = GateRow(4, "overfitting probability across 2 variants (16 blocks)", "0.412", "<= 0.05", False)
+    ok = GateRow(4, "mean return, HK only (out-of-sample)", "0.1%", "> 0", True)
+    assert bench_round.round_outcome(result(4, [ok, pbo])) == "failed gate 4: overfitting check only (0.412)"
+    other = GateRow(4, "mean return, US only (out-of-sample)", "-0.1%", "> 0", False)
+    assert bench_round.round_outcome(result(4, [ok, other, pbo])) is None
+    assert bench_round.round_outcome(result(3, [GateRow(3, "deflated Sharpe", "0.2", ">= 0.95", False)])) is None
+
+
+# --- One run ------------------------------------------------------------------------------------
+
+def test_a_run_routes_rows_and_opens_each_holdout_once(tmp_path, raw_table, monkeypatch):
+    # One variant only, so the overfitting check is n/a and the planted signal clears gate 4.
+    planted = Signal(name="planted_round", family="synthetic", variants={"a": _planted(0.8, 1)})
+    monkeypatch.setitem(signals.REGISTRY, planted.name, planted)
+    path = tmp_path / "table.parquet"
+    raw_table.to_parquet(path)
+    led = tmp_path / "ledger.csv"
+    led.write_text(",".join(ledger.COLUMNS) + "\n", encoding="utf-8")
+    first = plan(led, planted.name, planted.family, "a", "5d")
+    longest = plan(led, planted.name, planted.family, "a", "20d")
+    trend = plan(led, "index_trend", "index_timing", "ma50", "20d")
+    news = plan(led, "news_severe", "news", "tone", "5d")
+
+    out = tmp_path / "run"
+    assert bench_round.main(["--out", str(out), "--table", str(path), "--ledger", str(led),
+                             "--news-db", str(tmp_path / "no-news.db"), "--asked-by", ASKED,
+                             "--skip-family", "news", "--round", "2"]) == 0
+
+    rows = {r["id"]: r for r in ledger.read_rows(out / "signals.csv")}
+    assert rows[longest]["holdout_opened_at"]  # the 20d row ran first and opened the hold-out
+    assert not rows[first]["holdout_opened_at"]
+    assert rows[first]["status"] == "failed" and rows[first]["gate_reached"] == "4"
+    assert rows[first]["result"].startswith(f"passed gate 4, hold-out already opened (ledger {longest})")
+    assert rows[news]["status"] == "planned"  # left out
+    g2 = __import__("json").loads((out / "gate2.json").read_text(encoding="utf-8"))
+    assert set(g2) == {first, longest, trend}
+    assert np.isfinite(g2[trend]["t"])  # the index rule got its in-minus-out t-stat
+    assert rows[trend]["status"] in ("failed", "passed")
+    report = next(out.glob("*-index_trend.md")).read_text(encoding="utf-8")
+    assert "in minus out forward return" in report  # the time-series runner judged it
+    text = (out / "result.md").read_text(encoding="utf-8")
+    assert text.startswith("# Round 2,")
+    for row_id in (first, longest, trend):
+        assert f"| {row_id} |" in text
+    assert f"| {news} |" not in text
+    assert ledger.read_rows(led)[0]["status"] == "planned"  # the tracked ledger is never written
+
