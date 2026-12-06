@@ -12,9 +12,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   and `-WakeAt`; not on a plain commit. Worker QUESTIONs: answer by message and into
   `C:\Users\brian\.stock-lead\answers\stock-s<slot>.txt`.
 - **Round 2:** `docs/plans/2026-12-07-round-2.md`. Phase 1 is done: Tasks 1.1 (4a98181), 1.2
-  (e32e4e0), 1.3 (a7be3cd) and 1.4 (627bad3). Next for the workers: Task 2.1 (signals and
-  ledger rows), then the two jobs (3.1a: 27 rows; 3.2a: 34 rows), reports, summary 4.1,
-  review 5.1.
+  (e32e4e0), 1.3 (a7be3cd) and 1.4 (627bad3). Task 2.1 is done (04:20 wake): ledger rows
+  L0157 to L0197 `planned`, L0025 to L0028 reset; the job selects those four by id (plan
+  amended). Next for the workers: the two jobs (3.1a: 27 rows; 3.2a: 34 rows), reports,
+  summary 4.1, review 5.1.
 - **Open with Brian:** inbox card "How should the test bench check that a signal was not
   picked by luck among its versions?" (my default: best variant against three noise variants,
   5% mark kept). The card went to the Orchestrator at 04:08; Brian sees it in the morning.
