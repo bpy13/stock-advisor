@@ -35,6 +35,13 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) keep the 5% mark, but run the check on the signal's best version against three versions of pure noise; the old number is still reported, without a pass mark. Or (b) keep the check as it is; signals with several good versions will fail it. Or (c) report the number only, with no pass mark; the other four gates and the rest of gate 4 decide.
 - Checked: the 100-run table above (made-up data, the bench's own code). Inferred: that pure noise fails option (a) about as often as equally good versions fail today (the same symmetry; not run as its own case).
 
+**Which broker's fees and which trade size should the signal tests assume?** (stock lead, round 3 Task 2.2, 2026-12-07)
+- What it is: every signal test subtracts the cost of buying and selling. Today the tests assume the dearer of your two brokers' fee tables on the smallest trade you allow, HK$10,000. That is the strictest setting, and it was my default, not your choice. Three rounds now show that this cost, not the signals' ranking power, is what stops every signal that gets that far.
+- Example: buying and then selling HK$10,000 of a Hong Kong stock costs 2.22% under the dearer fee table (Hang Seng Bank) and 0.52% under Futu's. At HK$50,000 Futu's cost is 0.28%. Of the 12 tests that passed the ranking gate in rounds 1 to 3, none passes the money-after-costs gate at today's setting, none at Futu with HK$10,000, and 2 pass at Futu with HK$50,000 (`docs/study-results/2026-12-07-gate3-by-broker.md`).
+- Why it matters: with today's setting, a signal must earn back about 2.2% on every round trip, so only slow signals with a large edge can ever pass; none has. With Futu and HK$50,000, two weekly signals would go on to the last two gates (they may still fail there). Both trade often: one replaces about 88% of its stocks each week, which goes against your "we don't plan to frequently trade due to trade cost". Nothing changes in what the tool shows you either way until a signal passes all five gates.
+- Options: **Default:** (a) keep today's strict setting; the report states for each signal what it would need. Or (b) test with Futu's fees at HK$10,000 a trade. Or (c) test with Futu's fees at HK$50,000 a trade; this means you would place new trades through Futu at about that size. Or (d) give another broker and size.
+- Checked: the fee figures (from the tool's fee tables) and the 12-test table. Inferred: nothing. Not checked: whether the fee tables still match the brokers' current price lists.
+
 ## Answered
 
 **Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
