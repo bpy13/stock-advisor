@@ -46,6 +46,12 @@ def test_round_1_is_registered_with_reasons_and_few_variants():
     assert not REGISTRY["filing_8k"].time_series
 
 
+def test_only_filing_and_news_signals_are_events():
+    events = {name for name, sig in REGISTRY.items() if sig.event}
+    assert events == {"filing_8k", "news_severe", "news_results", "news_deal_rating"}
+    assert not REGISTRY["ma200_rule"].event  # scores 0 or 1 on every stock: not an event
+
+
 @pytest.mark.parametrize("name", ROUND_1)
 def test_every_variant_scores_every_row_and_is_causal(table, name):
     """A row's score must not change when later rows are cut off (no look-ahead)."""

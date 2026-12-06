@@ -113,6 +113,73 @@ def test_period_returns_buys_top_group_against_universe_minus_turnover_cost():
     assert net[0] == pytest.approx(expected0) and net[1] == pytest.approx(expected1)
 
 
+def test_event_signal_buys_only_the_stocks_it_scored():
+    # 200 stocks; each period the signal scores 3 of them 1 and every other stock 0. The top
+    # 10% would hold 20 names, 17 of them unscored; an event signal holds the 3 scored ones.
+    rng = np.random.default_rng(3)
+    n = 200
+    fwd = rng.normal(0, 0.02, (3, n))
+    score = np.zeros((3, n))
+    score[0, [5, 6, 7]] = 1
+    score[1, [6, 7, 8]] = 1
+    score[2, [6, 7, 8]] = 1
+    panel = gates.Panel(np.arange(3), np.array([f"s{i}" for i in range(n)]), np.array(["US"] * n), score, fwd)
+    net = gates.period_returns(panel, 0.1, event=True)
+    buy, sell = gates.default_cost_pct("US", "buy"), gates.default_cost_pct("US", "sell")
+    assert net[0] == pytest.approx(fwd[0, [5, 6, 7]].mean() - fwd[0].mean() - 3 * buy / 3 / 100)
+    assert net[1] == pytest.approx(fwd[1, [6, 7, 8]].mean() - fwd[1].mean() - (buy + sell) / 3 / 100)
+    assert net[2] == pytest.approx(fwd[2, [6, 7, 8]].mean() - fwd[2].mean())
+    # Without the flag the same scores fill the top 10% with 17 unscored names.
+    assert gates.period_returns(panel, 0.1)[0] != pytest.approx(net[0])
+
+
+def test_event_group_is_capped_at_the_top_fraction_and_keeps_the_highest_scores():
+    fwd = np.array([np.linspace(0.1, -0.1, 20)])
+    score = np.array([np.r_[np.arange(8, 0, -1.0), np.zeros(12)]])  # 8 stocks scored
+    panel = gates.Panel(np.arange(1), np.array([f"s{i}" for i in range(20)]), np.array(["HK"] * 20), score, fwd)
+    buy = gates.default_cost_pct("HK", "buy")
+    net = gates.period_returns(panel, 0.2, event=True)  # cap: 4 names
+    assert net[0] == pytest.approx(fwd[0, :4].mean() - fwd[0].mean() - buy / 100)
+
+
+def test_event_held_then_empty_then_empty_charges_the_exit_once():
+    fwd = np.full((3, 10), 0.01)
+    fwd[:, 0] = 0.05
+    score = np.zeros((3, 10))
+    score[0, 0] = 1  # held in period 0, nothing scored afterwards
+    panel = gates.Panel(np.arange(3), np.array([f"s{i}" for i in range(10)]), np.array(["HK"] * 10), score, fwd)
+    buy, sell = gates.default_cost_pct("HK", "buy"), gates.default_cost_pct("HK", "sell")
+    net = gates.period_returns(panel, 0.1, event=True)
+    assert net[0] == pytest.approx(0.05 - fwd[0].mean() - buy / 100)
+    assert net[1] == pytest.approx(-sell / 100)  # holds nothing; the exit is not free
+    assert net[2] == 0.0  # empty after empty: exactly 0
+
+
+def test_event_long_short_shorts_only_stocks_scored_below_zero():
+    fwd = np.array([[0.1, 0.0, 0.0, 0.0, 0.0, -0.1]])
+    score = np.array([[1.0, 0, 0, 0, 0, -1.0]])
+    panel = gates.Panel(np.arange(1), np.array(list("abcdef")), np.array(["US"] * 6), score, fwd)
+    buy, sell = gates.default_cost_pct("US", "buy"), gates.default_cost_pct("US", "sell")
+    ls = gates.period_returns(panel, 0.5, long_short=True, event=True)  # cap 3, one name each side
+    assert ls[0] == pytest.approx(0.2 - (buy + sell) / 100)
+    score[0, 5] = 0.0  # nothing scored below 0: the short side holds nothing
+    assert gates.period_returns(panel, 0.5, long_short=True, event=True)[0] == pytest.approx(0.1 - buy / 100)
+
+
+def test_dense_signal_returns_are_unchanged_by_the_event_rule():
+    # Numbers recorded with the code before round 4 Task 1.1 (noise_panel, seed 5).
+    panel = noise_panel()
+    loan = np.full(20, 0.05)
+    for kw, total, seventh in [
+        (dict(top_fraction=0.1), -1.1095450345337423, -0.008513696503772957),
+        (dict(top_fraction=0.3, cost_multiplier=2.0), -1.9708438018520118, -0.042980152037306714),
+        (dict(top_fraction=0.2, long_short=True, borrow=loan), -2.2910756197109965, -0.034593503433588954),
+    ]:
+        r = gates.period_returns(panel, **kw)
+        assert float(np.nansum(r)) == pytest.approx(total, abs=1e-12)
+        assert r[7] == pytest.approx(seventh, abs=1e-12)
+
+
 def test_purged_splits_do_not_overlap_and_purge_around_test_blocks():
     splits = gates.purged_splits(120)
     assert len(splits) == 15

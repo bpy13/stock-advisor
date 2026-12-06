@@ -41,6 +41,10 @@ class Signal:
     # rank across stocks (the gate runner's rank IC needs at least 5 stocks a date).
     time_series: bool = False
     reason: str = ""
+    # An event signal scores only the stocks with an event (a filing, a story): gate 3 buys
+    # only stocks scored above 0 (and shorts only those below 0), never filler from the rest.
+    # Set by hand, never inferred from the scores: a 0/1 rule on every stock is not an event.
+    event: bool = False
 
 
 REGISTRY: Dict[str, Signal] = {}
@@ -472,6 +476,7 @@ register(Signal(
            "section 6.3); results filings (item 2.02) drift afterwards in older data (Bernard "
            "and Thomas 1989, faded for large stocks since 2006). With and without move weight, "
            "as the proposal asks the bench to compare.",
+    event=True,
 ))
 
 
@@ -518,6 +523,7 @@ register(Signal(
     reason="A top-severity new story is rare live information; Brian 2026-11-10: capture "
            "news-induced swings. The move variant: the price move only adds weight to a signal "
            "the story raised (decision 2026-12-05).",
+    event=True,
 ))
 register(Signal(
     name="news_results", family="news",
@@ -525,6 +531,7 @@ register(Signal(
               "move": _news(_has_type("results", "guidance"), True)},
     reason="Drift after results (milestone backlog), from news stories this time, not 8-K "
            "filings: sessions with a results or guidance story.",
+    event=True,
 ))
 register(Signal(
     name="news_deal_rating", family="news",
@@ -532,6 +539,7 @@ register(Signal(
               "move": _news(_has_type("deal", "rating"), True)},
     reason="Deals and rating changes are dated, stock-specific events with published drift: "
            "sessions with a deal or rating story.",
+    event=True,
 ))
 
 

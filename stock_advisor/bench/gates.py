@@ -9,7 +9,8 @@ Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file
   its whole forward window ends before `HOLDOUT_START`, so nothing leaks either way. The
   ledger records the opening; a second opening of the same variant is refused.
 - **Gate 3 portfolio.** Each period, buy the top group (a fraction of the universe ranked by
-  the signal) at the next open and hold it for the horizon; the return is the group's mean
+  the signal; an event signal only stocks scored above 0, `period_returns`) at the next open
+  and hold it for the horizon; the return is the group's mean
   forward return minus the universe's mean forward return minus trading cost. Cost is charged
   on turnover only: the buy-side cost on names that enter the group and the sell-side cost on
   names that leave, at the dearer broker's rate for the smallest real trade
@@ -177,14 +178,26 @@ def restrict(panel: Panel, keep: np.ndarray) -> Panel:
 # --- Portfolio -------------------------------------------------------------------------------
 
 def period_returns(panel: Panel, top_fraction: float, cost_multiplier: float = 1.0,
-                   long_short: bool = False, borrow: Optional[np.ndarray] = None) -> np.ndarray:
+                   long_short: bool = False, borrow: Optional[np.ndarray] = None,
+                   event: bool = False) -> np.ndarray:
     """Net return per period of the top group against the universe (or against the bottom
     group, long-short). NaN where fewer than MIN_MARKET_SYMBOLS stocks have both values.
 
     `borrow` is the stock-loan interest per symbol for one holding period, in percent.
+    `event` (Signal.event): the top group holds only stocks scored above 0, at most the top
+    fraction, and the bottom group only stocks scored below 0. An empty group earns 0 (no
+    benchmark); names leaving it still pay the exit cost, weighted by the old group's size.
     """
     buy = np.array([default_cost_pct(m, "buy") for m in panel.markets]) * cost_multiplier
     sell = np.array([default_cost_pct(m, "sell") for m in panel.markets]) * cost_multiplier
+
+    def turnover(new: set, old: set, enter: np.ndarray, leave: np.ndarray, k: int) -> float:
+        """Cost in percent of the capital: entering names over the new group's size, leaving
+        names over the old group's (both k for a dense signal, as before round 4)."""
+        new_n, old_n = (len(new), len(old)) if event else (k, k)
+        return ((enter[list(new - old)].sum() / new_n if new else 0.0)
+                + (leave[list(old - new)].sum() / old_n if old else 0.0))
+
     out = np.full(len(panel.dates), np.nan)
     prev_top: set = set()
     prev_bottom: set = set()
@@ -195,18 +208,21 @@ def period_returns(panel: Panel, top_fraction: float, cost_multiplier: float = 1
             continue
         k = max(1, int(round(len(ok) * top_fraction)))
         order = ok[np.argsort(-s[ok], kind="stable")]
-        top, bottom = set(order[:k]), set(order[-k:])
+        if event:
+            top = set(order[s[order] > 0][:k])
+            bottom = set(order[s[order] < 0][::-1][:k])
+        else:
+            top, bottom = set(order[:k]), set(order[-k:])
         top_idx = np.fromiter(top, int)
-        turnover_cost = (buy[list(top - prev_top)].sum() + sell[list(prev_top - top)].sum()) / k
-        net = f[top_idx].mean() - turnover_cost / 100
+        net = (f[top_idx].mean() if top else 0.0) - turnover(top, prev_top, buy, sell, k) / 100
         if long_short:
             bottom_idx = np.fromiter(bottom, int)
             # Opening a short costs the sell side, closing it the buy side.
-            short_cost = (sell[list(bottom - prev_bottom)].sum() + buy[list(prev_bottom - bottom)].sum()) / k
-            loan = 0.0 if borrow is None else borrow[bottom_idx].mean()
-            net -= f[bottom_idx].mean() + short_cost / 100 + loan / 100
+            short_cost = turnover(bottom, prev_bottom, sell, buy, k)
+            loan = 0.0 if borrow is None or not bottom else borrow[bottom_idx].mean()
+            net -= (f[bottom_idx].mean() if bottom else 0.0) + short_cost / 100 + loan / 100
             prev_bottom = bottom
-        else:
+        elif top:
             net -= f[ok].mean()
         out[i] = net
         prev_top = top
@@ -254,11 +270,11 @@ class PortfolioFit:
 
 
 def purged_portfolio(panel: Panel, cost_multiplier: float = 1.0, long_short: bool = False,
-                     borrow: Optional[np.ndarray] = None) -> PortfolioFit:
+                     borrow: Optional[np.ndarray] = None, event: bool = False) -> PortfolioFit:
     n = len(panel.dates)
     if n < MIN_PERIODS:
         raise GateError(f"only {n} non-overlapping periods; need at least {MIN_PERIODS}")
-    by_fraction = {f: period_returns(panel, f, cost_multiplier, long_short, borrow) for f in TOP_FRACTIONS}
+    by_fraction = {f: period_returns(panel, f, cost_multiplier, long_short, borrow, event) for f in TOP_FRACTIONS}
     total, count = np.zeros(n), np.zeros(n)
     fractions = []
     for train, test in purged_splits(n):
@@ -365,7 +381,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     # Gate 3: money after costs, buy-only (and long-short for pairs), purged splits, DSR.
     n_tries = max(1, ledger_mod.count_tries(path=ledger_path))
     ppy = periods_per_year(horizon)
-    fit = purged_portfolio(panel)
+    fit = purged_portfolio(panel, event=signal.event)
     dsr, sr, n_obs = deflated_sharpe(fit.oos, n_tries)
     cost_note = ", ".join(f"{m} {default_cost_pct(m, 'buy') + default_cost_pct(m, 'sell'):.2f}%"
                           for m in sorted(set(panel.markets)))
@@ -378,7 +394,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     result.details.update(fraction=fit.fraction, sharpe=sr, dsr=dsr, oos=fit.oos)
     if signal.pairs:
         borrow = np.array([borrow_pct(m, holding_days(horizon)) for m in panel.markets])
-        fit_ls = purged_portfolio(panel, long_short=True, borrow=borrow)
+        fit_ls = purged_portfolio(panel, long_short=True, borrow=borrow, event=signal.event)
         dsr_ls, sr_ls, n_ls = deflated_sharpe(fit_ls.oos, n_tries)
         rows.append(GateRow(
             3, f"deflated Sharpe, long-short (reported apart; top and bottom {fit_ls.fraction:.0%}, "
@@ -388,7 +404,8 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
         result.details.update(sharpe_long_short=sr_ls, dsr_long_short=dsr_ls)
         # Upper bound: the same at Futu's cash margin rates, in case a signal only pays at 3%.
         bound = np.array([borrow_pct(m, holding_days(horizon), fees.MOOMOO_MARGIN_RATE[m]) for m in panel.markets])
-        dsr_hi, sr_hi, _ = deflated_sharpe(purged_portfolio(panel, long_short=True, borrow=bound).oos, n_tries)
+        dsr_hi, sr_hi, _ = deflated_sharpe(purged_portfolio(panel, long_short=True, borrow=bound,
+                                                               event=signal.event).oos, n_tries)
         rates = ", ".join(f"{m} {fees.MOOMOO_MARGIN_RATE[m]:.1%}" for m in sorted(set(panel.markets)))
         rows.append(GateRow(
             3, f"deflated Sharpe, long-short at the margin-rate upper bound ({rates}; no mark)",
@@ -401,7 +418,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
 
     # Gate 4: robustness.
     oos = fit.oos
-    rows.extend(robustness_rows(panel, fit))
+    rows.extend(robustness_rows(panel, fit, signal.event))
     rows.append(_pbo_row(signal, horizon, insample, fit.fraction))
     if _failed(rows):
         return _finish(result, 4, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
@@ -419,7 +436,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
         return _finish(result, 5, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
     ledger_mod.update_row(result.ledger_id, ledger_path, holdout_opened_at=now.isoformat(timespec="seconds"))
     ho_panel = non_overlapping(make_panel(holdout, scores, horizon), horizon)
-    ho = period_returns(ho_panel, fit.fraction)
+    ho = period_returns(ho_panel, fit.fraction, event=signal.event)
     effect_in, effect_out = float(np.nanmean(oos)), float(np.nanmean(ho))
     n_ho = int((~np.isnan(ho)).sum())
     keeps_sign = np.sign(effect_in) == np.sign(effect_out) and effect_out != 0
@@ -433,7 +450,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     return _finish(result, stopped, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
 
 
-def robustness_rows(panel: Panel, fit: PortfolioFit) -> List[GateRow]:
+def robustness_rows(panel: Panel, fit: PortfolioFit, event: bool = False) -> List[GateRow]:
     """Gate 4's halves, per-market and double-cost rows, all on purged out-of-sample series.
 
     Each per-market and double-cost series is its own purged fit, so the top fraction behind
@@ -452,8 +469,8 @@ def robustness_rows(panel: Panel, fit: PortfolioFit) -> List[GateRow]:
         if keep.sum() < MIN_MARKET_SYMBOLS:
             rows.append(GateRow(4, f"mean return, {market} only", f"n/a ({keep.sum()} symbols)", "> 0", None))
             continue
-        rows.append(row(f"mean return, {market} only", purged_portfolio(restrict(panel, keep)).oos))
-    rows.append(row("mean return at double the cost", purged_portfolio(panel, cost_multiplier=2.0).oos))
+        rows.append(row(f"mean return, {market} only", purged_portfolio(restrict(panel, keep), event=event).oos))
+    rows.append(row("mean return at double the cost", purged_portfolio(panel, cost_multiplier=2.0, event=event).oos))
     return rows
 
 
@@ -464,7 +481,7 @@ def _pbo_row(signal: Signal, horizon: str, insample: pd.DataFrame, fraction: flo
     series = []
     for fn in signal.variants.values():
         panel = non_overlapping(make_panel(insample, fn(insample, horizon), horizon), horizon)
-        series.append(period_returns(panel, fraction))
+        series.append(period_returns(panel, fraction, event=signal.event))
     returns = np.column_stack(series)
     returns = returns[~np.isnan(returns).any(axis=1)]
     n_blocks = 16 if len(returns) >= 64 else 8 if len(returns) >= 16 else 0
