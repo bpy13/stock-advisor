@@ -14,12 +14,11 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   `C:\Users\brian\.stock-lead\answers\stock-s<slot>.txt`.
 - **Round 3 is done** (06:35, review included; no round 3 number changed). Summary
   `docs/study-results/2026-12-07-round-3.md`; its review's calls are in `docs/open-items.md`.
-- **Round 4 is live, a bug fix only** (`docs/plans/2026-12-07-round-4.md`, 3 tasks): gate 3
-  held stocks with no filing for `filing_8k` (99.4% of slots), so L0035's "best gate 3 number
-  of round 1" is wrong. Fix (a `Signal.event` flag), rerun L0035, no new try. Job 1069
-  (06:36), read by me from its `result.md`, not yet in the ledger: L0035 still fails gate 3,
-  now with a Sharpe of -1.96 a year after costs (deflated 0.000; first run 0.30). So the
-  round 1 "positive after costs" was the wrong basket. Task 1.2b (report) is open.
+- **Round 4 is done (06:50), a bug fix only** (`docs/plans/2026-12-07-round-4.md`): gate 3
+  held stocks with no filing for `filing_8k` (99.4% of slots). Fixed (a `Signal.event` flag)
+  and L0035 rerun, no new try: it still fails gate 3, Sharpe -1.96 a year after costs
+  (deflated 0.000; first run 0.30, the wrong basket). Checked by me in the ledger; report
+  `docs/study-results/2026-12-07-round-4-filing-rerun.md`. **No plan is open now.**
 - **Ledger (counted by me 06:00):** 217 rows, 0 passed, 177 failed, 40 skipped.
 - **No round of new signals now.** The candidates wait on Brian or on data: the cost setting (card below),
   1-hour news (needs Futu OpenD; Brian logs in 8 Dec), index changes (no dated list, removed
@@ -48,8 +47,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   more power, but `docs/milestones.md` says periods must not overlap. Mention, do not press.
 
 ## Owed by me
-- After round 4: read the rerun of L0035; if it now clears gates 2 to 4, check the hold-out
-  opening was done by the rule; put the result in the weekly report either way.
+- Weekly report: say that round 1's one "positive after costs" number was a bench bug.
 - When Brian answers card 1: a plan task to change the check.
 - When Brian answers card 2 with Futu: a round plan that reruns gate 3 for the rows that
   cleared gate 2, as counted new tries, with the hold-out rule as before.

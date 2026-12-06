@@ -180,7 +180,6 @@ Judgment calls the review raised; none is fixed in code. For the stock lead to t
 ## Left by rounds 2 and 3 of the signals bench (stock lead, 2026-12-07)
 Round 2's four review calls were fixed in round 3 (Task 1.1). Still standing, with the stock lead's call on each (`docs/board/2026-12-07-3.2-round-3.md`):
 - Round 1 ranked ^GSPC, ^NDX and ^HSI among the stocks (3 of about 211 symbols). Not rerun; round 2 on drops them.
-- **8-K filings at gate 3 hold stocks with no filing:** 99.4% of the top group's slots hold a score of 0, picked alphabetically, so round 1's gate 3 number for `filing_8k` (L0035) and the cost studies' lines for it describe the wrong basket. A bug: `docs/plans/2026-12-07-round-4.md` fixes it and reruns the row.
 - **Index timing start:** ^HSI opens equal the close on about 78% of 1987 to 1988 sessions and are clean from November 1989. Round 3 started at 1987-01-01; a later test of index timing starts at 1990-01-01. The 6 rows (best t 0.86) are not rerun.
 - **Two tone events that start at the same open:** the study keeps the older one. Left as it is; the 9 tone rows are far from the mark.
 - **A story minutes before the open counts as tradable at that open** (28 events within 10 minutes). Left; a 1-hour test must add a delay.
