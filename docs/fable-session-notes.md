@@ -16,6 +16,14 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   purpose: review fixes and 15 bug-fix reruns (9 news tone rows, 6 `index_trend` rows), one
   new family (`peer_lag`, links between stocks, 4 rows, long-short too), and a cost-by-trade-
   size table (facts only).
+- **Round 3 Phase 1 is done (05:35):** Tasks 1.1, 1.2 and 1.3 ticked. The tone fix moves 2,246
+  of 3,565 tone events (63%) a session earlier, so the 9 reruns matter. `peer_lag` rows are
+  L0214 to L0217. Next: Task 2.1a queues the two jobs.
+- **Cost table** (`docs/study-results/2026-12-07-cost-by-trade-size.md`): at HK$10,000 the
+  bench charges 2.22% (HK) and 2.31% (US) a round trip, the dearer broker (Hang Seng Bank);
+  Futu alone is 0.52% and 0.31%. At HK$50,000: 0.72% and 0.46%. Six of round 1's eight gate-3
+  rows never break even up to HK$200,000 (edge about 0.03% a day); winners 12-1 at 5 days
+  breaks even at HK$50,000. So a larger trade alone does not rescue them.
 - **Round 2 is done** (`docs/plans/2026-12-07-round-2.md`, all 11 tasks ticked, about 90
   minutes): 61 rows, all failed gate 2. Ledger: 213 rows, 0 passed, 173 failed, 40 skipped.
   Summary `docs/study-results/2026-12-07-round-2.md`; review `docs/board/2026-12-07-5.1.md`.
