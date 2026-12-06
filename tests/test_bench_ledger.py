@@ -73,3 +73,19 @@ def test_universe_naming_holding_refused(paths):
 def test_header_only_file_has_columns():
     with open(ledger.LEDGER_PATH, encoding="utf-8", newline="") as handle:
         assert next(csv.reader(handle)) == COLUMNS
+
+
+def test_reopen_skipped_keeps_the_id_and_refuses_a_run_row(paths):
+    led, _ = paths
+    skipped, failed = add(paths), add(paths, signal="rev")
+    ledger.update_row(skipped, path=led, status="skipped", result="no time-series test")
+    ledger.update_row(failed, path=led, status="failed", gate_reached="2", result="t=1.2")
+    ledger.reopen_skipped(skipped, "first run in round 2", path=led)
+    row = ledger.read_rows(led)[0]
+    assert row["id"] == skipped and row["status"] == "planned"
+    assert row["result"].startswith("skipped before: no time-series test; ")
+    assert row["result"].endswith(": first run in round 2")
+    with pytest.raises(LedgerError):
+        ledger.reopen_skipped(failed, "again", path=led)
+    with pytest.raises(LedgerError):
+        ledger.reopen_skipped("L9999", "missing", path=led)

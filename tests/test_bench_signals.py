@@ -1,4 +1,4 @@
-"""Round 1 signals (Task 4.1) on synthetic tables. No file outside tmp_path, no network."""
+"""Round 1 and round 2 signals (Tasks 4.1 and 2.1) on synthetic tables. No file outside tmp_path, no network."""
 
 import json
 import sqlite3
@@ -227,3 +227,103 @@ def test_news_before_the_first_session_is_dropped_and_no_store_means_no_news(tmp
     assert add_news_columns(t, news_events(conn))["news_n"].tolist() == [0, 0]
     out = signals.stock_table(t, tmp_path / "missing.db")
     assert out["news_n"].tolist() == [0, 0] and out["news_tone"].isna().all()
+
+
+# --- Round 2 (plan 2026-12-07, Task 2.1) ------------------------------------------------------
+
+ROUND_2_VARIANTS = {
+    "past_year_winners": {"12_1", "6_1", "3_0"},
+    "overnight": {"overnight_20d", "spread_20d"},
+    "news_severe": {"tone", "move"},
+    "news_results": {"tone", "move"},
+    "news_deal_rating": {"tone", "move"},
+    "index_trend": {"ma200", "ma100", "ma50"},
+}
+
+
+@pytest.fixture(scope="module")
+def table2(table):
+    """Round 1's table with ^HSI and random per-stock news columns."""
+    t = table.copy()
+    t.loc[t["symbol"] == "SYN5", "symbol"] = "^HSI"
+    rng = np.random.default_rng(1)
+    t["news_n"] = rng.choice([0, 0, 0, 1, 2], len(t))
+    has = t["news_n"] > 0
+    t["news_sev"] = np.where(has, rng.integers(1, 4, len(t)), 0)
+    types = np.array(["results", "guidance,legal", "deal", "rating,product", "legal", "macro"])
+    t["news_types"] = np.where(has, rng.choice(types, len(t)), "")
+    t["news_tone"] = np.where(has, rng.uniform(-1, 1, len(t)), np.nan)
+    return t
+
+
+def test_round_2_variants_are_the_plans():
+    for name, variants in ROUND_2_VARIANTS.items():
+        sig = REGISTRY[name]
+        assert set(sig.variants) == variants, name
+        assert sig.reason.strip() and 1 <= len(sig.variants) <= 4
+    assert REGISTRY["index_trend"].time_series
+    assert not any(REGISTRY[n].time_series for n in ("overnight", "news_severe", "news_results"))
+    assert "Lou, Polk, Skouras 2019" in REGISTRY["overnight"].reason
+
+
+@pytest.mark.parametrize("name", sorted(ROUND_2_VARIANTS))
+def test_round_2_variants_are_causal(table2, name):
+    cut_date = pd.Timestamp("2022-06-30")
+    early = table2[table2["date"] <= cut_date]
+    for variant, fn in REGISTRY[name].variants.items():
+        full = fn(table2, "20d")
+        assert full.index.equals(table2.index) and full.notna().any(), (name, variant)
+        pd.testing.assert_series_equal(full.loc[early.index], fn(early, "20d"),
+                                       check_names=False, obj=f"{name}/{variant}")
+
+
+def test_momentum_3_0_is_the_last_63_sessions():
+    t = pd.DataFrame({"date": pd.bdate_range("2020-01-01", periods=300), "symbol": "X",
+                      "market": "US", "close": np.arange(1.0, 301.0)})
+    score = REGISTRY["past_year_winners"].variants["3_0"](t, "20d")
+    assert score.iloc[299] == pytest.approx(300.0 / 237.0 - 1)
+    assert score.iloc[:63].isna().all() and score.iloc[63:].notna().all()
+
+
+def test_overnight_scores_its_columns(table2):
+    v = REGISTRY["overnight"].variants
+    assert np.allclose(v["overnight_20d"](table2, "5d"), table2["overnight_20d"], equal_nan=True)
+    spread = table2["overnight_20d"] - table2["intraday_20d"]
+    assert np.allclose(v["spread_20d"](table2, "5d"), spread, equal_nan=True)
+
+
+def test_news_signals_score_only_their_sessions():
+    t = pd.DataFrame({
+        "date": pd.bdate_range("2024-03-04", periods=6), "symbol": "AAPL", "market": "US",
+        "ret_1d": [0.01, -0.02, 0.03, -0.04, 0.05, 0.06],
+        "news_n": [1, 2, 1, 1, 0, 1],
+        "news_sev": [3, 2, 1, 3, 0, 2],
+        "news_types": ["results", "guidance,legal", "deal", "rating,legal", "", "macro"],
+        "news_tone": [0.5, -0.3, 0.2, -0.6, np.nan, 0.1],
+    })
+    expect = {  # signal: (rows scored, by position)
+        "news_severe": [0, 3],
+        "news_results": [0, 1],
+        "news_deal_rating": [2, 3],
+    }
+    for name, rows in expect.items():
+        other = [i for i in range(len(t)) if i not in rows]
+        tone = REGISTRY[name].variants["tone"](t, "1d")
+        move = REGISTRY[name].variants["move"](t, "1d")
+        assert tone.iloc[rows].tolist() == t["news_tone"].iloc[rows].tolist(), name
+        assert move.iloc[rows].tolist() == t["ret_1d"].iloc[rows].tolist(), name
+        assert tone.iloc[other].isna().all() and move.iloc[other].isna().all(), name
+
+
+def test_index_trend_scores_index_rows_only():
+    dates = pd.bdate_range("2020-01-01", periods=260)
+    close = np.arange(1.0, 261.0)
+    t = pd.concat([pd.DataFrame({"date": dates, "symbol": s, "market": m, "close": close})
+                   for s, m in [("^GSPC", "OTHER"), ("^HSI", "OTHER"), ("AAPL", "US")]],
+                  ignore_index=True)
+    for variant, days in [("ma200", 200), ("ma100", 100), ("ma50", 50)]:
+        score = REGISTRY["index_trend"].variants[variant](t, "20d")
+        assert score[t["symbol"] == "AAPL"].isna().all()
+        last = t.index[(t["symbol"] == "^HSI")][-1]
+        assert score[last] == pytest.approx(260.0 / close[-days:].mean() - 1)
+        assert score[t["symbol"] == "^GSPC"].iloc[: days - 1].isna().all()

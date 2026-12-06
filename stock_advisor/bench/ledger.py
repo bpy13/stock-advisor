@@ -114,6 +114,21 @@ def update_row(row_id: str, path: Path = LEDGER_PATH, **fields: str) -> None:
     raise LedgerError(f"no row {row_id}")
 
 
+def reopen_skipped(row_id: str, note: str, path: Path = LEDGER_PATH) -> None:
+    """Set a `skipped` row back to `planned`, keeping its id; a dated note joins its result.
+
+    Only a skipped row (never run) may be reopened: a run's failure stays in the ledger.
+    """
+    row = next((r for r in read_rows(path) if r["id"] == row_id), None)
+    if row is None:
+        raise LedgerError(f"no row {row_id}")
+    if row["status"] != "skipped":
+        raise LedgerError(f"{row_id} is {row['status']}, not skipped")
+    dated = f"{date.today().isoformat()}: {note}"
+    result = f"skipped before: {row['result']}; {dated}" if row["result"] else dated
+    update_row(row_id, path, status="planned", gate_reached="", result=result)
+
+
 def count_tries(family: Optional[str] = None, path: Path = LEDGER_PATH) -> int:
     """Tries so far, not counting skipped rows.
 

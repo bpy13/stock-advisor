@@ -179,18 +179,20 @@ register(Signal(
 ))
 
 
-def _momentum(months: int) -> ScoreFn:
+def _momentum(months: int, skip: int = 1) -> ScoreFn:
+    """Return from `months` months back up to `skip` months back (21 sessions a month)."""
     def score(table: pd.DataFrame, horizon: str) -> pd.Series:
         def one(rows: pd.DataFrame) -> pd.Series:
             close = rows["close"]
-            return close.shift(21) / close.shift(21 * months) - 1  # skips the last month
+            return close.shift(21 * skip) / close.shift(21 * months) - 1
         return _by_symbol(table, one).rename("score")
     return score
 
 
 register(Signal(
     name="past_year_winners", family="momentum",
-    variants={"12_1": _momentum(12), "6_1": _momentum(6)},
+    # 3_0 (round 2, Brian's share 18): the last 63 sessions, the last month not skipped.
+    variants={"12_1": _momentum(12), "6_1": _momentum(6), "3_0": _momentum(3, skip=0)},
     reason="3 to 12 month winners keep winning (Jegadeesh and Titman 1993); Brian's "
            "last-year's-best rule in its broad, testable form (research 4a). The last month is "
            "skipped because one-month returns reverse.",
@@ -403,6 +405,7 @@ def add_news_columns(table: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
 
 
 STOCK_MARKETS = ("HK", "US")  # the gate runner ranks stocks; index rows (market OTHER) are dropped
+INDEX_SYMBOLS = ("^GSPC", "^NDX", "^HSI")  # the indices `index_trend` times
 
 
 def stock_table(table: pd.DataFrame, news_db) -> pd.DataFrame:
@@ -466,4 +469,83 @@ register(Signal(
            "section 6.3); results filings (item 2.02) drift afterwards in older data (Bernard "
            "and Thomas 1989, faded for large stocks since 2006). With and without move weight, "
            "as the proposal asks the bench to compare.",
+))
+
+
+# --- Round 2 (plan 2026-12-07, Task 2.1) -----------------------------------------------------
+# Variants and horizons are fixed by the plan; the ledger rows were written before any run.
+
+register(Signal(
+    name="overnight", family="overnight",
+    variants={"overnight_20d": _column("overnight_20d"),
+              "spread_20d": lambda table, horizon: (
+                  table["overnight_20d"].astype(float) - table["intraday_20d"].astype(float)
+              ).rename("score")},
+    reason="Brian's share 28: a stock's overnight returns persist (Lou, Polk, Skouras 2019, "
+           "'A tug of war: overnight versus intraday expected returns', Journal of Financial "
+           "Economics 134(1)); the spread variant also uses the reversal between overnight and "
+           "intraday returns they report.",
+))
+
+
+def _news(keep: Callable[[pd.DataFrame], pd.Series], move: bool) -> ScoreFn:
+    """`news_tone` (or, with `move`, the session's close-to-close return) on sessions `keep`
+    selects; NaN on every other session, like a stock with no such story."""
+    def score(table: pd.DataFrame, horizon: str) -> pd.Series:
+        value = table["ret_1d" if move else "news_tone"].astype(float)
+        return _only(value, keep(table))
+    return score
+
+
+def _severe(table: pd.DataFrame) -> pd.Series:
+    return table["news_sev"] == 3
+
+
+def _has_type(*types: str) -> Callable[[pd.DataFrame], pd.Series]:
+    def keep(table: pd.DataFrame) -> pd.Series:
+        return table["news_types"].fillna("").apply(lambda s: any(t in s.split(",") for t in types))
+    return keep
+
+
+# The three news signals: too few stocks a session for the rank test (Task 1.4), so the news
+# job tests them as a per-stock event study (round 2, Task 3.2a).
+register(Signal(
+    name="news_severe", family="news",
+    variants={"tone": _news(_severe, False), "move": _news(_severe, True)},
+    reason="A top-severity new story is rare live information; Brian 2026-11-10: capture "
+           "news-induced swings. The move variant: the price move only adds weight to a signal "
+           "the story raised (decision 2026-12-05).",
+))
+register(Signal(
+    name="news_results", family="news",
+    variants={"tone": _news(_has_type("results", "guidance"), False),
+              "move": _news(_has_type("results", "guidance"), True)},
+    reason="Drift after results (milestone backlog), from news stories this time, not 8-K "
+           "filings: sessions with a results or guidance story.",
+))
+register(Signal(
+    name="news_deal_rating", family="news",
+    variants={"tone": _news(_has_type("deal", "rating"), False),
+              "move": _news(_has_type("deal", "rating"), True)},
+    reason="Deals and rating changes are dated, stock-specific events with published drift: "
+           "sessions with a deal or rating story.",
+))
+
+
+def _index_trend(days: int) -> ScoreFn:
+    def score(table: pd.DataFrame, horizon: str) -> pd.Series:
+        def one(rows: pd.DataFrame) -> pd.Series:
+            close = rows["close"]
+            return close / close.rolling(days).mean() - 1
+        index_rows = table[table["symbol"].isin(INDEX_SYMBOLS)]
+        return _by_symbol(index_rows, one).reindex(table.index).rename("score")
+    return score
+
+
+register(Signal(
+    name="index_trend", family="index_timing",
+    variants={"ma200": _index_trend(200), "ma100": _index_trend(100), "ma50": _index_trend(50)},
+    time_series=True,
+    reason="Brian's share 14: hold the index only above its trend line; the three lengths are "
+           "the sweep the share asks for, fixed in advance. S&P 500, Nasdaq-100 and Hang Seng.",
 ))
