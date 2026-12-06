@@ -14,8 +14,14 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 2:** `docs/plans/2026-12-07-round-2.md`. Phase 1 is done: Tasks 1.1 (4a98181), 1.2
   (e32e4e0), 1.3 (a7be3cd) and 1.4 (627bad3). Task 2.1 is done (04:20 wake): ledger rows
   L0157 to L0197 `planned`, L0025 to L0028 reset; the job selects those four by id (plan
-  amended). Next for the workers: the two jobs (3.1a: 27 rows; 3.2a: 34 rows), reports,
-  summary 4.1, review 5.1.
+  amended). Task 3.1a is done: the 27 stock and index rows run as queue job 1047 (1 thread,
+  started 04:19; I cancelled job 1046, which asked for 8 threads and sat behind other jobs).
+  Task 3.1b waits on job 1047. Task 3.2a (news job, 34 rows) is being built by slot 2.
+  Then reports, summary 4.1, review 5.1.
+- **Queue lesson:** a bench job must be added with `-Threads 1`; a cpu job of 2 threads or
+  fewer starts at once, the default 8 waits for the budget. Say so in every queue task.
+- **Round 1 flaw, not rerun:** it ranked ^GSPC, ^NDX and ^HSI among the stocks (3 of about
+  211). Round 2 drops them from the ranked table. Name it in the weekly report.
 - **Open with Brian:** inbox card "How should the test bench check that a signal was not
   picked by luck among its versions?" (my default: best variant against three noise variants,
   5% mark kept). The card went to the Orchestrator at 04:08; Brian sees it in the morning.
