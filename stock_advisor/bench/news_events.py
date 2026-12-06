@@ -1,4 +1,6 @@
-"""Round 1 market-level news event study (Task 4.3a of the signals-bench plan).
+"""News event studies: round 1's market-level kinds (Task 4.3a of the signals-bench plan) and
+round 2's rare market-level news plus per-stock news signals (Task 3.2a of the 2026-12-07 plan;
+the section "Round 2" below says how they differ: open-to-open, one-sided, directed).
 
 Does a kind of news event move the Hang Seng Index or the S&P 500 over the next hour, day or
 five days? Each event kind is tested on its own index series with ``event_study.event_study``
@@ -24,6 +26,8 @@ Reads ``events``, ``scores`` and ``items`` of ``news.db`` read-only. Writes ``re
 
     python -m stock_advisor.bench.news_events plan            # add the planned ledger rows
     python -m stock_advisor.bench.news_events run --out DIR [--start 2024-10-01 --end 2024-11-01]
+    python -m stock_advisor.bench.news_events plan2 [--dry]    # round 2: counts, ledger rows
+    python -m stock_advisor.bench.news_events run2 --out DIR [--start 2020-01-01 --end 2021-01-01]
 """
 
 from __future__ import annotations
@@ -37,12 +41,19 @@ from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
+from scipy import stats as sps
 
 from .. import calendars, market_data, price_store
 from ..news.categories import CATEGORIES
-from . import ledger
+from . import ledger, signals
 from .config import GATE_FALSE_FINDS, GATE_T_STAT, HOLDOUT_START, LEDGER_PATH
-from .event_study import HORIZONS, event_study, locate_events
+from .event_study import (
+    HORIZONS,
+    bmp_t,
+    event_study,
+    kolari_pynnonen_factor,
+    locate_events,
+)
 from .stats import benjamini_yekutieli
 from .table import data_root
 
@@ -263,6 +274,306 @@ def write_result(table: pd.DataFrame, out_dir: Path, header: List[str]) -> Path:
     return path
 
 
+# --- Round 2 (plan 2026-12-07, Task 3.2a) ---------------------------------------------------
+# Two families of rows, one false-find cap across all of them (the stock lead, 2026-12-07):
+# - `market_news_rare`: rare market-level stories (top severity, new, exact time, type macro or
+#   regulation), split by FinBERT tone sign, tested on ^GSPC and ^HSI.
+# - the per-stock `news_*` signals of round 2 (`signals.py`): too few stocks a session for the
+#   rank test, so each stock-session with a score is an event on that stock.
+# Every abnormal return runs open to open: from the first open after the event to the open 1, 5
+# or 20 sessions later, times the direction fixed before the run (the tone sign of the kind, or
+# the sign of the stock's score). The test is one-sided: only the expected sign can be a find.
+# Round 1's market study was two-sided.
+
+ROUND2_RARE_ASKED_BY = "plan 2026-12-07 round 2, Task 3.2a"
+RARE_SIGNAL = "market_news_rare"
+RARE_KINDS = {
+    "severe macro, positive tone": ("macro", 1), "severe macro, negative tone": ("macro", -1),
+    "severe regulation, positive tone": ("regulation", 1),
+    "severe regulation, negative tone": ("regulation", -1),
+}
+RARE_HORIZONS = ("1d", "5d")
+RARE_REASON = ("a rare, severe, new macro or regulation story is live information that may move "
+               "the whole market (Brian 2026-11-10: capture news-induced swings); round 1's kinds "
+               "were too common to test")
+STOCK_NEWS_SIGNALS = ("news_severe", "news_results", "news_deal_rating")
+STOCK_INDEX = {"HK": "^HSI", "US": "^GSPC"}  # each stock's market model runs on its own index
+SESSIONS = {"1d": 1, "5d": 5, "20d": 20}
+MIN_EVENTS = 100
+ONE_SIDED_NOTE = ("one-sided, direction fixed by tone before the run (round 1's market study "
+                  "was two-sided)")
+CLEARED = "cleared gate 2; gates 3 to 5 for event signals are not built"
+
+RARE_SQL = """
+SELECT i.published_at, l.event_type, s.tone_pos - s.tone_neg AS tone
+FROM labels l JOIN items i ON i.id = l.item_id LEFT JOIN scores s ON s.item_id = i.id
+WHERE l.prompt_version = ? AND l.status = 'ok' AND l.relevant = 1 AND l.severity = 3
+  AND l.novelty = 'new' AND i.time_precision = 'exact'
+  AND l.event_type IN ('macro', 'regulation') AND i.published_at < ?
+"""
+
+
+def load_rare_events(conn: sqlite3.Connection) -> pd.DataFrame:
+    """Severe, new, exactly timed macro and regulation stories before ``HOLDOUT_START``:
+    time (UTC), event_type, tone (FinBERT positive minus negative; NaN when unscored)."""
+    from ..news.label import PROMPT_VERSION
+    df = pd.read_sql_query(RARE_SQL, conn, params=(PROMPT_VERSION, HOLDOUT_START))
+    df["time"] = pd.to_datetime(df["published_at"], utc=True, format="ISO8601")
+    df["tone"] = df["tone"].astype(float)
+    df["timed"] = True
+    return df.drop(columns="published_at").sort_values("time", ignore_index=True)
+
+
+def rare_kind_mask(events: pd.DataFrame, kind: str) -> np.ndarray:
+    event_type, sign = RARE_KINDS[kind]
+    tone = events["tone"].to_numpy(float)
+    return (events["event_type"] == event_type).to_numpy() & (np.sign(tone) == sign)
+
+
+def directed_study(open_: pd.DataFrame, events: pd.DataFrame, sessions: int,
+                   market_open: Optional[pd.Series] = None) -> dict:
+    """Open-to-open event study with each CAR times its event's ``direction`` (+1 or -1).
+
+    ``events``: symbol, bar (row of ``open_`` holding the first open after the event),
+    direction. Passing the next open as the "close" makes ``event_study`` run every return,
+    the model fit included, open to open (its gap term is then 0). The estimation window ends
+    at the event's start open. Kolari-Pynnönen's r is the unsigned one: exact when all events
+    share a direction, otherwise it over-states the correlation, so the t only shrinks.
+    """
+    ev = events.drop_duplicates(["symbol", "bar"])
+    res = event_study(open_, open_.shift(-1), ev[["symbol", "bar"]], sessions,
+                      market_open, None if market_open is None else market_open.shift(-1))
+    hit = res.events.merge(ev[["symbol", "bar", "direction"]], on=["symbol", "bar"])
+    return {"n": len(hit), "car": (hit["car"] * hit["direction"]).to_numpy(),
+            "scar": (hit["scar"] * hit["direction"]).to_numpy(), "r": res.r}
+
+
+def combine(parts: List[dict]) -> dict:
+    """One test from studies on separate calendars (Hong Kong and US stocks): the BMP t of all
+    directed SCARs; r pooled within each part, pairs across parts counted as uncorrelated
+    (each part's returns are already net of its own index)."""
+    n = sum(p["n"] for p in parts)
+    scar = np.concatenate([p["scar"] for p in parts]) if parts else np.array([])
+    car = np.concatenate([p["car"] for p in parts]) if parts else np.array([])
+    r = (sum(p["r"] * p["n"] * (p["n"] - 1) for p in parts) / (n * (n - 1))) if n >= 2 else 0.0
+    t = bmp_t(scar)
+    t_kp = t * kolari_pynnonen_factor(r, n) if n >= 2 else float("nan")
+    p = float(sps.norm.sf(t_kp)) if np.isfinite(t_kp) else float("nan")
+    return {"n": n, "mean_car": float(car.mean()) if n else float("nan"), "t_bmp": t, "r": r,
+            "t_kp": t_kp, "p": p}
+
+
+def rare_events_on(events: pd.DataFrame, kind: str, bars: pd.DataFrame, index: str
+                   ) -> pd.DataFrame:
+    """Events of ``kind`` as (symbol, bar, direction) on one index's daily bars."""
+    starts = start_bars(events, bars)
+    keep = rare_kind_mask(events, kind) & (starts >= 0)
+    return pd.DataFrame({"symbol": index, "bar": np.unique(starts[keep]),
+                         "direction": RARE_KINDS[kind][1]})
+
+
+def stock_panels(table: pd.DataFrame, index_bars: Dict[str, pd.DataFrame]) -> Dict[str, tuple]:
+    """Per market: (dates, stock opens one column per symbol, index opens) on the index's own
+    sessions. ``table`` is the stock table (before ``HOLDOUT_START``); an open of 0 or below is
+    a data error and stays NaN."""
+    out = {}
+    for market, index in STOCK_INDEX.items():
+        bars = index_bars[index]
+        rows = table[table["market"] == market]
+        opens = (rows.assign(date=pd.to_datetime(rows["date"]).dt.tz_localize(None).dt.normalize())
+                 .pivot_table(index="date", columns="symbol", values="open", aggfunc="first")
+                 .reindex(bars.index))
+        out[market] = (bars.index, opens.where(opens > 0), bars["open"])
+    return out
+
+
+def stock_events(table: pd.DataFrame, signal: str, variant: str, horizon: str) -> pd.DataFrame:
+    """Stock-sessions where the variant's score is set and not 0: symbol, market, date and the
+    direction (the score's sign)."""
+    score = signals.get(signal).variants[variant](table, horizon)
+    keep = (score.notna() & (score != 0)).to_numpy()
+    return pd.DataFrame({"symbol": table["symbol"].to_numpy()[keep],
+                         "market": table["market"].to_numpy()[keep],
+                         "date": pd.to_datetime(table["date"].to_numpy()[keep]),
+                         "direction": np.sign(score.to_numpy(float)[keep])})
+
+
+def stock_study(events: pd.DataFrame, panels: Dict[str, tuple], sessions: int) -> dict:
+    """Per-stock event study: each event starts at the first open after its session, against a
+    market model on the stock's own index."""
+    parts = []
+    for market, (dates, opens, index_open) in panels.items():
+        ev = events[events["market"] == market]
+        if ev.empty:
+            continue
+        # Same unit on both sides: the store's dates are ms, the table's us (asi8 is raw ints).
+        day = pd.DatetimeIndex(ev["date"]).tz_localize(None).normalize().as_unit("ns")
+        bar = np.searchsorted(pd.DatetimeIndex(dates).as_unit("ns").asi8, day.asi8, side="right")
+        ev = ev.assign(bar=bar)[(bar < len(dates)) & ev["symbol"].isin(opens.columns).to_numpy()]
+        parts.append(directed_study(opens.reset_index(drop=True), ev, sessions,
+                                    index_open.reset_index(drop=True)))
+    return combine(parts)
+
+
+def round2_rows(ledger_rows: List[Dict[str, str]], rerun: bool = False) -> List[Dict[str, str]]:
+    """The job's ledger rows: `market_news_rare` and the per-stock news signals, `planned` (or,
+    with ``rerun``, holding a result)."""
+    return [r for r in ledger_rows
+            if r["signal"] in (RARE_SIGNAL, *STOCK_NEWS_SIGNALS)
+            and (r["status"] == "planned" or (rerun and r["status"] in ("running", "failed")))]
+
+
+def count_round2(events: pd.DataFrame, index_bars: Dict[str, pd.DataFrame],
+                 table: Optional[pd.DataFrame], rows: List[Dict[str, str]]) -> Dict[str, int]:
+    """Events per ledger row before the hold-out: event days for a market kind (distinct start
+    bars on its index), stock-sessions with a score for a per-stock row."""
+    out = {}
+    for r in rows:
+        if r["signal"] == RARE_SIGNAL:
+            kind, index = r["variant"].rsplit(" on ", 1)
+            out[r["id"]] = len(rare_events_on(events, kind, index_bars[index], index))
+        elif table is not None:
+            out[r["id"]] = len(stock_events(table, r["signal"], r["variant"], r["horizon"]))
+    return out
+
+
+def run_round2(rows: List[Dict[str, str]], events: pd.DataFrame,
+               index_bars: Dict[str, pd.DataFrame], table: Optional[pd.DataFrame]
+               ) -> pd.DataFrame:
+    """One line per ledger row: events, the directed test, the BY decision and the status.
+
+    Status: `cleared gate 2` (corrected t >= ``GATE_T_STAT`` and a Benjamini-Yekutieli find at
+    ``GATE_FALSE_FINDS`` across the rows tested here), `failed`, or `skipped` with the reason.
+    """
+    panels = stock_panels(table, index_bars) if table is not None else None
+    out = []
+    for r in rows:
+        line = {"ledger_id": r["id"], "signal": r["signal"], "variant": r["variant"],
+                "horizon": r["horizon"], "status": "", "note": ""}
+        sessions = SESSIONS[r["horizon"]]
+        if r["signal"] == RARE_SIGNAL:
+            kind, index = r["variant"].rsplit(" on ", 1)
+            ev = rare_events_on(events, kind, index_bars[index], index)
+            line["events"] = len(ev)
+            open_ = index_bars[index][["open"]].set_axis([index], axis=1).reset_index(drop=True)
+            res = combine([directed_study(open_, ev, sessions)]) if len(ev) else combine([])
+        elif panels is None:
+            line.update(status="skipped", note="no stock table")
+            out.append(line)
+            continue
+        else:
+            ev = stock_events(table, r["signal"], r["variant"], r["horizon"])
+            line["events"] = len(ev)
+            res = stock_study(ev, panels, sessions)
+        line.update(res)
+        if line["events"] < MIN_EVENTS:
+            line.update(status="skipped", note=f"too few events ({line['events']})")
+        out.append(line)
+    table_out = pd.DataFrame(out)
+    for col in ("events", "n", "mean_car", "t_bmp", "r", "t_kp", "p"):
+        if col not in table_out:
+            table_out[col] = np.nan
+    tested = (table_out["status"] == "") & table_out["p"].notna()
+    table_out["by_pass"] = False
+    table_out.loc[tested, "by_pass"] = benjamini_yekutieli(
+        table_out.loc[tested, "p"].to_numpy(), GATE_FALSE_FINDS)
+    cleared = table_out["by_pass"] & (table_out["t_kp"] >= GATE_T_STAT)
+    table_out.loc[tested, "status"] = np.where(cleared[tested], "cleared gate 2", "failed")
+    table_out.loc[table_out["status"] == "", ["status", "note"]] = ["skipped", "no test"]
+    return table_out
+
+
+def plan_round2(counts: Dict[str, int], index_bars: Dict[str, pd.DataFrame],
+                events: pd.DataFrame, path: Path = LEDGER_PATH, **kwargs) -> List[str]:
+    """Add the 16 `market_news_rare` rows; a kind with under ``MIN_EVENTS`` event days on an
+    index is written `skipped`. A per-stock news row with under ``MIN_EVENTS`` events in
+    ``counts`` is set `skipped` too. Returns the new row ids."""
+    have = {(r["signal"], r["variant"], r["horizon"]) for r in ledger.read_rows(path)}
+    added = []
+    for index, (_, universe) in INDEXES.items():
+        for kind in RARE_KINDS:
+            n = len(rare_events_on(events, kind, index_bars[index], index))
+            for horizon in RARE_HORIZONS:
+                v = variant(kind, index)
+                if (RARE_SIGNAL, v, horizon) in have:
+                    continue
+                row_id = ledger.append_planned(
+                    RARE_SIGNAL, FAMILY, v, horizon, universe, reason=RARE_REASON,
+                    asked_by=ROUND2_RARE_ASKED_BY, path=path, **kwargs)
+                if n < MIN_EVENTS:
+                    ledger.update_row(row_id, path, status="skipped",
+                                      result=f"skipped: too few events ({n})")
+                added.append(row_id)
+    for r in ledger.read_rows(path):
+        n = counts.get(r["id"])
+        if r["signal"] in STOCK_NEWS_SIGNALS and r["status"] == "planned" and n is not None \
+                and n < MIN_EVENTS:
+            ledger.update_row(r["id"], path, status="skipped",
+                              result=f"skipped: too few events ({n})")
+    return added
+
+
+def write_round2(table: pd.DataFrame, out_dir: Path, header: List[str]) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out_dir / "results.csv", index=False)
+    tested = table["status"].isin(["cleared gate 2", "failed"])
+    lines = ["# News event study, round 2 (Task 3.2a)", "", *header, "",
+             f"Rows tested: {int(tested.sum())}; cleared gate 2: "
+             f"{int((table['status'] == 'cleared gate 2').sum())}. Pass: corrected t (Kolari-"
+             f"Pynnönen) >= {GATE_T_STAT}, {ONE_SIDED_NOTE}, and a Benjamini-Yekutieli find at "
+             f"{GATE_FALSE_FINDS:.0%} across the rows tested here. A row that clears it: "
+             f"{CLEARED}.", ""]
+    for title, mine in (("Rare market-level news on the index", table["signal"] == RARE_SIGNAL),
+                        ("Per-stock news", table["signal"] != RARE_SIGNAL)):
+        lines += [f"## {title}", "",
+                  "| Ledger | Signal | Variant | Horizon | Events | Tested | Mean abnormal return "
+                  "| t (BMP) | r | Corrected t | p (one-sided) | BY | Status |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        for r in table[mine].itertuples(index=False):
+            events = "" if pd.isna(r.events) else int(r.events)
+            n = "" if pd.isna(r.n) else int(r.n)
+            status = r.status + (f" ({r.note})" if r.note else "")
+            lines.append(f"| {r.ledger_id} | {r.signal} | {r.variant} | {r.horizon} | {events} | "
+                         f"{n} | {_fmt(r.mean_car, 5)} | {_fmt(r.t_bmp, 2)} | {_fmt(r.r, 3)} | "
+                         f"{_fmt(r.t_kp, 2)} | {_fmt(r.p, 4)} | {'yes' if r.by_pass else ''} | "
+                         f"{status} |")
+        lines.append("")
+    path = out_dir / "result.md"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
+
+
+def _round2_inputs(root: Path, with_table: bool, start: Optional[str], end: Optional[str]):
+    """Rare events, index bars and (optionally) the stock table, all before ``HOLDOUT_START``;
+    ``start``/``end`` cut the events (and stock sessions) for a dry run."""
+    price_store.STORE_ROOT = root / "cache" / "store"
+    db = root / "cache" / "news" / "news.db"
+    conn = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
+    try:
+        events = load_rare_events(conn)
+    finally:
+        conn.close()
+    index_bars = {index: daily_bars(index, market) for index, (market, _) in INDEXES.items()}
+    table = None
+    if with_table:
+        raw = pd.read_parquet(root / "bench" / "table_1d.parquet")
+        raw = raw[pd.to_datetime(raw["date"]) < pd.Timestamp(HOLDOUT_START)]
+        table = signals.stock_table(raw, db)
+    if start or end:
+        lo = pd.Timestamp(start or "1900-01-01", tz="UTC")
+        hi = pd.Timestamp(end or HOLDOUT_START, tz="UTC")
+        events = events[(events["time"] >= lo) & (events["time"] < hi)]
+        if table is not None:
+            day = pd.to_datetime(table["date"])
+            # Score columns read past sessions, so cut after scoring: keep every row, blank
+            # the news outside the window.
+            outside = (day < lo.tz_localize(None)) | (day >= hi.tz_localize(None))
+            table.loc[outside.to_numpy(), "news_tone"] = np.nan
+            table.loc[outside.to_numpy(), ["news_sev", "news_n"]] = 0
+            table.loc[outside.to_numpy(), "news_types"] = ""
+    return events, index_bars, table
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m stock_advisor.bench.news_events")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -273,7 +584,62 @@ def main(argv: Optional[List[str]] = None) -> int:
     r.add_argument("--end", help="end date of the events, exclusive")
     r.add_argument("--rerun", action="store_true",
                    help="re-test the rows that already hold a result (a bug-fix rerun)")
+    p2 = sub.add_parser("plan2", help="round 2: print event counts, write the ledger rows")
+    p2.add_argument("--dry", action="store_true", help="print the counts only")
+    r2 = sub.add_parser("run2", help="round 2: run the news event study, write result.md")
+    r2.add_argument("--out", required=True, help="output folder (the job's HKQ_RUN_DIR)")
+    r2.add_argument("--start", help="first event date (dry run: one year)")
+    r2.add_argument("--end", help="end date of the events, exclusive")
+    r2.add_argument("--rerun", action="store_true",
+                    help="re-test the rows that already hold a result (a bug-fix rerun)")
     args = ap.parse_args(argv)
+
+    if args.cmd in ("plan2", "run2"):
+        t0 = time.time()
+        start, end = getattr(args, "start", None), getattr(args, "end", None)
+        events, index_bars, table = _round2_inputs(data_root(), True, start, end)
+        print(f"inputs: {len(events)} rare stories, {0 if table is None else len(table)} stock "
+              f"rows ({time.time() - t0:.0f} s)", flush=True)
+        rows = round2_rows(ledger.read_rows(), rerun=getattr(args, "rerun", False))
+        if args.cmd == "plan2":
+            for index in INDEXES:
+                for kind in RARE_KINDS:
+                    n = len(rare_events_on(events, kind, index_bars[index], index))
+                    print(f"{RARE_SIGNAL} | {variant(kind, index)}: {n} event days")
+            counts = count_round2(events, index_bars, table, rows)
+            for r in rows:
+                if r["id"] in counts and r["signal"] != RARE_SIGNAL:
+                    print(f"{r['id']} {r['signal']} | {r['variant']} | {r['horizon']}: "
+                          f"{counts[r['id']]} events")
+            if not args.dry:
+                added = plan_round2(counts, index_bars, events)
+                print(f"ledger: {len(added)} {RARE_SIGNAL} rows added"
+                      + (f" ({added[0]} to {added[-1]})" if added else ""))
+            return 0
+        result = run_round2(rows, events, index_bars, table)
+        span = f"events {start or 'all'} to {end or HOLDOUT_START}"
+        header = [
+            f"Run {pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC; {span}; store "
+            f"{os.environ.get('STOCK_DATA_ROOT') or 'checkout data'}.",
+            f"Daily bars, events and stock sessions before {HOLDOUT_START} only (hold-out "
+            "closed). Each abnormal return runs open to open: from the first open after the event "
+            "to the open 1, 5 or 20 sessions later, times the direction fixed before the run.",
+            "Market rows (`market_news_rare`): the target is the index itself; the expected "
+            "return is the index's own mean open-to-open return over the 250 sessions before the "
+            "event (constant-mean model). All stories of a kind that start on one session count "
+            "once. Direction: +1 for a positive-tone kind, -1 for a negative-tone kind.",
+            "Per-stock rows (`news_*`): an event is a stock-session where the variant's score is "
+            "set and not 0; direction is the score's sign (tone, or the session's move). The "
+            "expected return comes from a market model on the stock's own index (^HSI for Hong "
+            "Kong, ^GSPC for US), fitted on open-to-open returns over the 250 sessions before the "
+            "event. Hong Kong and US are fitted apart; pairs across them count as uncorrelated.",
+            "The watchlist holds today's index members only, which flatters the past. The news "
+            "store holds today's sources only; early years have fewer stories.",
+        ]
+        path = write_round2(result, Path(args.out), header)
+        print(result["status"].value_counts().to_string(), flush=True)
+        print(f"wrote {path} ({time.time() - t0:.0f} s)")
+        return 0
 
     if args.cmd == "plan":
         added = plan_rows()

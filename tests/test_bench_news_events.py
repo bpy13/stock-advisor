@@ -170,3 +170,184 @@ def test_write_result_writes_markdown_and_csv(world, ledger_path, tmp_path):
     text = path.read_text(encoding="utf-8")
     assert "| ^HSI | 1d | category=war_conflict |" in text and "passed" in text
     assert len(pd.read_csv(tmp_path / "out" / "results.csv")) == len(table)
+
+
+# --- Round 2 (plan 2026-12-07, Task 3.2a) ----------------------------------------------------
+
+STOCK_BARS = 1200
+
+
+def _stock_world(seed: int, drift: float, n_events: int = 400):
+    """Hong Kong and US stocks around their own index; `n_events` stock-sessions get a severe
+    results story with a random tone sign, and the stock's open moves by `drift` times that
+    sign from the second open after the session onwards (the first tradable open is untouched)."""
+    rng = np.random.default_rng(seed)
+    dates = pd.bdate_range("2012-01-02", periods=STOCK_BARS)
+    index_bars, rows = {}, []
+    for market, index, hour in (("HK", "^HSI", 1.5), ("US", "^GSPC", 14.5)):
+        m = rng.normal(0, 0.01, STOCK_BARS)
+        index_open = 100 * np.exp(np.cumsum(m))
+        index_bars[index] = pd.DataFrame(
+            {"open": index_open, "close": index_open,
+             "opens_at": (dates + pd.Timedelta(hours=hour)).tz_localize("UTC")},
+            index=dates.as_unit("ms"))  # the price store's unit; the table's dates are ns
+        for k in range(10):
+            symbol = f"{market}{k}"
+            step = np.zeros(STOCK_BARS)
+            sev = np.zeros(STOCK_BARS, int)
+            tone = np.full(STOCK_BARS, np.nan)
+            for s in rng.choice(np.arange(300, STOCK_BARS - 30), n_events // 20, replace=False):
+                sign = rng.choice([-1.0, 1.0])
+                sev[s], tone[s] = 3, sign * rng.uniform(0.2, 0.9)
+                step[s + 2] += drift * sign
+            r = 1.1 * m + rng.normal(0, 0.01, STOCK_BARS) + step
+            open_ = 50 * np.exp(np.cumsum(r))
+            rows.append(pd.DataFrame({
+                "symbol": symbol, "market": market, "date": dates, "open": open_,
+                "ret_1d": pd.Series(open_).pct_change().to_numpy(), "news_n": (sev > 0) * 1,
+                "news_sev": sev, "news_types": np.where(sev > 0, "results", ""),
+                "news_tone": tone}))
+    return pd.concat(rows, ignore_index=True), index_bars
+
+
+def _stock_t(table, index_bars, horizon):
+    ev = ne.stock_events(table, "news_severe", "tone", horizon)
+    return ne.stock_study(ev, ne.stock_panels(table, index_bars), ne.SESSIONS[horizon])
+
+
+def test_stock_events_take_set_nonzero_scores_with_their_sign():
+    table = pd.DataFrame({"symbol": ["A"] * 4, "market": "US",
+                          "date": pd.bdate_range("2020-01-01", periods=4),
+                          "news_sev": [3, 3, 0, 3], "news_types": "",
+                          "news_tone": [0.5, 0.0, np.nan, -0.2], "ret_1d": 0.0})
+    ev = ne.stock_events(table, "news_severe", "tone", "1d")
+    assert ev["direction"].tolist() == [1.0, -1.0]  # a score of 0 is no event
+
+
+def test_planted_drift_in_score_direction_gives_t_above_3():
+    table, index_bars = _stock_world(3, 0.01)
+    for horizon in ("1d", "5d"):
+        res = _stock_t(table, index_bars, horizon)
+        assert res["n"] > 300 and res["t_kp"] > 3 and res["mean_car"] > 0.005
+
+
+def test_twenty_session_horizon_runs():
+    table, index_bars = _stock_world(4, 0.03)
+    res = _stock_t(table, index_bars, "20d")
+    assert res["n"] > 300 and np.isfinite(res["t_kp"]) and res["t_kp"] > 3
+
+
+def test_no_drift_rarely_reaches_3():
+    big = sum(abs(_stock_t(*_stock_world(seed, 0.0, 200), "5d")["t_kp"]) >= 3
+              for seed in range(100))
+    assert big <= 5
+
+
+def test_holdout_sessions_never_read(monkeypatch):
+    # The study only sees the bars it is given: a stock table cut at the hold-out start leaves
+    # events too close to it without a full window, so they drop out instead of reading on.
+    table, index_bars = _stock_world(5, 0.01)
+    cut = table["date"].sort_values().unique()[-10]
+    short = table[table["date"] < cut]
+    bars = {k: v[v.index < cut] for k, v in index_bars.items()}
+    ev = ne.stock_events(short, "news_severe", "tone", "20d")
+    res = ne.stock_study(ev, ne.stock_panels(short, bars), 20)
+    late = (ev["date"] >= short["date"].sort_values().unique()[-21]).sum()
+    assert res["n"] <= len(ev) - late
+
+
+def _rare_world(seed: int = 11):
+    rng = np.random.default_rng(seed)
+    dates = pd.bdate_range("2010-01-04", periods=N_BARS)
+    days = np.sort(rng.choice(np.arange(300, N_BARS - 10), 240, replace=False))
+    kinds = [("macro", 0.5), ("macro", -0.5), ("regulation", 0.5), ("regulation", -0.5)]
+    rows = []
+    for i, d in enumerate(days):
+        etype, tone = kinds[i % 4]
+        rows.append((dates[d] + pd.Timedelta(hours=7), etype, tone))
+    events = pd.DataFrame(rows, columns=["time", "event_type", "tone"])
+    events["time"] = events["time"].dt.tz_localize("UTC")
+    events["timed"] = True
+    # Positive macro moves both indices up from the first tradable open to the next one.
+    pos_macro = days[0::4]
+    bars = {"^HSI": _bars(1.5, 1, pos_macro + 1), "^GSPC": _bars(14.5, 2, pos_macro)}
+    return events, bars
+
+
+def test_rare_kind_mask_splits_type_and_tone():
+    ev = pd.DataFrame({"event_type": ["macro", "macro", "regulation", "macro"],
+                       "tone": [0.3, -0.3, 0.3, 0.0]})
+    assert ne.rare_kind_mask(ev, "severe macro, positive tone").tolist() == [1, 0, 0, 0]
+    assert ne.rare_kind_mask(ev, "severe macro, negative tone").tolist() == [0, 1, 0, 0]
+    assert ne.rare_kind_mask(ev, "severe regulation, positive tone").tolist() == [0, 0, 1, 0]
+
+
+def test_plan_round2_writes_16_rows_and_skips_rare_kinds(ledger_path, tmp_path):
+    events, bars = _rare_world()
+    added = ne.plan_round2({}, bars, events, path=ledger_path,
+                           transactions_path=tmp_path / "none.csv")
+    rows = ledger.read_rows(ledger_path)
+    assert len(added) == 16 and {r["asked_by"] for r in rows} == {ne.ROUND2_RARE_ASKED_BY}
+    assert {r["horizon"] for r in rows} == {"1d", "5d"} and {r["family"] for r in rows} == {"news"}
+    # 60 event days per kind, under the 100 needed: every row is skipped, with the count
+    assert {r["status"] for r in rows} == {"skipped"}
+    assert rows[0]["result"] == "skipped: too few events (60)"
+    assert ne.plan_round2({}, bars, events, path=ledger_path,
+                          transactions_path=tmp_path / "none.csv") == []
+
+
+def test_plan_round2_skips_stock_rows_with_few_events(ledger_path, tmp_path):
+    ledger.append_planned("news_severe", "news", "tone", "1d", "watchlist", path=ledger_path,
+                          transactions_path=tmp_path / "none.csv")
+    events, bars = _rare_world()
+    ne.plan_round2({"L0001": 42}, bars, events, path=ledger_path,
+                   transactions_path=tmp_path / "none.csv")
+    row = ledger.read_rows(ledger_path)[0]
+    assert row["status"] == "skipped" and row["result"] == "skipped: too few events (42)"
+
+
+def test_run_round2_clears_planted_rare_kind_only(ledger_path, tmp_path, monkeypatch):
+    monkeypatch.setattr(ne, "MIN_EVENTS", 50)
+    events, bars = _rare_world()
+    ne.plan_round2({}, bars, events, path=ledger_path, transactions_path=tmp_path / "none.csv")
+    rows = ne.round2_rows(ledger.read_rows(ledger_path))
+    assert len(rows) == 16
+    table = ne.run_round2(rows, events, bars, None).set_index(["variant", "horizon"])
+    for index in ("^HSI", "^GSPC"):
+        hit = table.loc[(f"severe macro, positive tone on {index}", "1d")]
+        assert hit["status"] == "cleared gate 2" and hit["t_kp"] > 3 and hit["events"] == 60
+        assert table.loc[(f"severe macro, negative tone on {index}", "1d"), "status"] == "failed"
+    path = ne.write_round2(table.reset_index(), tmp_path / "out", ["synthetic"])
+    text = path.read_text(encoding="utf-8")
+    assert "## Per-stock news" in text and "one-sided" in text and "cleared gate 2" in text
+
+
+def test_wrong_sign_is_not_a_find(ledger_path, tmp_path, monkeypatch):
+    # A negative-tone kind followed by a rise: large |t| but the wrong sign, so it fails.
+    monkeypatch.setattr(ne, "MIN_EVENTS", 50)
+    events, bars = _rare_world()
+    events.loc[events["tone"] > 0, "tone"] *= -1  # positive macro days are now negative tone
+    ne.plan_round2({}, bars, events, path=ledger_path, transactions_path=tmp_path / "none.csv")
+    table = ne.run_round2(ne.round2_rows(ledger.read_rows(ledger_path)), events, bars, None)
+    row = table.set_index(["variant", "horizon"]).loc[("severe macro, negative tone on ^GSPC", "1d")]
+    assert row["t_kp"] < -3 and row["status"] == "failed"
+
+
+def test_load_rare_events_reads_severe_new_exact_macro_and_regulation():
+    conn = sqlite3.connect(":memory:")
+    conn.executescript("""
+        CREATE TABLE items (id TEXT, published_at TEXT, time_precision TEXT);
+        CREATE TABLE labels (item_id TEXT, prompt_version TEXT, status TEXT, relevant INTEGER,
+                             event_type TEXT, novelty TEXT, severity INTEGER);
+        CREATE TABLE scores (item_id TEXT, tone_pos REAL, tone_neg REAL);
+        INSERT INTO items VALUES ('a','2020-03-02T03:00:00+00:00','exact'),
+            ('b','2020-03-02T03:00:00+00:00','day'), ('c','2020-03-03T03:00:00+00:00','exact'),
+            ('d','2025-01-02T03:00:00+00:00','exact'), ('e','2020-03-04T03:00:00+00:00','exact');
+        INSERT INTO labels VALUES ('a','v1','ok',1,'macro','new',3),
+            ('b','v1','ok',1,'macro','new',3), ('c','v1','ok',1,'regulation','new',2),
+            ('d','v1','ok',1,'macro','new',3), ('e','v1','ok',1,'regulation','repeat',3);
+        INSERT INTO scores VALUES ('a',0.1,0.7);
+    """)
+    ev = ne.load_rare_events(conn)
+    assert len(ev) == 1 and ev["tone"].iloc[0] == pytest.approx(-0.6)
+    assert ev["time"].iloc[0] == pd.Timestamp("2020-03-02 03:00", tz="UTC")
