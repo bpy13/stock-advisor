@@ -31,7 +31,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   Futu alone is 0.52% and 0.31%. At HK$50,000: 0.72% and 0.46%. Six of round 1's eight gate-3
   rows never break even up to HK$200,000 (edge about 0.03% a day); winners 12-1 at 5 days
   breaks even at HK$50,000. So a larger trade alone does not rescue them.
-- **Round 2 is done:** 61 rows, all failed gate 2 (`docs/study-results/2026-12-07-round-2.md`).
 - **Open with Brian:** inbox card "How should the test bench check that a signal was not
   picked by luck among its versions?" (my default: best variant against three noise variants,
   5% mark kept; sent to the Orchestrator 04:08). Blocks nothing. Not mine but open: watcher
@@ -77,5 +76,5 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   relevant stories are mostly daily newspapers (NYT 75,217, Guardian 20,730 of about 107,000).
 - The overfitting check: 2 to 4 equally good variants pass in 2% to 6% of 100 runs
   (`docs/study-results/2026-12-07-overfitting-check.md`).
-- Labels: 137,718 labelled stories, 1990 to 2026. Table: 779,390 rows, 211 symbols.
 - Suggestions: 14, 16, 18, 26, 28 `tested`; 20, 22, 36 `new` (36: order book, no data).
+- Round 2: 61 rows, all failed gate 2 (`docs/study-results/2026-12-07-round-2.md`).
