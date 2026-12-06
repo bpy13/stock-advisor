@@ -22,12 +22,6 @@ here; a limit or trap we live with goes in `known-issues.md`. Each item in one p
 
 ## Waiting on the user
 
-- The standing Fable session, the stock lead (requests Task R23, 2026-12-06): its charter
-  `docs/fable-session.md` and start text `docs/fable-session-brief.md` are written. Brian's one
-  step, at the PC: start it as the brief says (`claude --model fable` in the stock folder, rename
-  the chat `Stock lead`, paste the brief). Until then round 2 has no planner. Six framework
-  changes are listed in the charter's section 9 for the orchestrator to write as framework tasks;
-  the interim in brackets applies meanwhile.
 - Google News RSS dropped: its robots.txt disallows /rss for every crawler. Brian may
   overrule the skip; the adapter would take about an hour to build.
 - HKEXnews dropped: the HKEX Terms of Use (section 5) forbid scripted access and data mining.
