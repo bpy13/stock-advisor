@@ -33,3 +33,5 @@ Each cell is buy plus sell as a percent of the trade; the bench charges the dear
 | sfc_short_position / change_4w / 1d | top 10% | 2984 | 0.030% | 12% | none up to HK$200,000 |
 
 Mean return and turnover come from `gates.period_returns` on the in-sample table (rows before `HOLDOUT_START`), as the reports do not hold them; the top fraction is the one gate 3 reported. Break-even is the smallest listed size where the return after the dearer broker's cost reaches zero. The table is today's `table_1d.parquet`, rebuilt since round 1, so periods may differ slightly from the reports.
+
+2026-12-07: the `filing_8k` gate 3 numbers here used a basket that held stocks with no filing (fixed in round 4; see `docs/study-results/2026-12-07-round-4-filing-rerun.md`).

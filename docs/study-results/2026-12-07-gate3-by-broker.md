@@ -20,3 +20,5 @@ Round 3, Task 2.2. Facts only: no ledger row, no pass mark, no bench change; gat
 Rows that would clear gate 3: Bench rule, HK$10,000 0 of 12; Futu, HK$10,000 0 of 12; Futu, HK$50,000 2 of 12.
 
 Each cell: the Sharpe a year after costs on the purged out-of-sample periods, the deflated Sharpe with the ledger's 12 tries, and whether it reaches 0.95. Round trips charged: Bench rule, HK$10,000: HK 2.22%, US 2.31%; Futu, HK$10,000: HK 0.52%, US 0.31%; Futu, HK$50,000: HK 0.28%, US 0.06%. Long-short adds moomoo's stock loan at 3% a year (assumed, as in the bench). In-sample rows only (forward window ends before 2024-12-01); the table is cut at that date first, so the hold-out is never read. Rows: round 1's gate 3 rows from `2026-12-07-cost-by-trade-size.md` and `peer_lag` at 5 days (round 3, job 1060); the table is today's `table_1d.parquet`.
+
+2026-12-07: the `filing_8k` gate 3 numbers here used a basket that held stocks with no filing (fixed in round 4; see `docs/study-results/2026-12-07-round-4-filing-rerun.md`).
