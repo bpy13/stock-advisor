@@ -141,6 +141,20 @@ def test_no_in_sample_row_touches_the_holdout(table):
     assert (steps == gates.horizon_steps(HORIZON)).all()
 
 
+def test_each_index_steps_on_its_own_sessions(table):
+    """A Hong Kong holiday must not shorten a US period (or the reverse): every index keeps
+    every 5th of its own sessions, so its forward windows never overlap."""
+    sessions = pd.DatetimeIndex(sorted(table["date"].unique()))
+    hk_off = set(sessions[3::7][:200])  # Hang Seng closed on these days, the US open
+    mixed = table[~((table["symbol"] == "^HSI") & table["date"].isin(hk_off))]
+    panel, _ = timeseries.panels(mixed, random_rule(0)(mixed, HORIZON), HORIZON)
+    for j, symbol in enumerate(panel.symbols):
+        own = pd.DatetimeIndex(sorted(mixed.loc[mixed["symbol"] == symbol, "date"].unique()))
+        used = panel.dates[~np.isnan(panel.fwd[:, j])]
+        steps = np.diff(own.get_indexer(pd.DatetimeIndex(used)))
+        assert (steps == gates.horizon_steps(HORIZON)).all(), symbol
+
+
 # --- The rule and its costs -------------------------------------------------------------------
 
 def test_switch_costs_charge_sell_on_exit_and_buy_on_re_entry():
@@ -176,6 +190,17 @@ def test_random_rule_stops_at_gate2(table, led, tmp_path):
     result = run(RANDOM, led, table, tmp_path)
     assert result.stopped_at == 2
     assert ledger.read_rows(led)[0]["status"] == "failed"
+
+
+def test_a_reopened_row_keeps_its_note_after_the_run(table, led, tmp_path):
+    row_id = plan(led, RANDOM)
+    ledger.update_row(row_id, path=led, status="skipped", result="no time-series test")
+    ledger.reopen_skipped(row_id, "first run in round 2", path=led)
+    run(RANDOM, led, table, tmp_path)
+    result = ledger.read_rows(led)[0]["result"]
+    assert result.startswith("g1 ")
+    assert "; before this run: skipped before: no time-series test; " in result
+    assert result.endswith(": first run in round 2")
 
 
 def calendar_rule(table: pd.DataFrame, horizon: str) -> pd.Series:

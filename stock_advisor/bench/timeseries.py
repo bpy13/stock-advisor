@@ -59,10 +59,11 @@ from .gates import (
     _finish,
     _fmt,
     _ledger_row,
+    date_column,
     default_cost_pct,
     deflated_sharpe,
+    horizon_steps,
     make_panel,
-    non_overlapping,
     periods_per_year,
     sharpe,
     split_holdout,
@@ -87,11 +88,23 @@ def index_market(symbol: str, table_market: str) -> str:
 # --- Data -------------------------------------------------------------------------------------
 
 def index_panel(table: pd.DataFrame, scores: pd.Series, horizon: str) -> Panel:
-    """Non-overlapping periods of the covered indices, with the fee market per index."""
-    panel = non_overlapping(make_panel(table, scores, horizon), horizon)
+    """Non-overlapping periods of the covered indices, with the fee market per index.
+
+    Each index keeps every `horizon`-th of its own sessions. A stride on the merged Hong Kong
+    and US calendar would let one market's holidays shorten the other's periods, so its
+    forward windows would overlap (pre-release review, round 2)."""
+    panel = make_panel(table, scores, horizon)
+    col = date_column(table)
+    present = (table.assign(_row=1.0)
+               .pivot_table(index=col, columns="symbol", values="_row", aggfunc="first")
+               .reindex(index=panel.dates, columns=panel.symbols).notna().to_numpy())
+    keep = present & ((np.cumsum(present, axis=0) - 1) % horizon_steps(horizon) == 0)
+    rows = keep.any(axis=1)
+    score = np.where(keep, panel.score, np.nan)[rows]
+    fwd = np.where(keep, panel.fwd, np.nan)[rows]
     market_of = table.drop_duplicates("symbol").set_index("symbol")["market"]
     markets = np.array([index_market(s, market_of.get(s, "OTHER")) for s in panel.symbols])
-    return Panel(panel.dates, panel.symbols, markets, panel.score, panel.fwd)
+    return Panel(panel.dates[rows], panel.symbols, markets, score, fwd)
 
 
 def covered(table: pd.DataFrame, scores: pd.Series) -> pd.DataFrame:

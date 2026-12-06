@@ -488,9 +488,14 @@ def _finish(result: GateResult, stopped: Optional[int], signal: Signal, variant:
     if result.ledger_id:
         last = max(r.gate for r in result.rows)
         summary = "; ".join(f"g{r.gate} {r.check.split(' (')[0]}: {r.value}" for r in result.rows
-                            if r.passed is not None)
+                            if r.passed is not None)[:500]
+        # A planned row may already carry a note (ledger.reopen_skipped): keep it after the result.
+        before = next((r["result"] for r in ledger_mod.read_rows(ledger_path)
+                       if r["id"] == result.ledger_id), "")
+        if before:
+            summary = f"{summary}; before this run: {before}"
         ledger_mod.update_row(result.ledger_id, ledger_path, status="failed" if stopped else "passed",
-                              gate_reached=str(last), result=summary[:500],
+                              gate_reached=str(last), result=summary,
                               report_path=str(report_path).replace("\\", "/"))
     return result
 

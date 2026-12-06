@@ -6,7 +6,7 @@ Market rows (`market_news_rare`): the target is the index itself; the expected r
 Per-stock rows (`news_*`): an event is a stock-session where the variant's score is set and not 0; direction is the score's sign (tone, or the session's move). The expected return comes from a market model on the stock's own index (^HSI for Hong Kong, ^GSPC for US), fitted on open-to-open returns over the 250 sessions before the event. Hong Kong and US are fitted apart; pairs across them count as uncorrelated.
 The watchlist holds today's index members only, which flatters the past. The news store holds today's sources only; early years have fewer stories.
 
-Rows tested: 34; cleared gate 2: 0. Pass: corrected t (Kolari-Pynnönen) >= 3.0, one-sided, direction fixed by tone before the run (round 1's market study was two-sided), and a Benjamini-Yekutieli find at 5% across the rows tested here. A row that clears it: cleared gate 2; gates 3 to 5 for event signals are not built.
+Rows tested: 34; cleared gate 2: 0. Pass: corrected t (Kolari-Pynnönen) >= 3.0, one-sided, direction fixed before the run: by tone, or by the session's move for move variants (round 1's market study was two-sided), and a Benjamini-Yekutieli find at 5% across the rows tested here. A row that clears it: cleared gate 2; gates 3 to 5 for event signals are not built.
 
 ## Rare market-level news on the index
 

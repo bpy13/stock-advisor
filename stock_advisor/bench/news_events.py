@@ -300,8 +300,8 @@ STOCK_NEWS_SIGNALS = ("news_severe", "news_results", "news_deal_rating")
 STOCK_INDEX = {"HK": "^HSI", "US": "^GSPC"}  # each stock's market model runs on its own index
 SESSIONS = {"1d": 1, "5d": 5, "20d": 20}
 MIN_EVENTS = 100
-ONE_SIDED_NOTE = ("one-sided, direction fixed by tone before the run (round 1's market study "
-                  "was two-sided)")
+ONE_SIDED_NOTE = ("one-sided, direction fixed before the run: by tone, or by the session's move for "
+                  "move variants (round 1's market study was two-sided)")
 CLEARED = "cleared gate 2; gates 3 to 5 for event signals are not built"
 
 RARE_SQL = """

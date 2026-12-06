@@ -113,9 +113,14 @@ def gate2_tstat(signal: signals.Signal, variant: str, horizon: str, table: pd.Da
 
 
 def prepass(rows: list[dict], stocks: pd.DataFrame, indices: pd.DataFrame, path: Path) -> dict:
-    """Gate-2 t-stat of every row and whether it is a find under the round's cap; saved once."""
+    """Gate-2 t-stat of every row and whether it is a find under the round's cap; saved once.
+    The saved file is reused only for the same rows: a rerun that selects other rows rebuilds
+    it, so no row escapes the false-find cap."""
     if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        if set(saved) == {r["id"] for r in rows}:
+            return saved
+        log.warning("%s was built for other rows; rebuilding the gate-2 pre-pass", path)
     out: dict = {}
     for r in rows:
         signal = signals.get(r["signal"])

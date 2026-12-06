@@ -111,6 +111,18 @@ def test_outcome_overfitting_check_only():
     assert bench_round.round_outcome(result(3, [GateRow(3, "deflated Sharpe", "0.2", ">= 0.95", False)])) is None
 
 
+def test_prepass_rebuilds_when_the_rows_change(tmp_path, monkeypatch):
+    """A resume that adds a row must not reuse the saved pre-pass, or that row skips the cap."""
+    monkeypatch.setattr(bench_round, "gate2_tstat", lambda signal, variant, horizon, table: 4.0)
+    path = tmp_path / "gate2.json"
+    row = {"signal": "past_year_winners", "variant": "12_1", "horizon": "20d"}
+    first = bench_round.prepass([{**row, "id": "L0001"}], None, None, path)
+    assert set(first) == {"L0001"}
+    both = bench_round.prepass([{**row, "id": "L0001"}, {**row, "id": "L0002"}], None, None, path)
+    assert set(both) == {"L0001", "L0002"} and both["L0002"]["find"] is True
+    assert bench_round.prepass([{**row, "id": "L0001"}, {**row, "id": "L0002"}], None, None, path) == both
+
+
 # --- One run ------------------------------------------------------------------------------------
 
 def test_a_run_routes_rows_and_opens_each_holdout_once(tmp_path, raw_table, monkeypatch):
