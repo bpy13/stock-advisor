@@ -66,3 +66,56 @@ The planted edge is persistent: the signal is the drift plus noise drawn once pe
 | no effect, seed 0 | 399 | -0.0003 | -0.35 | 0.0000 | -0.35 |
 | no effect, seed 1 | 400 | -0.0008 | -1.06 | 0.0000 | -1.06 |
 | no effect, seed 2 | 399 | -0.0006 | -0.83 | 0.0000 | -0.83 |
+
+## Time-series gate runner for index signals (round 2 Task 1.2, synthetic data only)
+
+Written from `python -m tests.test_bench_timeseries`; `pytest -q tests/test_bench_timeseries.py` checks the same cases. Three synthetic indices (^GSPC, ^NDX, ^HSI; market OTHER, fee table US, US, HK), 2001-07-01 to 2026-06-30, daily; horizon 5d; hold-out from 2024-12-01. Each index drifts +0.15% or -0.15% a day in regimes of about 120 sessions (10 in the choppy case) with 1% daily noise. The rule is in while the score is above 0, out (cash) otherwise, checked every 5 sessions and traded at the next open; a switch pays the dearer broker's one-way cost on the smallest real trade. The planted rule knows the regime and reads each regime block wrong with probability 1 - hit rate. `stock_advisor/bench/timeseries.py` has the method.
+
+| Case | Expected | Result |
+|---|---|---|
+| Random timing rule (noise) | stops at gate 2 | stopped at gate 2 |
+| Planted regime rule, hit rate 0.9 (variants 0.9 and 0.6) | passes all five gates | all five gates passed |
+| Same rule on 10-session regimes (edge below the switch cost) | stops at gate 3 | stopped at gate 3 |
+| Random timing rule, 100 seeds (gate 2 statistic) | fails in at least 95 | fails in 100 |
+| Duplicate indices (same bars three times) | gate 2 t unchanged (dates are clusters) | equal to 6 decimals |
+
+## Random timing rule (noise)
+
+Expected: stops at gate 2. Result: stopped at gate 2.
+
+| Gate | Check | Value | Pass mark | Result |
+|---|---|---|---|---|
+| 1 | reason and planned test | ledger L0001 | present | pass |
+| 2 | in minus out forward return t-stat (1838 in, 1825 out index periods over 1221 non-overlapping dates, 3 indices; Newey-West lag 1, dates as clusters) | t = 0.64 (difference 0.051%/period) | >= 3.0 | FAIL |
+
+### Planted regime rule, hit rate 0.9 (variant a; b is 0.6)
+
+Expected: passes all five gates. Result: all five gates passed.
+
+| Gate | Check | Value | Pass mark | Result |
+|---|---|---|---|---|
+| 1 | reason and planned test | ledger L0001 | present | pass |
+| 2 | in minus out forward return t-stat (1650 in, 2013 out index periods over 1221 non-overlapping dates, 3 indices; Newey-West lag 1, dates as clusters) | t = 17.37 (difference 1.322%/period) | >= 3.0 | pass |
+| 3 | deflated Sharpe of the excess over buy-and-hold (1221 periods, 1 tries, 101 switches at HK sell 1.11% / buy 1.11%, US sell 1.16% / buy 1.15%) | 1.000 (Sharpe 0.276/period, 1.96/yr; mean excess 0.274%/period) | >= 0.95 | pass |
+| 3 | the rule: Sharpe and worst fall (no mark) | Sharpe 0.343/period, mean 0.314%/period, worst fall -10.7% | reported | reported, no mark |
+| 3 | buy-and-hold: Sharpe and worst fall (no mark) | Sharpe 0.029/period, mean 0.040%/period, worst fall -61.8% | reported | reported, no mark |
+| 4 | mean excess, first half of the history | 0.262%/period | > 0 | pass |
+| 4 | mean excess, second half of the history | 0.286%/period | > 0 | pass |
+| 4 | mean excess, ^GSPC only | 0.219%/period | > 0 | pass |
+| 4 | mean excess, ^HSI only | 0.339%/period | > 0 | pass |
+| 4 | mean excess, ^NDX only | 0.263%/period | > 0 | pass |
+| 4 | mean excess at double the cost | 0.243%/period | > 0 | pass |
+| 4 | overfitting probability across 2 variants (16 blocks, excess series) | 0.017 | <= 0.05 | pass |
+| 5 | hold-out mean excess from 2024-12-01 (82 periods) against in-sample 0.274%/period | 0.180%/period | same sign, >= 50% of the size | pass |
+
+### Same rule on 10-session regimes (edge below the switch cost)
+
+Expected: stops at gate 3. Result: stopped at gate 3.
+
+| Gate | Check | Value | Pass mark | Result |
+|---|---|---|---|---|
+| 1 | reason and planned test | ledger L0001 | present | pass |
+| 2 | in minus out forward return t-stat (1831 in, 1832 out index periods over 1221 non-overlapping dates, 3 indices; Newey-West lag 1, dates as clusters) | t = 8.03 (difference 0.609%/period) | >= 3.0 | pass |
+| 3 | deflated Sharpe of the excess over buy-and-hold (1221 periods, 1 tries, 1131 switches at HK sell 1.11% / buy 1.11%, US sell 1.16% / buy 1.15%) | 0.000 (Sharpe -0.241/period, -1.71/yr; mean excess -0.243%/period) | >= 0.95 | FAIL |
+| 3 | the rule: Sharpe and worst fall (no mark) | Sharpe -0.160/period, mean -0.157%/period, worst fall -88.3% | reported | reported, no mark |
+| 3 | buy-and-hold: Sharpe and worst fall (no mark) | Sharpe 0.062/period, mean 0.086%/period, worst fall -24.5% | reported | reported, no mark |
