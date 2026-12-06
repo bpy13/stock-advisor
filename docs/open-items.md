@@ -170,9 +170,8 @@ here; a limit or trap we live with goes in `known-issues.md`. Each item in one p
 
 ## Left by the signals bench plan (pre-release review, Task 5.1, 2026-12-06)
 Judgment calls the review raised; none is fixed in code. For the stock lead to take into round 2 or ask Brian.
-- **Gate 4's overfitting check with two variants** (`gates.py`, `_pbo_row`): most round 1 signals have two variants. Two equally good variants score about 0.5 and fail the 0.05 mark, so a real signal can fail on the check alone. Reviewer's suggestion: report the number without a pass mark below three variants.
-- **Hold-out once per variant, or per variant and horizon?** Today opening it for the 1-day test of a variant blocks the 5-day test of the same variant.
-- **Gate 4 reuses in-sample returns** for the per-market, double-cost and overfitting checks, not the out-of-sample series gate 3 judged.
+- **Gate 4's overfitting check with equally good variants**: measured 2026-12-07 (`docs/study-results/2026-12-07-overfitting-check.md`): two to four equally good variants pass in 2% to 6% of runs. Asked of Brian in `docs/inbox.md` (stock lead, 2026-12-07). Round 2 records such a fail apart and keeps the hold-out closed.
+- **Hold-out once per variant, or per variant and horizon?** Settled for round 2 by the stock lead (`docs/plans/2026-12-07-round-2.md`, "Rules of this round"): once per variant, the longest horizon first.
 - **SFC short positions are assumed public 5 calendar days after the position date** (`bench/table.py`, inferred, not measured). If the SFC publishes later, the short-interest signal sees data early.
 - **5-day windows can overlap by a day** around one market's holidays: `non_overlapping` steps over the merged Hong Kong and US date list.
 - **A failed paid search call logs no spend** (`news/search.py`, `search_one`): a timeout after the server ran its searches could bill money the US$10 monthly ceiling never sees. Options: log the error with a worst-case cost, or accept the gap.

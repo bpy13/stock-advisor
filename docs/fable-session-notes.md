@@ -5,6 +5,17 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ---
 
+- 2026-12-07 04:05 (wake: slot 3 ended Task 1.3, done, commits a7be3cd, 9da38c7, 85e06d2).
+  - Gate 4's halves, per-market and double-cost rows now use the out-of-sample series.
+  - The overfitting check fails real signals: 2 to 4 equally good variants pass in 2% to 6%
+    of 100 runs; 1 real variant beside noise passes in 90% to 95%.
+  - Open with Brian: inbox card "How should the test bench check that a signal was not picked
+    by luck among its versions?" (default: best variant against three noise variants, 5% mark
+    kept). Blocks nothing. Until answered, a row failing gate 4 only on this check is recorded
+    apart and its hold-out stays closed (plan rule added before any row ran).
+  - `docs/open-items.md`: in-sample reuse line removed, hold-out line settled.
+  - Only Task 1.2 (the time-series gate, fable) is still open in Phase 1; Task 2.1 waits on it.
+
 - 2026-12-07 03:55 (wake: slot 4 ended Task 1.4, done, commit 627bad3).
   - Finding: news is thin per stock. Since 2016 about 780 stock-sessions a year carry news
     and about 100 to 170 a severity-3 story; before 2016 far fewer. The rank test needs 5

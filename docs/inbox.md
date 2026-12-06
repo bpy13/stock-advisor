@@ -28,6 +28,13 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you open Futu OpenD and log in; a worker then checks one fetch and the next night's refresh. Or (b) Hong Kong hourly bars wait; milestone 3 tests daily horizons for Hong Kong only. Or (c) a worker investigates the cause first (read-only) and reports.
 - Checked: `recorder_log.txt` lines and the store file dates. Inferred: that OpenD not running is the cause (not tested with the Futu client, which a worker may not log into).
 
+**How should the test bench check that a signal was not picked by luck among its versions?** (stock lead, round 2 Task 1.3, 2026-12-07)
+- What it is: each signal is tested in a few versions (past-year winners over 12 months and over 6 months, say). One of the bench's robustness checks asks: does the version that looked best on old data stay among the better ones on unseen data? Your default from 2026-11-10 fails a signal when the chance of "no" is above 5%. A measurement now shows the check, as built, fails real signals whose versions are all about equally good.
+- Example: on made-up data with a real, planted edge, a signal with 2 equally good versions passed this check in 6 of 100 runs; with 3 versions in 3 of 100; with 4 in 2 of 100. A signal with 1 real version beside 1 to 3 versions of pure noise passed in 90 to 95 of 100 (`docs/study-results/2026-12-07-overfitting-check.md`).
+- Why it matters: as it stands, a real signal with two good versions would almost always fail here, and a signal registered with one version skips the check. Nothing is blocked today: no signal has got this far yet (it is the fourth of five gates). Round 2 records a signal that fails only this check as such and keeps its unseen two years closed, so your answer can still be applied to it.
+- Options: **Default:** (a) keep the 5% mark, but run the check on the signal's best version against three versions of pure noise; the old number is still reported, without a pass mark. Or (b) keep the check as it is; signals with several good versions will fail it. Or (c) report the number only, with no pass mark; the other four gates and the rest of gate 4 decide.
+- Checked: the 100-run table above (made-up data, the bench's own code). Inferred: that pure noise fails option (a) about as often as equally good versions fail today (the same symmetry; not run as its own case).
+
 ## Answered
 
 **Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
