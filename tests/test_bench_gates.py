@@ -190,6 +190,39 @@ def test_gate4_checks_halves_markets_double_cost_and_pbo(table, led, tmp_path):
     assert any("overfitting probability across 2 variants" in c for c in checks)
 
 
+def noise_panel(n_periods=60, n_symbols=20, seed=5):
+    rng = np.random.default_rng(seed)
+    markets = np.array(["HK", "US"] * (n_symbols // 2))
+    return gates.Panel(np.arange(n_periods), np.array([f"s{i}" for i in range(n_symbols)]), markets,
+                       rng.standard_normal((n_periods, n_symbols)), rng.normal(0, 0.03, (n_periods, n_symbols)))
+
+
+def test_gate4_rows_use_purged_out_of_sample_series():
+    # On noise the best top fraction changes from split to split, so the in-sample shortcut
+    # (one fraction on every period) and the purged series give different numbers.
+    panel = noise_panel()
+    fit = gates.purged_portfolio(panel)
+    assert len(set(fit.fractions)) > 1
+    rows = {r.check: r.value for r in gates.robustness_rows(panel, fit)}
+
+    def value(series):
+        return f"{float(np.nanmean(series)) * 100:.3f}%/period"
+
+    half = len(fit.oos) // 2
+    assert rows["mean return, first half of the history (out-of-sample)"] == value(fit.oos[:half])
+    assert rows["mean return, second half of the history (out-of-sample)"] == value(fit.oos[half:])
+    differs = []  # does the old shortcut give another number? (it must for at least one row)
+    for market in ("HK", "US"):
+        part = gates.restrict(panel, panel.markets == market)
+        expected = value(gates.purged_portfolio(part).oos)
+        assert rows[f"mean return, {market} only (out-of-sample)"] == expected
+        differs.append(expected != value(gates.period_returns(part, fit.fraction)))
+    double = value(gates.purged_portfolio(panel, cost_multiplier=2.0).oos)
+    assert rows["mean return at double the cost (out-of-sample)"] == double
+    differs.append(double != value(gates.period_returns(panel, fit.fraction, cost_multiplier=2.0)))
+    assert any(differs)
+
+
 def test_gate4_fails_when_edge_is_below_double_cost(table, led, tmp_path):
     sig = planted(0.45)
     plan(led, sig)

@@ -22,7 +22,8 @@ Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file
   through moomoo, both legs' costs plus the stock-loan interest. It is reported apart; a
   pairs signal passes gate 3 if either version meets the mark.
 - **Gate 4.** Mean out-of-sample return positive in both halves of the in-sample history, in
-  each market with at least `MIN_MARKET_SYMBOLS` symbols, and at double the cost; the
+  each market with at least `MIN_MARKET_SYMBOLS` symbols, and at double the cost, each a
+  purged out-of-sample series with the top fraction fitted on training periods only; the
   probability of backtest overfitting across the signal's variants at most 0.05 (not defined
   for a signal with one variant: the row says so and does not fail the gate).
 - **Gate 5.** The effect is the mean out-of-sample return per period; the hold-out must keep
@@ -400,19 +401,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
 
     # Gate 4: robustness.
     oos = fit.oos
-    half = len(oos) // 2
-    for name, part in (("first half", oos[:half]), ("second half", oos[half:])):
-        m = float(np.nanmean(part))
-        rows.append(GateRow(4, f"mean return, {name} of the history", f"{m * 100:.3f}%/period", "> 0", m > 0))
-    for market in sorted(set(panel.markets)):
-        keep = panel.markets == market
-        if keep.sum() < MIN_MARKET_SYMBOLS:
-            rows.append(GateRow(4, f"mean return, {market} only", f"n/a ({keep.sum()} symbols)", "> 0", None))
-            continue
-        m = float(np.nanmean(period_returns(restrict(panel, keep), fit.fraction)))
-        rows.append(GateRow(4, f"mean return, {market} only", f"{m * 100:.3f}%/period", "> 0", m > 0))
-    m2 = float(np.nanmean(period_returns(panel, fit.fraction, cost_multiplier=2.0)))
-    rows.append(GateRow(4, "mean return at double the cost", f"{m2 * 100:.3f}%/period", "> 0", m2 > 0))
+    rows.extend(robustness_rows(panel, fit))
     rows.append(_pbo_row(signal, horizon, insample, fit.fraction))
     if _failed(rows):
         return _finish(result, 4, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
@@ -442,6 +431,30 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     result.details.update(effect_in=effect_in, effect_out=effect_out)
     stopped = 5 if _failed(rows) else None
     return _finish(result, stopped, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
+
+
+def robustness_rows(panel: Panel, fit: PortfolioFit) -> List[GateRow]:
+    """Gate 4's halves, per-market and double-cost rows, all on purged out-of-sample series.
+
+    Each per-market and double-cost series is its own purged fit, so the top fraction behind
+    every period's return was chosen on training periods that exclude it (Task 1.3, round 2:
+    applying the gate 3 fraction to every period reused in-sample choices).
+    """
+    def row(check: str, series: np.ndarray) -> GateRow:
+        m = float(np.nanmean(series))
+        return GateRow(4, f"{check} (out-of-sample)", f"{m * 100:.3f}%/period", "> 0", m > 0)
+
+    half = len(fit.oos) // 2
+    rows = [row("mean return, first half of the history", fit.oos[:half]),
+            row("mean return, second half of the history", fit.oos[half:])]
+    for market in sorted(set(panel.markets)):
+        keep = panel.markets == market
+        if keep.sum() < MIN_MARKET_SYMBOLS:
+            rows.append(GateRow(4, f"mean return, {market} only", f"n/a ({keep.sum()} symbols)", "> 0", None))
+            continue
+        rows.append(row(f"mean return, {market} only", purged_portfolio(restrict(panel, keep)).oos))
+    rows.append(row("mean return at double the cost", purged_portfolio(panel, cost_multiplier=2.0).oos))
+    return rows
 
 
 def _pbo_row(signal: Signal, horizon: str, insample: pd.DataFrame, fraction: float) -> GateRow:
