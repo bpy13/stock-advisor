@@ -15,11 +15,12 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   (e32e4e0), 1.3 (a7be3cd) and 1.4 (627bad3). Task 2.1 is done (04:20 wake): ledger rows
   L0157 to L0197 `planned`, L0025 to L0028 reset; the job selects those four by id (plan
   amended). Task 3.1a is done; queue job 1047 ran the 27 stock and index rows in 52 seconds
-  (04:20; job 1046 cancelled, it asked for 8 threads). **Result, read by me from the job's
-  `result.md`, not yet in the ledger: all 27 fail gate 2.** Best: past-year winners 12-1 at
+  (04:20; job 1046 cancelled, it asked for 8 threads). **Result: all 27 fail gate 2.** Task 3.1b
+  filled the ledger (checked by me at 04:30: 27 `failed`, the 18 `news_*` rows `planned`);
+  report `docs/study-results/2026-12-07-round-2-price-slow.md`. Best: past-year winners 12-1 at
   20 days, t 3.08, not a find under the false-find cap; 8-K results weighted t 2.46; SFC short
   change t 2.57; index trend best t 1.59; CFTC best t 0.85; overnight negative (t -2.55 at 5
-  days). Task 3.1b (report) is released. Task 3.2a (news job, 34 rows) is with slot 2. Then
+  days). Task 3.2a (news job, 34 rows) is with slot 2. Then
   summary 4.1, review 5.1.
 - **For round 3 (my first thoughts, to test against Task 4.1's summary):** a 20-session hold
   leaves about 300 periods, so t 3 needs a large effect; consider overlapping holds with
