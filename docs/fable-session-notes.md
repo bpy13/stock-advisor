@@ -21,9 +21,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Rounds 9 to 11 done.** Gate 3 counts distinct signal and variant pairs (card open).
   Fair US universe built: S&P 500 members on each date from 2016, Alpaca bars under
   `data/cache/universe/`. Survivors flattered the dashboard rule; no ranker ranks it.
-- **Round 12: review left.** Index changes after the effective date: additions t -1.38 and
-  -0.51 (149 events); removals too few events (86, 85; they kept falling, -3.15% at 20
-  sessions, not to be registered). All eight families of the milestone's list are tested.
+- **Round 12 done.** Index additions after the effective date t -1.38 and -0.51; removals
+  too few events (86, 85). All eight families of the milestone's list are tested.
 - **I add no more test rows on the data in hand** (each would be a cut after the data).
   Closing the search formally is Brian's call: weekly report.
 - **Round 13: review left.** Audit: 26 items, 9 sound proven but are not (BUY/HOLD/SELL on
@@ -73,11 +72,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Round 1: 0 of 156. Round 2: 0 of 61 (winners 12-1 at 20 days t 3.08, not a find).
   Round 3: `peer_lag` at 5 days t 7.66. Round 5: 0 of 12 (best t 1.94). Round 7: 0 of 4
   (best t 1.36).
-- Round 6: banded rows break even at 0.56% to 0.66% (about 0.52% to 0.63% after the
-  undercount of trades); unbanded 0.56% and 0.55%. Hourly news best corrected t 0.07.
-- Round 8 (job 1113): L0245 reversal, 1 position, Futu HK$10,000: gate 3 deflated 0.966,
-  gate 4 passed (overfitting 0.013), hold-out opened 2026-12-07 and failed. L0249 peer
-  lag, 1 position: gate 3 0.964, gate 4 failed (US only negative), hold-out closed.
-  One-position break-even 1.94% and 1.62%; top group 0.33 and 0.21 deflated.
+- Round 6: banded rows break even at 0.56% to 0.66%. Hourly news best corrected t 0.07.
+- Round 8: L0245 reversal, 1 position, Futu HK$10,000: gate 3 0.966 at 15 tries (0.856 at
+  100), hold-out opened 2026-12-07 and failed. L0249 peer lag: gate 4 failed (US).
 - Hourly history: Alpaca US from 2016-01-04; Futu HK 2018-11-06 to 2026-11-19.
 - SEC earnings: 102 US stocks from 2009 (`data/cache/fundamentals/`). Shares 20, 22, 36 `new`.
