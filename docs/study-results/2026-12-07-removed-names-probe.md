@@ -27,8 +27,8 @@ removal date, or later.
 ## The 30 names
 
 Yahoo "TypeError" means the Yahoo adapter raised on a ticker Yahoo no longer lists; it counts
-as not served. The "Reason" column is the page's text as read; for some rows (DNB, SWN, MAT) the
-parser took the reason cell of a neighbouring change on the same date. The counts do not use it.
+as not served. The "Reason" column is the page's text as read; for some rows (DNB, SWN, MAT) it
+explains the addition that replaced the name (Gartner, DXC, Amcor), not the removal. The counts do not use it.
 
 | Period | Removed | Ticker | Name | Reason | Alpaca first | Alpaca last | Alpaca to removal | Yahoo first | Yahoo last | Yahoo to removal |
 |---|---|---|---|---|---|---|---|---|---|---|

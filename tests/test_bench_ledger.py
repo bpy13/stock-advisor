@@ -69,6 +69,17 @@ def test_counts(paths):
     assert ledger.count_variants("rev", path=paths[0]) == 1
 
 
+def test_skipped_rows_leave_tries_and_families(paths):
+    led = paths[0]
+    add(paths, signal="mom", family="price", variant="a")
+    # A skipped row of a pair that also ran counts once; a skipped-only family counts never.
+    for signal, family in (("mom", "price"), ("ins", "insider")):
+        row = ledger.append_planned(signal, family, "a", "5d", "watchlist", path=led,
+                                    transactions_path=paths[1])
+        ledger.update_row(row, led, status="skipped")
+    assert ledger.count_tries(path=led) == 1
+    assert ledger.count_families(path=led) == 1
+
 def test_universe_naming_holding_refused(paths):
     for universe in ("watchlist, ZZZQ", "0700.HK", "00700"):
         with pytest.raises(LedgerError):

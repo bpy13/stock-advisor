@@ -18,7 +18,7 @@ Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file
   blocks of a combinatorial purged cross-validation (6 blocks, 2 held out, 15 splits; one
   period purged each side of a test block plus a 1% embargo). Each period's out-of-sample
   return is the mean over the splits that held it out. The Sharpe of that series is deflated
-  by the ledger's count of tries (distinct signal families).
+  by the ledger's count of tries (distinct signal and variant pairs, `ledger.count_tries`).
 - **Pairs.** A pairs signal also runs long-short: buy the top group, short the bottom group
   through moomoo, both legs' costs plus the stock-loan interest. It is reported apart; a
   pairs signal passes gate 3 if either version meets the mark.
