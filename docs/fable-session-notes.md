@@ -22,7 +22,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   a bug-fix rerun of the results-surprise rows L0240 to L0243; a study of how many tries
   the money gate should count (15 families today, 251 tests); a study of whether a
   universe without survivors can be built (and the index-change test with it).
-- **Rounds 1 to 7 are done; round 8 has its review left.** Ledger (counted by me 18:30):
+- **Rounds 1 to 8 are done.** Ledger (counted by me 18:30):
   251 rows, 0 passed, 211 failed, 40 skipped.
 - **Open with Brian (inbox):** the overfitting check, my default (a) in use, repaired in
   rounds 6 and 7. Not mine: watcher restart (R9), live record (R14), Futu OpenD.
@@ -51,7 +51,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ## Owed by me
 - Round 9's tries study: if the count should change, an inbox card with my default in use.
-- Round 8's review: read its calls when it lands; decide in round 10's plan.
+- Round 8's review is read; calls in open-items. At 50 tries both one-position rows fail
+  gate 3 (0.906, 0.903). Round 10: a live Alpaca check on removed US names (main checkout).
 - If Brian answers the overfitting card with (b) or (c): a plan task.
 - A later hourly news test: split-adjusted prices, no last-bar entry, the 7-day label rule.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
