@@ -116,6 +116,14 @@ def test_outcome_overfitting_check_only():
     assert bench_round.round_outcome(result(4, [ok, new, old])) == "failed gate 4: overfitting check only (0.300)"
 
 
+def test_outcome_text_keeps_the_last_gate_line_within_500_characters():
+    result = "g2 rank t: 4.1; " + "x" * 600 + "; g4 overfitting: 0.412"
+    text = bench_round.with_outcome("failed gate 4: overfitting check only (0.412)", result)
+    assert len(text) <= 500
+    assert text.startswith("failed gate 4") and text.endswith("g4 overfitting: 0.412")
+    assert bench_round.with_outcome("o", "short") == "o; short"
+
+
 def test_prepass_rebuilds_when_the_rows_change(tmp_path, monkeypatch):
     """A resume that adds a row must not reuse the saved pre-pass, or that row skips the cap."""
     monkeypatch.setattr(bench_round, "gate2_tstat", lambda signal, variant, horizon, table, **_: 4.0)

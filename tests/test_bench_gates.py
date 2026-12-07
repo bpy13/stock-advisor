@@ -544,6 +544,17 @@ def test_planted_signal_passes_all_gates_and_opens_holdout_once(table, led, tmp_
     assert ledger.read_rows(led)[1]["holdout_opened_at"] == ""
 
 
+def test_ledger_result_keeps_the_last_gate_whole_when_cut(table, led, tmp_path):
+    # Round 8 review: a 500-character cut dropped L0245's gate 5 value from the ledger.
+    sig = planted(0.9)
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    text = ledger.read_rows(led)[0]["result"]
+    assert len(text) <= 500
+    last = result.rows[-1]
+    assert f"g5 {last.check.split(' (')[0]}: {last.value}" in text
+
+
 def test_resumed_row_does_not_open_its_holdout_again(table, led, tmp_path):
     # A job stopped after gate 5 opened the hold-out; the resume sets the row back to planned.
     sig = planted(0.9)

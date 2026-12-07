@@ -56,6 +56,8 @@ Each row: for every session and market, the mean return of the top 10% of stocks
 
 ## Caveat
 
+The t-stats and shares ahead above are averages over the h possible first sessions, not single tests, and the 250-session rows rest on 8 to 24 periods; the sheet sets no pass mark, so read them as descriptions only (round 7 review, added in round 9 Task 1.1).
+
 The watchlist holds today's index members only. Stocks that fell out of the indices or failed are missing from the past, which flatters every stock's past return; it flatters the 250-session rows most, and a ranker that buys recent losers (`reversal`, `peer_lag`) may gain from it more than the average stock does.
 
 ## What they show
