@@ -212,6 +212,45 @@ def test_gate3_deflates_by_ledger_tries_and_first_tradable_open(table, led, tmp_
     assert one["fwd_5d"].iloc[0] == pytest.approx(one["open"].iloc[6] / one["open"].iloc[1] - 1)
 
 
+def test_cost_facts_give_gross_return_turnover_and_break_even(monkeypatch):
+    # 10 stocks; each period two names earn 5% and the rest 0, so the top 20% beats the
+    # universe by 4% before costs. The group is bought whole in period 0 (half a round trip)
+    # and swapped whole every period after (one round trip each).
+    n_periods = 4
+    fwd = np.zeros((n_periods, 10))
+    score = np.zeros((n_periods, 10))
+    for i in range(n_periods):
+        pair = [0, 1] if i % 2 == 0 else [2, 3]
+        fwd[i, pair] = 0.05
+        score[i, pair] = 1.0
+    panel = gates.Panel(np.arange(n_periods), np.array([f"s{i}" for i in range(10)]), np.array(["HK"] * 10),
+                        score, fwd)
+    gross, trips, even = gates.cost_facts(panel, 0.2, periods_per_year=50)
+    assert gross == pytest.approx(0.04 * 50)
+    assert trips == pytest.approx(3.5 / 4 * 50)
+    assert even == pytest.approx(100 * 0.16 / 3.5)
+    # At the break-even round trip (half on each side) the net mean is zero.
+    monkeypatch.setattr(gates, "default_cost_pct", lambda market, side: even / 2)
+    assert float(np.nansum(gates.period_returns(panel, 0.2))) == pytest.approx(0, abs=1e-12)
+    # No edge before costs: no break-even cost.
+    assert gates.cost_facts(gates.Panel(panel.dates, panel.symbols, panel.markets, score, np.zeros_like(fwd)),
+                            0.2, periods_per_year=50)[2] is None
+
+
+def test_gate3_reports_break_even_rows_without_a_mark(table, led, tmp_path):
+    sig = planted(0.8, pairs=True)
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    rows3 = [r for r in result.rows if r.gate == 3]
+    facts = rows3[-3:]
+    assert ["before costs" in facts[0].check, "turnover" in facts[1].check, "break-even" in facts[2].check] == [True] * 3
+    assert all(r.passed is None and r.mark == "none" for r in facts)
+    assert facts[0].value.endswith("%/yr") and facts[1].value.endswith("round trips/yr")
+    assert facts[2].value.endswith("% a round trip")
+    text = result.report_path.read_text(encoding="utf-8")
+    assert "break-even" in text
+
+
 def test_deflation_lowers_the_pass_probability():
     rng = np.random.default_rng(0)
     r = rng.normal(0.002, 0.01, 400)
@@ -225,7 +264,7 @@ def test_pairs_signal_reports_long_short_apart_with_borrow_interest(table, led, 
     plan(led, sig)
     result = run(sig, led, table, tmp_path)
     rows3 = [r for r in result.rows if r.gate == 3]
-    assert len(rows3) == 3
+    assert len(rows3) == 6  # buy-only, long-short, its upper bound, three cost facts
     assert "buy-only" in rows3[0].check and "long-short" in rows3[1].check
     assert "3.0%/yr assumed" in rows3[1].check and rows3[2].passed is None and "6.8%" in rows3[2].check
     assert "sharpe_long_short" in result.details

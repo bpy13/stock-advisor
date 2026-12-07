@@ -22,6 +22,8 @@ Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file
 - **Pairs.** A pairs signal also runs long-short: buy the top group, short the bottom group
   through moomoo, both legs' costs plus the stock-loan interest. It is reported apart; a
   pairs signal passes gate 3 if either version meets the mark.
+- **Cost facts.** Gate 3 also reports, with no pass mark, the buy-only return before costs, the
+  turnover and the break-even round-trip cost (`cost_facts`; round 5 Task 1.2).
 - **Gate 4.** Mean out-of-sample return positive in both halves of the in-sample history, in
   each market with at least `MIN_MARKET_SYMBOLS` symbols, and at double the cost, each a
   purged out-of-sample series with the top fraction fitted on training periods only; the
@@ -180,6 +182,44 @@ def restrict(panel: Panel, keep: np.ndarray) -> Panel:
 
 # --- Portfolio -------------------------------------------------------------------------------
 
+def _groups(s: np.ndarray, ok: np.ndarray, top_fraction: float, event: bool) -> tuple[int, set, set]:
+    """(k, top group, bottom group) of one period's scores `s` over the usable stocks `ok`."""
+    k = max(1, int(round(len(ok) * top_fraction)))
+    order = ok[np.argsort(-s[ok], kind="stable")]
+    if event:
+        return k, set(order[s[order] > 0][:k]), set(order[s[order] < 0][::-1][:k])
+    return k, set(order[:k]), set(order[-k:])
+
+
+def cost_facts(panel: Panel, top_fraction: float, periods_per_year: Optional[float],
+               event: bool = False) -> tuple[float, float, Optional[float]]:
+    """Gate 3's facts without a mark (round 5 Task 1.2), buy-only at `top_fraction`:
+    (top group over the universe before costs, round trips, both per year or per period when
+    `periods_per_year` is None; break-even cost in percent of one round trip, None when the
+    return before costs is not above 0).
+
+    A round trip per period is (names entering / new group size + names leaving / old group
+    size) / 2, the shares `period_returns` charges; so at a round-trip cost of c percent, half
+    on each side, the net mean is the gross mean minus c / 100 x the mean round trips.
+    """
+    gross = period_returns(panel, top_fraction, cost_multiplier=0.0, event=event)
+    trips = np.full(len(panel.dates), np.nan)
+    prev: set = set()
+    for i in range(len(panel.dates)):
+        s, f = panel.score[i], panel.fwd[i]
+        ok = np.nonzero(~(np.isnan(s) | np.isnan(f)))[0]
+        if len(ok) < MIN_MARKET_SYMBOLS:
+            continue
+        k, top, _ = _groups(s, ok, top_fraction, event)
+        new_n, old_n = (len(top), len(prev)) if event else (k, k)
+        trips[i] = ((len(top - prev) / new_n if top else 0.0) + (len(prev - top) / old_n if prev else 0.0)) / 2
+        prev = top
+    scale = periods_per_year or 1.0
+    mean_gross, mean_trips = float(np.nanmean(gross)), float(np.nanmean(trips))
+    even = 100 * mean_gross / mean_trips if mean_gross > 0 and mean_trips > 0 else None
+    return mean_gross * scale, mean_trips * scale, even
+
+
 def period_returns(panel: Panel, top_fraction: float, cost_multiplier: float = 1.0,
                    long_short: bool = False, borrow: Optional[np.ndarray] = None,
                    event: bool = False) -> np.ndarray:
@@ -209,13 +249,7 @@ def period_returns(panel: Panel, top_fraction: float, cost_multiplier: float = 1
         ok = np.nonzero(~(np.isnan(s) | np.isnan(f)))[0]
         if len(ok) < MIN_MARKET_SYMBOLS:
             continue
-        k = max(1, int(round(len(ok) * top_fraction)))
-        order = ok[np.argsort(-s[ok], kind="stable")]
-        if event:
-            top = set(order[s[order] > 0][:k])
-            bottom = set(order[s[order] < 0][::-1][:k])
-        else:
-            top, bottom = set(order[:k]), set(order[-k:])
+        k, top, bottom = _groups(s, ok, top_fraction, event)
         top_idx = np.fromiter(top, int)
         net = (f[top_idx].mean() if top else 0.0) - turnover(top, prev_top, buy, sell, k) / 100
         if long_short:
@@ -416,6 +450,16 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
         if rows[-2].passed and not rows[-3].passed:
             rows[-3].passed = None  # pairs: either version meets the mark
             rows[-3].value += " (below the mark; the long-short version carries the gate)"
+    gross, trips, even = cost_facts(panel, fit.fraction, ppy, signal.event)
+    per = "yr" if ppy else "period"
+    rows += [
+        GateRow(3, f"top {fit.fraction:.0%} over the universe before costs, buy-only (all in-sample periods)",
+                f"{gross * 100:.2f}%/{per}", "none", None),
+        GateRow(3, "turnover of the top group", f"{trips:.1f} round trips/{per}", "none", None),
+        GateRow(3, "break-even cost (the mean after costs is zero)",
+                "none (no return before costs)" if even is None else f"{even:.2f}% a round trip", "none", None),
+    ]
+    result.details.update(gross=gross, round_trips=trips, break_even_pct=even)
     if _failed(rows):
         return _finish(result, 3, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
 
