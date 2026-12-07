@@ -24,7 +24,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   can arrive late), health events, this repo's queue jobs and `-WakeAt`; not on a plain commit.
   Worker QUESTIONs: answer by message and into
   `C:\Users\brian\.stock-lead\answers\stock-s<slot>.txt`.
-- **Round 4 done**, a bug fix: gate 3 held stocks with no filing; L0035 rerun still fails.
 - **Ledger (counted by me 15:56):** 229 rows, 0 passed, 189 failed, 40 skipped.
 - **Open with Brian (inbox, both mine, both with my default in use):**
   1. The overfitting check (default a: best variant against three noise variants, 5% kept).
