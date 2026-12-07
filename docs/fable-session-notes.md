@@ -15,20 +15,18 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   answer".** An open card never holds a round: my pick is the working default, the card
   says so and stays open. Still his: trades, spending, publishing, the live record.
   `docs/decisions.md` is the orchestrator's to write (it recorded these words).
-- **Round 7 is live (17:40)**, `docs/plans/2026-12-07-round-7.md`, 9 tasks: SEC reported
-  earnings with filing dates (Task 1.1 reads the service's access rules first and stops if
-  scripts are forbidden); `results_surprise` (eps and revenue, 20 and 60 sessions, 4 rows,
-  US only); a fact sheet with no pass mark on picking a planned purchase by the rankers;
-  Task 1.4 makes the overfitting check's noise copies respect listing dates.
+- **Round 7 is live**, `docs/plans/2026-12-07-round-7.md`: Phase 1 done 18:00 (SEC earnings
+  loaded, 102 stocks from 2009; `results_surprise` rows L0240 to L0243; planned-purchase
+  fact sheet; noise copies respect listing dates). Left: 2.1a, 2.1b, 3.1, 3.2.
 - **Rounds 1 to 6 are done.** Ledger (round 6 review's count): 239 rows, 0 passed, 199
   failed (185 at gate 2, 14 at gate 3), 40 skipped.
 - **Card 2 answered 17:39 (Brian, via the Orchestrator): Futu fees may be used.** His exact
   words stay in `C:\Users\brian\.stock-lead\private-notes.md`; a tracked file says only
-  "Futu fees may be used; small-account cost lines requested", generic trade sizes. **Next:
-  publish round 8 when round 7 Task 1.2 is done** (1.4 is done; 1.2 adds ledger rows). Draft in my
-  scratchpad (`2026-12-07-round-8.md`): gate 3 by broker, trade size and a fixed number of
-  positions; 8 rows (reversal and peer_lag, exit 50%: top group at Futu HK$10,000 a trade;
-  1, 3, 5 positions at HK$10,000, 3,333, 2,000 a trade); a small-trade cost table.
+  "Futu fees may be used; small-account cost lines requested", generic trade sizes.
+- **Round 8 is live (18:05)**, `docs/plans/2026-12-07-round-8.md`, 6 tasks: gate 3 by
+  broker, trade size and a fixed number of positions; 8 rows (reversal and peer_lag, exit
+  50%: top group at Futu HK$10,000 a trade; 1, 3, 5 positions at HK$10,000, 3,333, 2,000
+  a trade); a small-trade cost table.
 - **Open with Brian (inbox):** card 1, the overfitting check, my default (a) in use,
   repaired in round 6. Not mine: watcher restart (R9), live record (R14), Futu OpenD.
 - After each round's review: I draft the next round at the summary and publish it when
