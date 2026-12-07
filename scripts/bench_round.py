@@ -126,8 +126,9 @@ def gate2_tstat(signal: signals.Signal, variant: str, horizon: str, table: pd.Da
         return float(t)
     insample, _ = gates.split_holdout(table, horizon)
     panel = gates.non_overlapping(gates.make_panel(insample, scores, horizon), horizon)
-    check_periods(len(panel.dates), min_periods)
     ic = stats.rank_ic(panel.score, panel.fwd)
+    # Count only periods with a rank IC: the reports count those, and a sparse signal has dates without one.
+    check_periods(int((~np.isnan(ic)).sum()), min_periods)
     if int((~np.isnan(ic)).sum()) < 3:
         raise gates.GateError("fewer than 3 periods with a rank IC")
     return float(stats.newey_west_tstat(ic, lag=1)[2])

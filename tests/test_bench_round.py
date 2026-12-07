@@ -234,3 +234,23 @@ def test_a_run_routes_rows_and_opens_each_holdout_once(tmp_path, raw_table, monk
     assert f"| {news} |" not in text
     assert ledger.read_rows(led)[0]["status"] == "planned"  # the tracked ledger is never written
 
+
+
+def test_the_period_floor_counts_periods_with_a_rank_ic_not_dates():
+    """A sparse signal has many dates but few with 5 scored stocks; the floor counts the latter."""
+    table = synthetic_table(n_symbols=20, start="2014-01-01", end="2026-06-30", seed=3)
+    dense = _planted(0.8, 1)
+
+    def sparse(t: pd.DataFrame, horizon: str) -> pd.Series:
+        s = dense(t, horizon)
+        # Every date keeps 3 scored stocks (too few for a rank IC); January dates keep all 20.
+        few = t["symbol"].isin(t["symbol"].unique()[:3]) | (pd.to_datetime(t["date"]).dt.month == 1)
+        return s.where(few)
+
+    signal = Signal(name="sparse", family="synthetic", variants={"a": sparse})
+    insample, _ = bench_round.gates.split_holdout(table, "5d")
+    panel = bench_round.gates.non_overlapping(
+        bench_round.gates.make_panel(insample, sparse(insample, "5d"), "5d"), "5d")
+    assert len(panel.dates) >= 100  # the old count, by dates, would clear a floor of 100
+    with pytest.raises(bench_round.TooFewPeriods):
+        bench_round.gate2_tstat(signal, "a", "5d", table, min_periods=100)
