@@ -46,8 +46,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   basket); the new overfitting check was flawed and is repaired; both cards run on my
   defaults since 7 Dec.
 - Wants from Brian: the two cards (card 2 decides whether any weekly ranker can go on).
-- Mention, do not press: gate 2 on overlapping periods would give long holds more power,
-  but `docs/milestones.md` says periods must not overlap.
 
 ## Owed by me
 - If Brian answers card 1 with (b) or (c): a plan task; rejudge rows that passed under (a).
