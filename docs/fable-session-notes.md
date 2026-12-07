@@ -25,13 +25,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   too few events (86, 85). All eight families of the milestone's list are tested.
 - **I add no more test rows on the data in hand** (each would be a cut after the data).
   Closing the search formally is Brian's call: weekly report.
-- **Round 13: review left.** Audit: 26 items, 9 sound proven but are not (BUY/HOLD/SELL on
+- **Round 13 done.** Audit: 26 items, 9 sound proven but are not (BUY/HOLD/SELL on
   dashboard and report, the method table, three ideas verdicts, a dormant "(proven: add)");
   no survivor statement. Tests: 6 pass, 11 strict expected failures. I was wrong to say
   the dashboard already marked its rule unproven.
-- **Next: publish round 14 when round 13's review ends.** Draft in my scratchpad
-  (`2026-12-07-round-14.md`): the audit's List 2 wording changes, words only, labels and
-  "add" kept; then tell the Orchestrator the dashboard needs a restart to show them.
+- **Round 14 is live (8 Dec 00:40)**, `docs/plans/2026-12-08-round-14.md`, 3 tasks: the
+  audit's List 2 wording changes, words only, labels and "add" kept; a ledger note on
+  L0252, L0253. When it lands: tell the Orchestrator the dashboard needs a restart.
 - Ledger (counted by me 18:30):
   255 rows, 0 passed, 215 failed, 40 skipped (21:40).
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
