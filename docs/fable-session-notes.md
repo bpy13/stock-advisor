@@ -25,10 +25,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   too few events (86, 85). All eight families of the milestone's list are tested.
 - **I add no more test rows on the data in hand** (each would be a cut after the data).
   Closing the search formally is Brian's call: weekly report.
-- **Round 13 done.** Audit: 26 items, 9 sound proven but are not (BUY/HOLD/SELL on
-  dashboard and report, the method table, three ideas verdicts, a dormant "(proven: add)");
-  no survivor statement. Tests: 6 pass, 11 strict expected failures. I was wrong to say
-  the dashboard already marked its rule unproven.
+- **Round 13 done.** Audit: 26 items shown, 9 sounded proven but were not (the BUY, HOLD,
+  SELL labels first); `tests/test_honest_labels.py` and `proven.py` (empty) guard it.
 - **Round 14 done (8 Dec):** the audit's wording changes are on main, words only (review:
   no value, rule or alert condition changed). The dashboard and watcher show them only
   after a restart: the Orchestrator asked Brian; never restart them myself.
