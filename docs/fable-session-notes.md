@@ -17,7 +17,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   `docs/decisions.md` is the orchestrator's to write (it recorded these words).
 - **Round 7 is live**, `docs/plans/2026-12-07-round-7.md`: Phase 1 done 18:00 (SEC earnings
   loaded, 102 stocks from 2009; `results_surprise` rows L0240 to L0243; planned-purchase
-  fact sheet; noise copies respect listing dates). Left: 2.1a, 2.1b, 3.1, 3.2.
+  fact sheet; noise copies respect listing dates). Job 1109 read by me 18:10: all 4 fail
+  gate 2 (best revenue surprise at 20 sessions t 1.36). Left: 2.1b, 3.1, 3.2.
 - **Rounds 1 to 6 are done.** Ledger (round 6 review's count): 239 rows, 0 passed, 199
   failed (185 at gate 2, 14 at gate 3), 40 skipped.
 - **Card 2 answered 17:39 (Brian, via the Orchestrator): Futu fees may be used.** His exact
@@ -53,6 +54,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   hourly prices for splits; drop last-bar entries; apply the 7-day label rule.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
   the next index-timing plan (open-items).
+- Futu round trip by trade size (HK / US): HK$10,000 0.52% / 0.31%; 5,000 0.82% / 0.62%;
+  3,333 1.16% / 0.92%; 2,000 1.72% / 1.54% (`2026-12-07-small-trade-cost.md`).
 - Planned purchase (round 7 fact sheet): the rankers' top 10% beat the average stock by
   0.4% to 0.5% over 5 sessions (t about 5, mostly HK); nothing at 20 to 250 sessions.
 
