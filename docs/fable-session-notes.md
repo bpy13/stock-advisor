@@ -27,7 +27,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 4 is done (06:50), a bug fix only** (`docs/plans/2026-12-07-round-4.md`): gate 3
   held stocks with no filing for `filing_8k` (99.4% of slots). Fixed (a `Signal.event` flag)
   and L0035 rerun, no new try: it still fails gate 3, Sharpe -1.96 a year after costs.
-- **Ledger (counted by me 06:00):** 217 rows, 0 passed, 177 failed, 40 skipped.
+- **Ledger (counted by me 15:56):** 229 rows, 0 passed, 189 failed, 40 skipped.
 - **Open with Brian (inbox, both mine, both with my default in use):**
   1. The overfitting check (default a: best variant against three noise variants, 5% kept).
   2. Broker fees and trade size (default a: keep the strict setting; the account is
