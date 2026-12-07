@@ -3,9 +3,10 @@
 For every target and horizon it fits the analog + ridge model (`news.model`) on earlier years
 only and predicts each later year (expanding window by calendar year). It prints, per target
 and horizon: n (out-of-sample events), hit rate, mean return when following the predicted
-sign, Welch t-stat and `proven` (n >= 30 events on >= 250 distinct trading days, |t| >= 2,
-hit rate > 0.5; see
-`model.score_predictions`). A per-category summary shows which event categories move which
+sign, Welch t-stat and `passed news backtest` (n >= 30 events on >= 250 distinct trading days,
+|t| >= 2, hit rate > 0.5; see `model.score_predictions`; stored as `proven` in results.json).
+That is the news model's own test, not the signals bench's five gates, so the table never
+says "proven". A per-category summary shows which event categories move which
 targets (`market_moving` in results.json).
 
 Side effects (all under data/cache/news/model/):
@@ -61,6 +62,7 @@ from stock_advisor.news.reactions import HORIZONS, PriceLoader, build_reaction_t
 from stock_advisor.news.settings import DEFAULT_DB_PATH, NEWS_CACHE_DIR
 from stock_advisor.news.store import NewsStore
 from stock_advisor.news.window import HOLD_HORIZON, evaluate_window_rule, window_cases
+from stock_advisor.proven import NEWS_TEST_COLUMN, NEWS_TEST_NOTE, UNPROVEN_WORD
 
 MODEL_CACHE_DIR = NEWS_CACHE_DIR / "model"
 REACTIONS_FILE = "reactions.parquet"
@@ -670,7 +672,7 @@ def results_table(run: BacktestRun) -> pd.DataFrame:
         "days": r.n_days, "hit_rate": "" if r.hit_rate != r.hit_rate else f"{r.hit_rate:.3f}",
         "mean_signed": _pct(r.mean_signed_return, 3),
         "t_stat": "" if r.t_stat != r.t_stat else f"{r.t_stat:+.2f}",
-        "proven": "yes" if r.proven else "no", "test_years": _years(r.years),
+        NEWS_TEST_COLUMN: "yes" if r.proven else "no", "test_years": _years(r.years),
     } for r in sorted(run.results, key=lambda r: (r.target, order.get(r.horizon, 99)))]
     return pd.DataFrame(rows)
 
@@ -700,6 +702,7 @@ def print_report(run: BacktestRun, category_horizon: str, window: Optional[Windo
     table = results_table(run)
     print(table.to_string(index=False) if not table.empty else "  no target/horizon had "
           f"at least {run.min_events} events with a known reaction")
+    print(NEWS_TEST_NOTE)
     if run.skipped:
         print(f"\nSkipped {len(run.skipped)} target/horizon pairs with fewer than "
               f"{run.min_events} known reactions (see results.json 'skipped').")
@@ -743,7 +746,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Walk-forward backtest of the news model: per target and horizon, out-of-sample "
-            "hit rate, mean signed return, Welch t-stat and whether it is proven."
+            "hit rate, mean signed return, Welch t-stat and whether it passed the news backtest "
+            f"(|t| of 2 or more; not the five gates, so still {UNPROVEN_WORD})."
         )
     )
     parser.add_argument("--targets", nargs="+", default=None,
@@ -760,7 +764,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
                         help="Skip a target/horizon with fewer known reactions (default: %(default)s).")
     parser.add_argument("--min-days", type=int, default=MIN_PROVEN_DAYS,
                         help="Distinct trading days of out-of-sample events a result or "
-                             "category needs to count as proven / moving (default: %(default)s).")
+                             "category needs to pass the news backtest / count as moving "
+                             "(default: %(default)s).")
     parser.add_argument("--category-horizon", default="1d", choices=HORIZONS,
                         help="Horizon printed in the category summary (default: %(default)s).")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH,

@@ -18,13 +18,15 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
+import stock_advisor.proven as proven_module
 import stock_advisor.report as report_module
-from stock_advisor import ideas, review_tone, rule_backtest, signal_vote
+from stock_advisor import ideas, news_backtest_cli, review_tone, rule_backtest, signal_vote
 from stock_advisor.bench import ledger
 from stock_advisor.news import digest, notify
 from stock_advisor.news.analysis import EventAnalysis, HorizonForecast, TargetOutlook
+from stock_advisor.news.model import EvalResult
 from stock_advisor.news_cli import format_outlook
-from stock_advisor.proven import NOT_FIVE_GATES, PROVEN_SIGNALS, UNPROVEN_WORD
+from stock_advisor.proven import NEWS_TEST_NOTE, NOT_FIVE_GATES, PROVEN_SIGNALS, UNPROVEN_WORD
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 AUDIT = "docs/research/2026-12-07-what-the-tool-shows.md"
@@ -216,8 +218,16 @@ def _section(node, start: str, end: str | None) -> str:
     return "\n".join(out)
 
 
-def _run_dashboard(analyzer):
-    """The dashboard rendered once on synthetic data, with `analyzer` as the news model."""
+# One news backtest row that passes the news model's own test (|t| of 2 or more).
+PASSED_BACKTEST = {"generated_at": "2026-12-08T00:00:00", "n_events": 400,
+                   "first_event": "2018-01-02", "last_event": "2026-12-01",
+                   "results": [{"target": "^GSPC", "horizon": "1d", "n": 400, "hit_rate": 0.6,
+                                "mean_signed_return": 0.004, "t_stat": 3.1, "proven": True}]}
+
+
+def _run_dashboard(analyzer, backtest=None):
+    """The dashboard rendered once on synthetic data, with `analyzer` as the news model and
+    `backtest` as the saved news backtest results (none when not given)."""
     import stock_advisor.news.settings as news_settings
 
     with pytest.MonkeyPatch.context() as mp:
@@ -240,7 +250,8 @@ def _run_dashboard(analyzer):
         mp.setattr("stock_advisor.news.analysis.alert_targets", lambda holdings: ["^HSI", *holdings])
         mp.setattr("stock_advisor.news.analysis.open_store", lambda path=None: _FakeStore())
         mp.setattr("stock_advisor.news.analysis.NewsAnalyzer", analyzer)
-        mp.setattr("stock_advisor.news_backtest_cli.load_results", lambda *a, **k: SimpleNamespace(data={}))
+        mp.setattr("stock_advisor.news_backtest_cli.load_results",
+                   lambda *a, **k: SimpleNamespace(data=backtest or {}))
         st.cache_data.clear()
         at = AppTest.from_file(APP, default_timeout=120)
         at.run()
@@ -256,7 +267,7 @@ def dashboard():
 
 @pytest.fixture(scope="module")
 def dashboard_news_passed():
-    yield from _run_dashboard(_PassedDashboardAnalyzer)
+    yield from _run_dashboard(_PassedDashboardAnalyzer, PASSED_BACKTEST)
 
 
 def _tab(at, label):
@@ -287,6 +298,53 @@ def test_dashboard_good_indicator_is_marked_unproven(dashboard):
     tab = _tab(dashboard, "Report")
     assert "good_indicator" in tab.dataframe[2].value.columns
     assert _honest(DASHBOARD_METHODS, _section(tab, "Backtested historical edge", None))
+
+
+def test_methods_sentence_follows_the_proven_set(dashboard, monkeypatch):
+    # Round 15: the "Compare methods" sentence is written from the proven set, so it cannot
+    # go stale when a signal passes the five gates.
+    today = proven_module.methods_sentence()
+    assert today == "No method has passed the five-gate test."
+    assert today in _section(_tab(dashboard, "Report"), "Compare methods", "Backtested historical edge")
+    monkeypatch.setattr(proven_module, "PROVEN_SIGNALS", frozenset({"made_up_signal"}))
+    changed = proven_module.methods_sentence()
+    assert changed != today
+    assert "made_up_signal" in changed and UNPROVEN_WORD in changed
+    for at in _run_dashboard(_FakeDashboardAnalyzer):  # the dashboard shows the changed sentence
+        shown = _section(_tab(at, "Report"), "Compare methods", "Backtested historical edge")
+        assert changed in shown and today not in shown
+
+
+def _no_proven_cell(table: pd.DataFrame) -> bool:
+    names = [str(c) for c in table.columns] + [str(v) for v in table.to_numpy().ravel()]
+    return not any(_claims_proven(name) for name in names)
+
+
+def test_backtest_command_table_never_says_proven(capsys):
+    # Round 15: a row that passes the news model's |t| test is shown as "passed news backtest",
+    # with a line saying that is not the five gates.
+    row = EvalResult("^GSPC", "1d", n=400, hit_rate=0.6, mean_signed_return=0.004, t_stat=3.1,
+                     proven=True, years=[2018, 2019], n_days=300)
+    run = SimpleNamespace(results=[row], events=[], skipped=[], min_events=30, min_days=250,
+                          categories=pd.DataFrame(columns=["category", "target", "horizon", "mean_return",
+                                                           "moves", "n", "n_days"]))
+    table = news_backtest_cli.results_table(run)
+    assert table.loc[0, "passed news backtest"] == "yes"
+    assert _no_proven_cell(table)
+    news_backtest_cli.print_report(run, "1d", None)
+    out = capsys.readouterr().out
+    assert NEWS_TEST_NOTE in out
+    assert NEWS_MODEL in PROVEN_SIGNALS or not _claims_proven(out)
+
+
+def test_dashboard_backtest_table_never_says_proven(dashboard_news_passed):
+    tab = _tab(dashboard_news_passed, "News")
+    table = next(d.value for d in tab.dataframe if "t_stat" in d.value.columns)
+    assert list(table["passed news backtest"]) == ["yes"]
+    assert _no_proven_cell(table)
+    shown = _section(tab, "Backtest results", "Backfill progress")
+    assert NEWS_TEST_NOTE in shown
+    assert NEWS_MODEL in PROVEN_SIGNALS or not _claims_proven(shown)
 
 
 def test_dashboard_states_the_watchlist_flatters_the_past(dashboard):

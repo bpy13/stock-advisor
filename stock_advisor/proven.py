@@ -18,6 +18,19 @@ UNPROVEN_WORD = "unproven"
 # the five gates, so a news forecast that passed it is shown with these words, never "proven".
 NEWS_TEST_PASSED = "news backtest passed"
 NOT_FIVE_GATES = "not the five gates"
+# The news backtest table's yes/no column (stored in results.json as "proven") and the line
+# shown with that table.
+NEWS_TEST_COLUMN = "passed news backtest"
+NEWS_TEST_NOTE = ("A pass here is the news model's own test (|t| of 2 or more), not the five "
+                  f"gates: still {UNPROVEN_WORD}.")
+
+
+def methods_sentence() -> str:
+    """The dashboard's sentence on which methods passed the five gates, from PROVEN_SIGNALS."""
+    if not PROVEN_SIGNALS:
+        return "No method has passed the five-gate test."
+    return (f"Passed the five-gate test: {', '.join(sorted(PROVEN_SIGNALS))}. "
+            f"Every other method is {UNPROVEN_WORD}.")
 
 # The last words of every ideas verdict (price rule, layered vote, review tone): those runs
 # are single backtests outside the ledger.

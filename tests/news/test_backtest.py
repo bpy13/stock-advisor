@@ -99,7 +99,7 @@ def test_cli_prints_table_saves_results_and_finds_planted_effect(tmp_path, capsy
     assert " days " in out and "d)" in out  # day counts in both tables
 
     assert "Walk-forward results" in out
-    for column in ("n", "hit_rate", "mean_signed", "t_stat", "proven"):
+    for column in ("n", "hit_rate", "mean_signed", "t_stat", "passed news backtest"):
         assert column in out
     assert "Category summary at 1d" in out
     assert "war_conflict" in out

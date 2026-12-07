@@ -14,6 +14,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from stock_advisor import proven
 from stock_advisor.config import DEFAULT_CONFIG
 from stock_advisor.market_data import fetch_close_prices, fetch_price_history
 from stock_advisor.memory_guard import (
@@ -22,7 +23,13 @@ from stock_advisor.memory_guard import (
     limit_from_env,
     start_memory_guard,
 )
-from stock_advisor.proven import NEWS_TEST_PASSED, NOT_FIVE_GATES, UNPROVEN_WORD
+from stock_advisor.proven import (
+    NEWS_TEST_COLUMN,
+    NEWS_TEST_NOTE,
+    NEWS_TEST_PASSED,
+    NOT_FIVE_GATES,
+    UNPROVEN_WORD,
+)
 from stock_advisor.report import PRICE_RULE_NOTE, generate_report
 from stock_advisor.validation import (
     DEFAULT_METRICS,
@@ -201,9 +208,12 @@ def _render_backtest(results: dict) -> None:
         f"({str(results.get('first_event') or '')[:10]} to {str(results.get('last_event') or '')[:10]})."
     )
     table = pd.DataFrame(results["results"])
+    if "proven" in table.columns:  # the stored field keeps its name; the screen never says "proven"
+        table[NEWS_TEST_COLUMN] = table["proven"].map(lambda passed: "yes" if passed else "no")
     columns = [c for c in ("target", "horizon", "n", "hit_rate", "mean_signed_return",
-                           "t_stat", "proven") if c in table.columns]
+                           "t_stat", NEWS_TEST_COLUMN) if c in table.columns]
     st.dataframe(table[columns], use_container_width=True, hide_index=True)
+    st.caption(NEWS_TEST_NOTE)
     window = results.get("window")
     if window:
         with st.expander("Profitable-window data"):
@@ -440,7 +450,7 @@ with tab_report:
     st.caption(
         "See what each valuation method says about the same stocks right now, and "
         "whether that method has actually predicted forward returns historically. "
-        "No method has passed the five-gate test."
+        + proven.methods_sentence()
     )
 
     metric_names = [m.name for m in DEFAULT_METRICS]
