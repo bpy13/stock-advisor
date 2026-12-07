@@ -200,6 +200,14 @@ def round_outcome(result: gates.GateResult) -> str | None:
     return None
 
 
+def with_outcome(outcome: str, result: str) -> str:
+    """The outcome before the gates' result, within 500 characters; the result's start is cut
+    so its last (deciding) gate line survives."""
+    room = max(1, 500 - len(outcome) - 2)
+    rest = result if len(result) <= room else "…" + result[-(room - 1):]
+    return f"{outcome}; {rest}"[:500]
+
+
 def run_row(row: dict, stocks: pd.DataFrame, indices: pd.DataFrame, g2: dict, out: Path, ledger_path: Path,
             now: datetime, round_no: int) -> None:
     signal = signals.get(row["signal"])
@@ -238,7 +246,7 @@ def run_row(row: dict, stocks: pd.DataFrame, indices: pd.DataFrame, g2: dict, ou
     outcome = round_outcome(result)
     if outcome:
         done = next(x for x in ledger.read_rows(ledger_path) if x["id"] == row["id"])
-        fields.update(gate_reached="4", result=f"{outcome}; {done['result']}"[:500])
+        fields.update(gate_reached="4", result=with_outcome(outcome, done["result"]))
     ledger.update_row(row["id"], ledger_path, **fields)
 
 

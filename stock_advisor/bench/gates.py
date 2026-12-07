@@ -551,7 +551,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     cost_note = ", ".join(f"{m} {cost_pct(m, 'buy', cost) + cost_pct(m, 'sell', cost):.2f}%"
                           for m in sorted(set(panel.markets)))
     yearly = f", {sr * math.sqrt(ppy):.2f}/yr" if ppy and not math.isnan(sr) else ""
-    group = f"top {fit.fraction:.0%}" if positions is None else f"{positions} positions"
+    group = f"top {fit.fraction:.0%}" if positions is None else f"{positions} position{'s' if positions != 1 else ''}"
     floor = fit.fraction if positions is None else 0.0
     band_note = "" if exit_mark is None else f", exit when out of the top {max(exit_mark, floor):.0%}"
     rows.append(GateRow(
@@ -586,7 +586,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     rows += [
         GateRow(3, f"{group} over the universe before costs, buy-only (all in-sample periods)",
                 f"{gross * 100:.2f}%/{per}", "none", None),
-        GateRow(3, "turnover of the top group (all in-sample periods)", f"{trips:.1f} round trips/{per}",
+        GateRow(3, f"turnover of the {'top group' if positions is None else 'holdings'} (all in-sample periods)", f"{trips:.1f} round trips/{per}",
                 "none", None),
         GateRow(3, "break-even cost (the mean after costs is zero; all in-sample periods)",
                 "none (no return before costs)" if even is None else f"{even:.2f}% a round trip", "none", None),
@@ -744,8 +744,12 @@ def _finish(result: GateResult, stopped: Optional[int], signal: Signal, variant:
     write_report(result, signal, variant, horizon, universe, dry_run, now)
     if result.ledger_id:
         last = max(r.gate for r in result.rows)
-        summary = "; ".join(f"g{r.gate} {r.check.split(' (')[0]}: {r.value}" for r in result.rows
-                            if r.passed is not None)[:500]
+        parts = [f"g{r.gate} {r.check.split(' (')[0]}: {r.value}" for r in result.rows if r.passed is not None]
+        # Cut to 500 characters, but keep the deciding (last) line whole: shorten the earlier ones.
+        tail = parts[-1][:500] if parts else ""
+        head = "; ".join(parts[:-1])
+        room = 500 - len(tail) - 2
+        summary = tail if not head or room <= 0 else f"{head[:room]}; {tail}"
         # A planned row may already carry a note (ledger.reopen_skipped): keep it after the result.
         before = next((r["result"] for r in ledger_mod.read_rows(ledger_path)
                        if r["id"] == result.ledger_id), "")
