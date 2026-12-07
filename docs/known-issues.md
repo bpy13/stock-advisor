@@ -279,3 +279,11 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 ## Count of tries in the money gate (round 10 Task 1.1, 2026-12-07)
 - **Gate 3 now deflates by distinct signal and variant pairs** (`ledger.count_tries()`, 100 on 2026-12-07; one pair at several horizons counts once). This is the stock lead's working default while Brian's inbox card "How many earlier tests should the money test count against a new signal?" is open; his answer may change it.
 - **Rows judged before round 10 used 15 tries (signal families).** That count stays as `ledger.count_families()`, which `scripts/study_gate3_by_broker.py` keeps using so its report reproduces; L0245 and L0249 carry dated notes on what the new count gives.
+
+## S&P 500 change list (round 10 Task 1.3, 2026-12-07)
+- **Effective dates only.** Neither Wikipedia's "Historical components of the S&P 500" nor `fja05680/sp500` gives the announcement date. An index-change test needs the announcement date to be tradable (the price move comes between announcement and effective date); a later round must find announcement dates or test from the effective date only.
+- **The change table moved.** "List of S&P 500 companies" now holds only today's members; the dated changes are on "Historical components of the S&P 500". `scripts/load_index_changes.py` reads that page.
+- **2001-2006 rows are one-sided and unpaired.** They come from differences between consecutive `fja05680/sp500` member lists: no reason, no company name, and an addition is not matched to its removal. A ticker change in those lists would show as one removal and one addition on the same date; not checked.
+- **Pre-2000 rows are sparse** (10 rows from 1976 to 1999); the list is usable from 2000 on.
+- **Tickers are today's style, not always the ticker of the time.** Symbols are normalised as the watchlist writes them (BRK.B -> BRK-B), but an old ticker may now belong to another company; match by date before joining prices.
+- **The store sits in the checkout that ran the script** (`data/` is gitignored). A worker's run fills only its worktree; run it in the main checkout for the project's own copy.
