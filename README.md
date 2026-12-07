@@ -313,6 +313,9 @@ python scripts/record_minutes.py
 
 # Dated S&P 500 additions and removals (Wikipedia + fja05680/sp500) -> data/cache/index_changes/
 python scripts/load_index_changes.py
+
+# Daily bars (Alpaca, adjusted) of every S&P 500 member since 2016, guarded -> data/cache/universe/
+python scripts/load_universe.py
 ```
 
 Predictions also appear as a `news` column in `python -m stock_advisor.cli` and in the **News** tab

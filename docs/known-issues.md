@@ -294,6 +294,12 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Renamed tickers.** A rename listed as a removal and an addition on one date gives two spells, one per ticker. A rename not listed leaves today's ticker standing for the whole history, so its bars must be asked under today's ticker. The 2026-12-07 load found 5 such (SATS/ECHO, CDAY/DAY, FLT/CPAY, RE/EG, UA-C/UA): their old ticker's addition is skipped as impossible, so the new ticker's spell wrongly starts at 2016-01-04.
 - **`Invoke-Native` in a queue job splats a lone argument by character** (python got `C` as its script). Pass at least two arguments, e.g. `Invoke-Native $py '-u' <script>`.
 
+## Universe bars of S&P 500 members (round 11 Task 1.2, 2026-12-07)
+- **Each ticker stands alone.** `bench/universe.py` keeps a symbol's bars only inside its membership spells, plus 30 sessions before and 260 after. A symbol is `suspect` and left out when it serves no bars, its first bar lags its first spell by more than 10 sessions, or a spell holds a gap over 30 sessions. A renamed company's old ticker is never stitched to its new one.
+- **The 5 early spells of Task 1.1 (ECHO, DAY, CPAY, EG, UA) are kept if the new ticker served bars from 2016.** Alpaca may serve a renamed company's whole history under today's ticker; then the guard cannot see the early start, and the symbol counts as a member before its addition.
+- **Suspect symbols are the universe's known hole**: `data/cache/universe/report.json` gives the share of member-sessions they hold per year.
+- **The download resumes.** `status.csv` records each answer; a rerun asks only symbols that ended in an error. Delete `status.csv` and `served/` to ask everything again.
+
 ## Deflation by tries (round 9 review, call 4)
 - **Gate 3 deflates each Sharpe ratio with that row's own sampling variance**, not the spread of Sharpe ratios across the tries (the textbook deflated Sharpe ratio uses the spread).
 - How far this moves a score is not measured; the stock lead left it as a standing caveat (round 11 plan, Decisions).
