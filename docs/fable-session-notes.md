@@ -32,9 +32,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
      Brian's choice, milestone 4, and it decides whether anything can pass).
   Not mine but open: watcher restart (R9), live record start (R14), Futu OpenD (1-hour news
   waits on it; Brian logs in 8 Dec).
-- **Weekly report** due Sunday 13 Dec, `docs/reports/2026-12-13.md`.
 
-## For the weekly report (13 Dec)
+## For the weekly report (due Sunday 13 Dec, `docs/reports/2026-12-13.md`)
 - Rounds 1 to 4: 217 tests, 0 passed; nothing changed in the main module; cost about US$0.001.
 - Ranking is not the problem, cost is: 12 tests passed the ranking gate; none passes money
   after costs at the bench setting (2.22% a round trip in Hong Kong at HK$10,000, the dearer
