@@ -56,12 +56,27 @@ def test_galwey_and_li_ji_on_exact_eigen_structures():
     assert abs(study.li_ji(np.ones((10, 10))) - 1.0) < 1e-9
 
 
-def test_on_grid_sums_daily_returns_into_five_day_periods():
-    daily = pd.Series(1.0, index=DATES[:20])
-    weekly = pd.Series(np.arange(4.0), index=DATES[:20:5])
-    out = study.on_grid({"d": daily, "w": weekly}, DATES[:20:5].to_numpy())
-    assert out["d"].tolist() == [5.0] * 4
-    assert out["w"].tolist() == [0.0, 1.0, 2.0, 3.0]
+def test_on_months_sums_each_series_into_calendar_months():
+    days = pd.bdate_range("2015-01-01", "2015-03-31")
+    daily = pd.Series(1.0, index=days)
+    out = study.on_months({"d": daily})
+    assert out["d"].tolist() == [22.0, 20.0, 22.0]  # business days in Jan, Feb, Mar 2015
+
+
+def test_on_months_aligns_five_day_series_that_start_on_different_days():
+    # One daily return stream held in 5-day periods from two start days, a session apart.
+    # Period by period they share 4 of 5 days (correlation about 0.8); month by month most
+    # all days, so the same holding reads as the same try.
+    days = pd.bdate_range("2015-01-05", periods=3001)
+    daily = pd.Series(np.random.default_rng(0).normal(size=3001), index=days)
+    a = daily.iloc[:3000].groupby(np.arange(3000) // 5).sum()
+    a.index = days[0:3000:5]
+    b = daily.iloc[1:].groupby(np.arange(3000) // 5).sum()
+    b.index = days[1::5]
+    assert np.corrcoef(a.to_numpy(), b.to_numpy())[0, 1] < 0.85
+    out = study.on_months({"a": a, "b": b})
+    assert out.corr().loc["a", "b"] > 0.9  # about 0.92: periods that cross a month end differ
+    assert out.index.min() == pd.Period("2015-01", "M")
 
 
 def test_ledger_counts_leave_out_skipped_rows():

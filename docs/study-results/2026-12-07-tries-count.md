@@ -12,15 +12,16 @@ of every count below, as `count_tries` does.
 
 1. **Which count the data supports.** The 22 rows that reached gate 3 come from 6 families,
    8 signals and 20 signal and variant pairs, yet their returns behave like about 12 independent
-   tries (Galwey 12.7, Li and Ji 12.0); so families undercount (about 2 independent tries per
+   tries (Galwey 12.8, Li and Ji 12.0); so families undercount (about 2 independent tries per
    family) and rows overcount (about 0.55 per row), and the data supports a count between
    distinct signals (21 ledger-wide) and distinct signal and variant pairs (100), not today's 15.
 2. **What it would have changed.** L0245 and L0249, the two rows that cleared gate 3, keep
    clearing it at 21 signals (0.952 and 0.951) and stop at gate 3 under 100 variant pairs
    (0.856, 0.852) or 211 rows (0.791, 0.786); both cross 0.95 at about 22 tries (inferred from
    the table's values), and no other row changes outcome under any count (the next best,
-   L0244 and L0248, stay at 0.365 or below); since both failed gate 4 anyway, no ledger result
-   would differ today.
+   L0244 and L0248, stay at 0.365 or below). No ledger status would differ today: L0249 failed
+   gate 4 anyway, and L0245, which passed gate 4 and failed on its hold-out, would have stopped
+   at gate 3 under 100 or 211 tries with its hold-out still unopened.
 3. **What stays unknown.** About 190 rows failed gate 2 and never produced a return series,
    yet they were tries: if they are as redundant as the 22 rows per row, the ledger-wide count
    is about 120; if as redundant per family, about 30; the data cannot choose between these,
@@ -41,9 +42,12 @@ of every count below, as `count_tries` does.
   as about 1 and 10 unrelated series as about 10.
 - **Series.** Each row's buy-only out-of-sample period returns, rebuilt with
   `gates.purged_portfolio` and the row's exit mark, broker cost and basket size (pairs signals'
-  long-short version is left out). 1-day series are summed over each 5-day period so all 22
-  share the 5-day periods; a pair with fewer than 30 shared periods would count as correlation
-  0 (none had).
+  long-short version is left out). Every series is summed into calendar months by period start,
+  so all 22 share one calendar; a pair with fewer than 30 shared months would count as
+  correlation 0 (none had). Correction 2026-12-07 (round 9 review): the first run summed every
+  series into the 5-day periods of L0006, whose start days differ from most other 5-day rows by
+  1 to 4 sessions (L0245 shares 4 of 1,242 start dates); months fix that. Galwey moved from 12.65
+  to 12.83, Li and Ji stayed at 12.00, Table 3 changed only in the Galwey column's third decimal.
 - **Rebuild check.** 16 of the 22 rows match the ledger's Sharpe exactly. Six round 1
   rows differ by up to 0.12 a period (L0012: -0.426 rebuilt, -0.549 recorded) most likely because
   the bench's portfolio code changed after round 1 (inferred, not traced); all stay far below 0, so no outcome moves.
@@ -65,10 +69,10 @@ of every count below, as `count_tries` does.
 
 | Method | Effective independent series |
 |---|---|
-| Galwey (2009) | 12.65 of 22 |
+| Galwey (2009) | 12.83 of 22 |
 | Li and Ji (2005) | 12.00 of 22 |
 
-22 buy-only series on 1201 shared 5-day periods; mean pairwise correlation 0.28, median 0.18, range -0.13 to 0.99.
+22 buy-only series on 299 shared calendar months; mean pairwise correlation 0.29, median 0.17, range -0.11 to 0.99.
 
 Rebuild check (the rebuilt series against the Sharpe the ledger recorded):
 
@@ -99,9 +103,9 @@ Rebuild check (the rebuilt series against the Sharpe the ledger recorded):
 
 ## Table 3: deflated Sharpe under each count (gate 3's mark is 0.95)
 
-| Row | Sharpe/period | distinct families (15) | distinct signals (21) | distinct signal and variant pairs (100) | distinct signal, variant and horizon rows (211) | all rows not skipped (211) | Galwey (2009) estimate (12.7) | Li and Ji (2005) estimate (12.0) |
+| Row | Sharpe/period | distinct families (15) | distinct signals (21) | distinct signal and variant pairs (100) | distinct signal, variant and horizon rows (211) | all rows not skipped (211) | Galwey (2009) estimate (12.8) | Li and Ji (2005) estimate (12.0) |
 |---|---|---|---|---|---|---|---|---|
 | L0245 reversal_band / top1_futu / 5d | 0.055 | 0.966 | 0.952 | 0.856 | 0.791 | 0.791 | 0.971 | 0.973 |
 | L0249 peer_lag_band / top1_futu / 5d | 0.100 | 0.964 | 0.951 | 0.852 | 0.786 | 0.786 | 0.970 | 0.972 |
-| L0244 reversal_band / exit50_futu / 5d | 0.036 | 0.326 | 0.274 | 0.113 | 0.072 | 0.072 | 0.356 | 0.365 |
-| L0248 peer_lag_band / exit50_futu / 5d | 0.028 | 0.214 | 0.173 | 0.060 | 0.036 | 0.036 | 0.239 | 0.247 |
+| L0244 reversal_band / exit50_futu / 5d | 0.036 | 0.326 | 0.274 | 0.113 | 0.072 | 0.072 | 0.353 | 0.365 |
+| L0248 peer_lag_band / exit50_futu / 5d | 0.028 | 0.214 | 0.173 | 0.060 | 0.036 | 0.036 | 0.237 | 0.247 |

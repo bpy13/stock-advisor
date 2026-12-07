@@ -8,8 +8,9 @@ Gate 3's deflated Sharpe lowers a row's Sharpe for the number of tries made; the
    every count, as `count_tries` does).
 2. An estimate from the data: every ledger row that reached gate 3 has its buy-only
    out-of-sample period returns rebuilt with the bench's own code (`gates.purged_portfolio`, the
-   row's exit mark, broker cost and basket size); the series are put on the shared 5-day periods
-   (a 1-day series is summed over each 5-day period) and their correlation matrix gives the
+   row's exit mark, broker cost and basket size); every series is summed into calendar months
+   (each period counted in the month it starts), so series whose 5-day periods start on
+   different days are compared over the same span, and their correlation matrix gives the
    effective number of independent series by Galwey (2009) and Li and Ji (2005).
 3. The deflated Sharpe of the two rows that cleared gate 3 and the two best that did not, under
    each count of step 1 and each estimate of step 2.
@@ -78,15 +79,14 @@ def li_ji(corr: np.ndarray) -> float:
     return float(np.sum((lam >= 1) + (lam - np.floor(lam))))
 
 
-def on_grid(series: dict[str, pd.Series], grid: np.ndarray) -> pd.DataFrame:
-    """Each series summed into the periods that start at each `grid` date (a series already on
-    the grid is unchanged); values before the first grid date are dropped."""
+def on_months(series: dict[str, pd.Series]) -> pd.DataFrame:
+    """Each series summed into calendar months by period start date. One shared calendar for all:
+    5-day series whose periods start on different days (L0006 and L0245 share 4 of about 1,250
+    start dates) would otherwise be compared over periods shifted by 1 to 4 sessions."""
     out = {}
     for name, s in series.items():
         s = s.dropna()
-        bucket = np.searchsorted(grid, s.index.to_numpy(), side="right") - 1
-        keep = bucket >= 0
-        out[name] = s[keep].groupby(grid[bucket[keep]]).sum()
+        out[name] = s.groupby(s.index.to_period("M")).sum()
     return pd.DataFrame(out).sort_index()
 
 
@@ -157,9 +157,7 @@ def study(table_path: Path, news_db: Path, ledger_path: Path, ids: set[str] | No
         checks.append(f"| {_label(r)} | {n_obs} | {gates.sharpe(s.to_numpy()):.3f} | {ledger_sharpe(r):.3f} |")
         print(checks[-1], file=sys.stderr, flush=True)  # progress: each row takes a while
 
-    five_day = [series[r["id"]] for r in rows if r["id"] in series and r["horizon"] == "5d"]
-    grid = (five_day[0] if five_day else next(iter(series.values()))).index.to_numpy()
-    frame = on_grid(series, grid)
+    frame = on_months(series)
     corr = correlation(frame)
     upper = corr[np.triu_indices(len(corr), 1)]
     estimates = {"Galwey (2009)": galwey(corr), "Li and Ji (2005)": li_ji(corr)}
@@ -188,7 +186,7 @@ def study(table_path: Path, news_db: Path, ledger_path: Path, ids: set[str] | No
         "## Table 1: the ledger's counts", "", *count_lines, "",
         "## Table 2: effective independent tries among the rows that reached gate 3", "",
         *est_lines, "",
-        f"{len(series)} buy-only series on {len(frame)} shared 5-day periods; mean pairwise "
+        f"{len(series)} buy-only series on {len(frame)} shared calendar months; mean pairwise "
         f"correlation {upper.mean():.2f}, median {np.median(upper):.2f}, range {upper.min():.2f} to "
         f"{upper.max():.2f}.", "",
         "Rebuild check (the rebuilt series against the Sharpe the ledger recorded):", "",

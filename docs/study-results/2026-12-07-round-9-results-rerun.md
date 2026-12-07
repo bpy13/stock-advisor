@@ -2,7 +2,7 @@
 
 Source: `C:\Users\brian\AppData\Local\hkq\runs\1120\result.md`; per-signal report copied beside this file as `2026-12-07-round-9-results_surprise.md`. The job ended with exit 0 (11 s, 1 thread, commit a68d012). Hold-out from 2024-12-01 stays closed.
 
-**Why.** Round 7's review found that the score read numbers filed after the scoring date (look-ahead). Round 9 Task 1.1 fixed it and Task 2.1a rebuilt the table. This is a bug-fix rerun: the rows keep their ids, no try is counted. The false-find cap is judged across the first job's four rows (`--cap-from` job 1109).
+**Why.** Round 7's review found that the score read numbers filed after the scoring date (look-ahead). Round 7's review fixed it (commit e97f74f); round 9 Task 1.1 added the 120-day rule for late filings (it changed no score), and Task 2.1a rebuilt the table. This is a bug-fix rerun: the rows keep their ids, no try is counted. The false-find cap is judged across the first job's four rows (`--cap-from` job 1109).
 
 **Survivorship caveat.** The universe holds today's watchlist members only, which flatters the past (survivors only).
 
