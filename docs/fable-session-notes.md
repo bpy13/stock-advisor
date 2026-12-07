@@ -52,7 +52,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   now the row's own scores on shuffled stocks); 4 banded rows (reversal 1w, peer_lag top10
   at 5d, sell below the top 30% or 50%); 6 hourly news rows (entry at the first hourly bar
   15 minutes after the story; gate 2 only). Hourly history exists: Alpaca US from 2016,
-  Futu HK 2018 to 2026-11-19. My "needs Futu OpenD" was wrong.
+  Futu HK 2018 to 2026-11-19. My "needs Futu OpenD" was wrong. Jobs 1099 and 1100 read by
+  me 17:20: banded rows still fail gate 3 (Sharpe -2.2 to -3.1 a year); hourly news shows
+  no drift (best corrected t 0.07, about 770 to 1,070 events a row). Check repair done:
+  no-skill slow signal passes 2 of 100. Tasks 2.1b, 3.1, 3.2 left.
 - Weekly report: "12 passed ranking" is 10 tests (12 lines with two long-short versions).
 
 ## What I decided and why
