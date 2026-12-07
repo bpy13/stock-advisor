@@ -22,7 +22,8 @@ from stock_advisor.memory_guard import (
     limit_from_env,
     start_memory_guard,
 )
-from stock_advisor.report import generate_report
+from stock_advisor.proven import NEWS_TEST_PASSED, NOT_FIVE_GATES, UNPROVEN_WORD
+from stock_advisor.report import PRICE_RULE_NOTE, generate_report
 from stock_advisor.validation import (
     DEFAULT_METRICS,
     current_signal_table,
@@ -141,7 +142,7 @@ def _forecast_table(outlooks) -> pd.DataFrame:
                 "Range (80%)": f"{_pct(f.low)} to {_pct(f.high)}" if f.available else "n/a",
                 "Action": outlook.action if horizon == "1d" and outlook.has_prediction else "",
                 "Window": outlook.window_text if horizon == "1d" else "",
-                "Status": "proven" if f.proven else "⚠ unproven",
+                "Status": f"{NEWS_TEST_PASSED}; {NOT_FIVE_GATES}" if f.proven else f"⚠ {UNPROVEN_WORD}",
             })
     return pd.DataFrame(rows)
 
@@ -184,7 +185,9 @@ def _render_event(a, links: dict) -> None:
     else:
         st.dataframe(forecasts, use_container_width=True, hide_index=True)
         if any(not f.proven for o in a.outlooks.values() for f in o.forecasts.values()):
-            st.caption("⚠ unproven: the backtest has not shown this prediction beats chance.")
+            st.caption(f"⚠ {UNPROVEN_WORD}: the backtest has not shown this prediction beats chance.")
+        else:
+            st.caption(f"{NEWS_TEST_PASSED.capitalize()} (|t| of 2 or more); {NOT_FIVE_GATES}.")
 
 
 def _render_backtest(results: dict) -> None:
@@ -409,6 +412,7 @@ with tab_report:
         st.stop()
 
     st.subheader("Report")
+    st.caption(PRICE_RULE_NOTE)
     st.dataframe(report.drop(columns=["rationale"]), use_container_width=True)
 
     st.subheader("Price trend")
@@ -426,7 +430,8 @@ with tab_report:
 
         row = report.loc[selected_symbol]
         col1, col2, col3 = st.columns(3)
-        col1.metric("Recommendation", row["recommendation"])
+        col1.metric(f"Price rule ({UNPROVEN_WORD})", row["recommendation"],
+                    help="z-score rule; failed its test (ledger L0001–L0004)")
         col2.metric("Z-score", f"{row['zscore']:+.2f}")
         col3.metric("Percentile", f"{row['percentile_rank']:.0f}th")
         st.caption(row["rationale"])
@@ -434,7 +439,8 @@ with tab_report:
     st.subheader("Compare methods")
     st.caption(
         "See what each valuation method says about the same stocks right now, and "
-        "whether that method has actually predicted forward returns historically."
+        "whether that method has actually predicted forward returns historically. "
+        "No method has passed the five-gate test."
     )
 
     metric_names = [m.name for m in DEFAULT_METRICS]
@@ -445,7 +451,7 @@ with tab_report:
         symbols_key = tuple(report.index)
         close_prices = _load_close_prices(symbols_key, period)
 
-        st.markdown("**Current signal per symbol, per method**")
+        st.markdown(f"**Current signal per symbol, per method (all {UNPROVEN_WORD})**")
         current_table = current_signal_table(close_prices, metrics=chosen_metrics)
         st.dataframe(current_table.round(4), use_container_width=True)
 
@@ -461,7 +467,8 @@ with tab_report:
         st.dataframe(ranked.round(4), use_container_width=True)
         st.caption(
             "`good_indicator` = enough BUY/SELL samples, a correctly-signed spread, and "
-            "|t-stat| >= 2 (a rule-of-thumb bar for \"probably not just noise\")."
+            "|t-stat| >= 2 on overlapping windows: a loose screen, not the five-gate test, so True "
+            f"is still {UNPROVEN_WORD}."
         )
     else:
         st.info("Select at least one metric above to compare.")

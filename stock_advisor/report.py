@@ -12,6 +12,7 @@ from .correlation import build_peer_map
 from .market_data import fetch_close_prices, missing_symbols
 from .portfolio import Portfolio, load_portfolio, resolve_portfolio_path
 from .price_analysis import analyze_valuations
+from .proven import NEWS_TEST_PASSED, NOT_FIVE_GATES, UNPROVEN_WORD
 from .recommendation import Recommendation, build_recommendation
 from .transactions import build_portfolio_from_transactions
 
@@ -45,6 +46,14 @@ def resolve_symbols_and_portfolio(
 
 
 NO_NEWS = "—"  # shown when a symbol has no current news event
+
+# Where BUY/HOLD/SELL come from, shown under the report table here and on the dashboard
+# (audit docs/research/2026-12-07-what-the-tool-shows.md, List 2 items 2 and 3).
+PRICE_RULE_NOTE = (
+    "BUY, HOLD and SELL come from the z-score price rule, which failed its test "
+    f"(ledger L0001–L0004): {UNPROVEN_WORD}. The list holds today's index members only, "
+    "which flatters the past."
+)
 NEWS_LOOKBACK_HOURS = 24
 
 # A proven news action moves the price-based action one step; an unproven one never does.
@@ -97,11 +106,12 @@ def news_outlooks(
 
 
 def format_news_cell(category: str, outlook) -> str:
-    """e.g. "⚠ war_conflict: −2.1% 1d (unproven)" or "war_conflict: +2.1% 1d (proven: add)"."""
+    """e.g. "⚠ war_conflict: −2.1% 1d (unproven)" or
+    "war_conflict: +2.1% 1d (news backtest passed: add; not the five gates)"."""
     text = f"{category}: {_signed_pct(outlook.predicted_action_move)} 1d"
     if outlook.action_proven:
-        return f"{text} (proven: {outlook.action})"
-    return f"⚠ {text} (unproven)"
+        return f"{text} ({NEWS_TEST_PASSED}: {outlook.action}; {NOT_FIVE_GATES})"
+    return f"⚠ {text} ({UNPROVEN_WORD})"
 
 
 def apply_news_actions(action: str, outlook) -> str:
@@ -155,8 +165,8 @@ def generate_report(
         rationale = recommendation.rationale
         if action != recommendation.action:
             rationale += (
-                f" News: proven {outlook.action} prediction moves "
-                f"{recommendation.action} to {action}."
+                f" News: {outlook.action} prediction ({NEWS_TEST_PASSED}; {NOT_FIVE_GATES}) "
+                f"moves {recommendation.action} to {action}."
             )
         rows.append(
             {
@@ -206,4 +216,4 @@ def format_report(report: pd.DataFrame) -> str:
     rationale_lines = "\n".join(
         f"- {symbol}: {row.rationale}" for symbol, row in report.iterrows()
     )
-    return f"{table}\n\nRationale:\n{rationale_lines}"
+    return f"{table}\n\n{PRICE_RULE_NOTE}\n\nRationale:\n{rationale_lines}"

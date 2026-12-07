@@ -19,6 +19,7 @@ from typing import Callable
 import pandas as pd
 
 from stock_advisor import indicators, rule_backtest
+from stock_advisor.proven import BENCH_UNTESTED
 
 # One LLM call per instrument per trading day: about 3,000 tokens in and 300 out, at Claude
 # Sonnet 5.5's US$2 / US$10 per million tokens (ideas.py), about US$0.009 a call.
@@ -80,12 +81,12 @@ def run(instruments: list[str], loader: Callable[[str], pd.Series]) -> tuple[str
         score += int(beats and wins == 2)
         texts.append(text)
     years = sum((bt.index[-1] - bt.index[0]).days / 365.25 for bt in results.values())
-    head = (f"Layered setup (3 analysts, 2-of-3 vote) beats the single trend rule in both halves "
-            f"on {score} of {len(results)} instruments.")
+    head = (f"Layered setup (3 analysts, 2-of-3 vote) beat the single trend rule in this backtest "
+            f"in both halves on {score} of {len(results)} instruments.")
     return "\n".join([
         head, *texts,
         "Costs 0.1% a trade; cash earns nothing. A proxy without the LLM: the analysts are price rules.",
         f"A real-LLM test needs point-in-time news for each day (none after it) and about "
         f"US${LLM_CALLS_PER_YEAR * LLM_COST_PER_CALL * years:,.0f} of API calls for these "
-        f"{years:.0f} instrument-years.",
+        f"{years:.0f} instrument-years. {BENCH_UNTESTED}",
     ]), results

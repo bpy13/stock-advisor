@@ -161,7 +161,7 @@ def test_idea_needing_a_new_data_kind_runs_draft_approve_queue_and_test(tmp_path
                           review_loaders=_synthetic_reviews(), out=printed.append) == 0
     idea = ideas.load_state(folder)[22]
     assert idea.status == "tested" and idea.sent == ["draft", "verdict"]
-    assert idea.verdict.startswith("Review tone leads sales (2 of 2 halves)")
+    assert idea.verdict.startswith("Review tone led sales (2 of 2 halves)")
     assert "data stops 2023-09" in idea.verdict
     assert (folder / "idea-22-plan-1.png").stat().st_size > 1000
     assert [m for m, _ in post.calls[-2:]] == ["sendPhoto", "sendMessage"]
@@ -304,7 +304,7 @@ def test_no_signal_in_the_data_means_no_lead():
                                                    for b in brands},
                                         loaders["price_loader"]([b.ticker for b in brands] + ["SPY"]),
                                         brands)
-    assert review_tone.verdict(panel, brands).startswith("Review tone does not reliably lead sales")
+    assert review_tone.verdict(panel, brands).startswith("Review tone did not reliably lead sales")
 
 
 def test_signal_vote_needs_two_of_three():

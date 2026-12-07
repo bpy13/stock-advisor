@@ -4,8 +4,8 @@ Round 13, Task 1.2. One test per item of the audit `docs/research/2026-12-07-wha
 that shows a recommendation or forecast ("row N" below is that document's table row). Each test
 renders its surface on synthetic data (no network, no real store) and passes when the signal
 behind the item is in `stock_advisor.proven.PROVEN_SIGNALS` or the unproven word stands next to
-it. Items the audit found to sound proven while they are not are strict expected failures: a
-wording fix turns them green, and pytest then asks for the mark to be removed.
+it. Round 14, Task 1.1 made the audit's wording changes (its List 2), so no expected failure is
+left; a new gap gets `xfail_row` until its wording is fixed.
 """
 
 from datetime import datetime, timezone
@@ -24,7 +24,7 @@ from stock_advisor.bench import ledger
 from stock_advisor.news import digest, notify
 from stock_advisor.news.analysis import EventAnalysis, HorizonForecast, TargetOutlook
 from stock_advisor.news_cli import format_outlook
-from stock_advisor.proven import PROVEN_SIGNALS, UNPROVEN_WORD
+from stock_advisor.proven import NOT_FIVE_GATES, PROVEN_SIGNALS, UNPROVEN_WORD
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 AUDIT = "docs/research/2026-12-07-what-the-tool-shows.md"
@@ -83,12 +83,12 @@ def _outlook(target: str, move: float = 0.018, proven: bool = False) -> TargetOu
                          has_prediction=True, window_text="exit within 1-3 days")
 
 
-def _event(*targets: str) -> EventAnalysis:
+def _event(*targets: str, proven: bool = False) -> EventAnalysis:
     return EventAnalysis(
         event_id="e1", started_at=datetime(2026, 12, 7, 2, 0, tzinfo=timezone.utc),
         category="war_conflict", title="Synthetic headline", link="https://x/1", severe=True,
         n_items=3, n_sources=2, sources=["guardian", "yahoo"],
-        outlooks={t: _outlook(t) for t in targets})
+        outlooks={t: _outlook(t, proven=proven) for t in targets})
 
 
 class _FakeNewsAnalyzer:
@@ -110,7 +110,6 @@ def report_data(monkeypatch):
 # ---- command-line report (stock_advisor.cli -> report.format_report) ----------------------------
 
 
-@xfail_row("row 1", "BUY/HOLD/SELL come from rule_zscore (failed gate 2) with no unproven mark")
 def test_report_labels_are_marked_unproven(report_data):
     text = report_module.format_report(report_module.generate_report(["AAPL", "MSFT"], include_news=False))
     assert "BUY" in text and "SELL" in text
@@ -126,18 +125,37 @@ def test_report_unproven_news_cell_says_so(report_data):
     assert _honest(NEWS_MODEL, cell)
 
 
-@xfail_row("row 6", "'(proven: add)' and 'News: proven add prediction' rest on the news model's "
-                    "|t| >= 2 test, not the five gates (dormant: results.json has no proven row)")
 def test_report_news_step_never_says_proven(report_data):
     result = report_module.generate_report(
         ["AAPL", "MSFT"], news_analyzer=_FakeNewsAnalyzer({"MSFT": _outlook("MSFT", 0.03, proven=True)}))
     assert result.loc["MSFT", "recommendation"] == "HOLD"  # stepped up from SELL by the news step
     text = report_module.format_report(result)
     assert NEWS_MODEL in PROVEN_SIGNALS or not _claims_proven(text)
+    assert NOT_FIVE_GATES in result.loc["MSFT", "news"] and NOT_FIVE_GATES in result.loc["MSFT", "rationale"]
 
 
-@xfail_row("section 'A statement the milestone requires'",
-           "the report never says the watchlist holds today's index members only")
+# Values the report showed before round 14's wording change, on the input of the test above.
+REPORT_VALUES = [
+    {"symbol": "AAPL", "current_price": 73.78, "ma_20": 142.25, "ma_50": 144.37, "ma_200": 146.56,
+     "pct_from_ma_200": -49.66, "zscore": -15.5, "percentile_rank": 0.4, "raw_signal": "BUY",
+     "recommendation": "BUY", "shares_held": 0.0, "portfolio_weight": 0.0},
+    {"symbol": "MSFT", "current_price": 597.01, "ma_20": 310.87, "ma_50": 301.83, "ma_200": 299.19,
+     "pct_from_ma_200": 99.54, "zscore": 15.78, "percentile_rank": 100.0, "raw_signal": "SELL",
+     "recommendation": "HOLD", "shares_held": 0.0, "portfolio_weight": 0.0},
+]
+
+
+def test_wording_change_keeps_every_report_value(report_data):
+    # Round 14 changed words only: the same synthetic input gives the same symbols,
+    # recommendations, raw signals and numbers as before (captured from the old code).
+    result = report_module.generate_report(
+        ["AAPL", "MSFT"], news_analyzer=_FakeNewsAnalyzer({"MSFT": _outlook("MSFT", 0.03, proven=True)}))
+    assert result[list(REPORT_VALUES[0])[1:]].reset_index().to_dict("records") == REPORT_VALUES
+    text = report_module.format_report(result)
+    table = text.split("\n\n")[0]
+    assert "BUY" in table and "HOLD" in table and "73.78" in table and "597.01" in table
+
+
 def test_report_states_the_watchlist_flatters_the_past(report_data):
     text = report_module.format_report(report_module.generate_report(["AAPL", "MSFT"], include_news=False))
     assert "index members" in text.lower()
@@ -159,6 +177,7 @@ class _FakeStore:
 
 class _FakeDashboardAnalyzer:
     history_events = 5
+    proven = False  # True: the news model's own test passed (its flag set on every forecast)
 
     def __init__(self, store, targets, price_loader=None):
         pass
@@ -167,7 +186,11 @@ class _FakeDashboardAnalyzer:
         pass
 
     def analyze_recent(self, hours, limit=10):
-        return [_event("^HSI", "AAPL")]
+        return [_event("^HSI", "AAPL", proven=self.proven)]
+
+
+class _PassedDashboardAnalyzer(_FakeDashboardAnalyzer):
+    proven = True
 
 
 def _texts(node):
@@ -193,8 +216,8 @@ def _section(node, start: str, end: str | None) -> str:
     return "\n".join(out)
 
 
-@pytest.fixture(scope="module")
-def dashboard():
+def _run_dashboard(analyzer):
+    """The dashboard rendered once on synthetic data, with `analyzer` as the news model."""
     import stock_advisor.news.settings as news_settings
 
     with pytest.MonkeyPatch.context() as mp:
@@ -216,7 +239,7 @@ def dashboard():
         mp.setattr("stock_advisor.news.collect.holdings_symbols", lambda *a, **k: ["AAPL"])
         mp.setattr("stock_advisor.news.analysis.alert_targets", lambda holdings: ["^HSI", *holdings])
         mp.setattr("stock_advisor.news.analysis.open_store", lambda path=None: _FakeStore())
-        mp.setattr("stock_advisor.news.analysis.NewsAnalyzer", _FakeDashboardAnalyzer)
+        mp.setattr("stock_advisor.news.analysis.NewsAnalyzer", analyzer)
         mp.setattr("stock_advisor.news_backtest_cli.load_results", lambda *a, **k: SimpleNamespace(data={}))
         st.cache_data.clear()
         at = AppTest.from_file(APP, default_timeout=120)
@@ -226,27 +249,32 @@ def dashboard():
         st.cache_data.clear()
 
 
+@pytest.fixture(scope="module")
+def dashboard():
+    yield from _run_dashboard(_FakeDashboardAnalyzer)
+
+
+@pytest.fixture(scope="module")
+def dashboard_news_passed():
+    yield from _run_dashboard(_PassedDashboardAnalyzer)
+
+
 def _tab(at, label):
     return next(t for t in at.tabs if t.label == label)
 
 
-@xfail_row("row 7", "the Report table's raw_signal and recommendation columns carry no unproven mark")
 def test_dashboard_report_table_is_marked_unproven(dashboard):
-    tab = _tab(dashboard, "Report")
-    table = tab.dataframe[0].value
-    assert {"raw_signal", "recommendation"} <= set(table.columns)
-    shown = _section(tab, "Report", "Price trend") + " ".join(table.columns)
+    # row 7: the caption under the Report heading says where BUY/HOLD/SELL come from
+    shown = _section(_tab(dashboard, "Report"), "Report", "Price trend")
+    assert "z-score price rule" in shown and "failed its test" in shown
     assert _honest(PRICE_RULE, shown)
 
 
-@xfail_row("row 8", "the 'Recommendation' card shows BUY/HOLD/SELL in large type with no unproven mark")
 def test_dashboard_recommendation_card_is_marked_unproven(dashboard):
     card = next(m for m in _tab(dashboard, "Report").metric if m.value in ("BUY", "HOLD", "SELL"))
     assert _honest(PRICE_RULE, f"{card.label} {card.proto.help}")
 
 
-@xfail_row("row 10", "'Current signal per symbol, per method' shows BUY/SELL/HOLD per method, "
-                     "none passed the five gates, with no unproven mark")
 def test_dashboard_signal_per_method_is_marked_unproven(dashboard):
     tab = _tab(dashboard, "Report")
     table = tab.dataframe[1].value
@@ -255,16 +283,12 @@ def test_dashboard_signal_per_method_is_marked_unproven(dashboard):
     assert _honest(DASHBOARD_METHODS, shown)
 
 
-@xfail_row("row 11", "good_indicator True reads as an edge; its bar is |t| >= 2 on overlapping "
-                     "windows, not the five gates")
 def test_dashboard_good_indicator_is_marked_unproven(dashboard):
     tab = _tab(dashboard, "Report")
     assert "good_indicator" in tab.dataframe[2].value.columns
     assert _honest(DASHBOARD_METHODS, _section(tab, "Backtested historical edge", None))
 
 
-@xfail_row("section 'A statement the milestone requires'",
-           "the dashboard never says the watchlist holds today's index members only")
 def test_dashboard_states_the_watchlist_flatters_the_past(dashboard):
     assert "index members" in _section(_tab(dashboard, "Report"), "Report", None).lower()
 
@@ -280,6 +304,19 @@ def test_dashboard_predicted_moves_are_marked_unproven(dashboard):
     assert NEWS_MODEL in PROVEN_SIGNALS or not _claims_proven(_section(tab, "Recent news events", None))
 
 
+def test_dashboard_predicted_moves_never_say_proven_when_news_test_passed(dashboard_news_passed):
+    # row 14 with the news model's |t| >= 2 flag set: the screen says the news backtest passed,
+    # not the five gates, and never "proven"
+    tab = _tab(dashboard_news_passed, "News")
+    moves = next(d.value for d in tab.dataframe if "Predicted" in d.value.columns)
+    assert len(moves) == 6
+    assert all(NOT_FIVE_GATES in status for status in moves["Status"])
+    shown = _section(tab, "Predicted moves", None)
+    assert NOT_FIVE_GATES in shown
+    assert NEWS_MODEL in PROVEN_SIGNALS or not _claims_proven(
+        _section(tab, "Recent news events", None) + " ".join(moves["Status"]))
+
+
 # ---- Telegram alert, news command line and the 11:00 digest -------------------------------------
 
 
@@ -292,6 +329,26 @@ def test_alert_forecasts_and_action_are_marked_unproven():
     assert len(actions) == 2
     assert all(_honest(NEWS_MODEL, line) for line in actions)
     assert NEWS_MODEL in PROVEN_SIGNALS or not _claims_proven(text)
+
+
+def test_alert_never_says_proven_when_news_test_passed():
+    # row 19 with the news model's flag set: no "⚠ unproven" applies, so the first line and
+    # each action say the news backtest passed, not the five gates
+    text = notify.format_alert(_event("^HSI", "AAPL", proven=True), targets=["^HSI", "AAPL"])
+    lines = text.splitlines()
+    assert NOT_FIVE_GATES in lines[0]
+    actions = [line for line in lines if "action:" in line]
+    assert len(actions) == 2 and all(NOT_FIVE_GATES in line for line in actions)
+    assert NEWS_MODEL in PROVEN_SIGNALS or not _claims_proven(text)
+
+
+def test_news_cli_never_says_proven_when_news_test_passed():
+    # row 21 with the news model's flag set: every forecast cell and the action line
+    lines = format_outlook(_outlook("AAPL", proven=True))
+    cells = lines[0].split("|")
+    assert len(cells) == 3 and all(NOT_FIVE_GATES in cell for cell in cells)
+    assert NOT_FIVE_GATES in lines[1]
+    assert NEWS_MODEL in PROVEN_SIGNALS or not _claims_proven(" ".join(lines))
 
 
 def test_news_cli_forecasts_and_action_are_marked_unproven():
@@ -345,25 +402,22 @@ def _v_dips(days: int = 1600, seed: int = 0) -> pd.Series:
     return pd.Series(100 * np.cumprod(1 + drift + noise), index=pd.bdate_range("2015-01-01", periods=days))
 
 
-@xfail_row("row 23", "'beats buy-and-hold' rests on one backtest of one instrument, never in the ledger")
 def test_ideas_price_rule_verdict_is_marked_unproven():
     plan = ideas.Plan(name="200-day rule", claim="", data="", test="", baseline="", kind="price_rule",
                       module="rule_backtest", cost_usd=0, rule="price_vs_ma", instrument="SPY",
                       average="sma", window=200, fast=0, slow=0, entry="", exit="",
                       instruments=[], brands=[])
     text = ideas.verdict_text(plan, rule_backtest.backtest(_cycles(), window=200, kind="sma"))
-    assert text.startswith("200-day rule on SPY: beats buy-and-hold (2 of 2 halves)")
+    assert text.startswith("200-day rule on SPY: beat buy-and-hold in this one backtest (2 of 2 halves)")
     assert _honest(IDEAS["price_rule"], text)
 
 
-@xfail_row("row 24", "'beats the single trend rule' rests on one backtest per instrument, never in the ledger")
 def test_ideas_layered_vote_verdict_is_marked_unproven():
     text, _ = signal_vote.run(["SPY", "QQQ"], lambda s: _v_dips(seed=len(s)))
-    assert "beats the single trend rule in both halves on 2 of 2 instruments" in text
+    assert "beat the single trend rule in this backtest in both halves on 2 of 2 instruments" in text
     assert _honest(IDEAS["signal_vote"], text)
 
 
-@xfail_row("row 25", "'leads sales' rests on one sample's rank correlations, never in the ledger")
 def test_ideas_review_tone_verdict_is_marked_unproven():
     rng = np.random.default_rng(3)
     brands = [review_tone.Brand(f"Brand{k}", f"BR{k}", [f"Brand{k}"], "Clothing") for k in range(4)]
@@ -372,5 +426,5 @@ def test_ideas_review_tone_verdict_is_marked_unproven():
                          columns=["tone_change", "growth_change_next", "excess_next", "excess_now"])
     panel["growth_change_next"] = panel["tone_change"] + rng.normal(0, 0.3, len(periods))
     text = review_tone.verdict(panel, brands)
-    assert text.startswith("Review tone leads sales (2 of 2 halves)")
+    assert text.startswith("Review tone led sales (2 of 2 halves)")
     assert _honest(IDEAS["review_tone"], text)

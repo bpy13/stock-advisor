@@ -165,7 +165,7 @@ def test_proven_news_drop_never_steps_toward_sell(monkeypatch):
     analyzer = _FakeAnalyzer({"AAPL": _outlook(-0.021, "hold", True)})
     result = _report(monkeypatch, news_analyzer=analyzer)
 
-    assert result.loc["AAPL", "news"] == "war_conflict: \u22122.1% 1d (proven: hold)"
+    assert result.loc["AAPL", "news"] == "war_conflict: \u22122.1% 1d (news backtest passed: hold; not the five gates)"
     assert result.loc["AAPL", "recommendation"] == "BUY"  # not stepped down (2026-12-05)
     assert "News:" not in result.loc["AAPL", "rationale"]
 

@@ -312,7 +312,9 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **The stored universe is the in-sample one** (round 12 Task 1.1): it was rebuilt with `load_universe.py --no-download --until 2024-12-01`, so no bar from 2024-12-01 on is in `bars.parquet`, and the suspect flag and gap check read none (`report.json` records `until`). A hold-out test must rebuild it without `--until`. A plain run without `--no-download` asks Alpaca for every symbol not yet answered (WRK and the other old tickers among them).
 
 ## Honest-label tests (round 13 Task 1.2, 2026-12-07)
-- **`tests/test_honest_labels.py` holds 11 strict expected failures**, one per audit row that sounds proven but is not. A wording fix makes its test pass, and strict mode then fails it: remove that test's `xfail_row` mark in the same commit. Run with `--runxfail` to see why each still fails.
+- **`tests/test_honest_labels.py` holds no expected failure since round 14 Task 1.1** (the audit's wording changes). A new gap gets a strict `xfail_row` mark; its wording fix makes strict mode fail it, so remove the mark in the same commit.
+- **The running dashboard and watcher show the new wording only after a restart** (round 14 Task 1.1 changed texts in `app.py`, `report.py`, `news/notify.py`; no service was restarted). Restart with `svc.ps1 restart -Project stock -Service dashboard` (or `watcher`).
+- **Never write "proven" alone on a surface**: the tests count any "proven" ("not proven" too) as a claim. Write `UNPROVEN_WORD`, `NEWS_TEST_PASSED` or `NOT_FIVE_GATES` from `stock_advisor/proven.py`.
 - One dashboard render (AppTest) takes about 70 s; the six dashboard tests share it.
 
 ## Deflation by tries (round 9 review, call 4)

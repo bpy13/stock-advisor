@@ -353,9 +353,11 @@ a limit, and their wrapper scripts restart them. Set the limit in GB with
 - **`⚠ unproven`**: the backtest has not shown, on held-out later years, that this target and
   horizon beats chance. Treat the number as a note, not a signal. It never changes the
   price-based recommendation.
-- **Proven rule**: a target and horizon is proven when it has at least 30 out-of-sample events
+- **`news backtest passed; not the five gates`**: a target and horizon passes the news
+  backtest when it has at least 30 out-of-sample events
   on at least 250 distinct trading days (events on one day share one market move), an
-  absolute Welch t-stat of at least 2 and a hit rate above 50%. A proven "add"
+  absolute Welch t-stat of at least 2 and a hit rate above 50%. This test is far weaker than
+  the signals bench's five gates, so the screen never calls it proven. An "add" that passed it
   moves the price-based recommendation one step up (never toward SELL) (default awaiting your confirmation, see
   `docs/decisions.md`).
 - **Action**: predicted 1-day move at or above +1.5% says add; otherwise hold. A predicted drop

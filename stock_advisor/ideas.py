@@ -45,6 +45,7 @@ import pandas as pd
 from stock_advisor import rule_backtest
 from stock_advisor.news.settings import get_setting
 from stock_advisor.news.sources.research_inbox import PROJECT_TAG, USABLE_STATUS, items_path
+from stock_advisor.proven import BENCH_UNTESTED
 
 log = logging.getLogger(__name__)
 
@@ -462,10 +463,10 @@ def verdict_text(rule: Plan, bt: pd.DataFrame) -> str:
     whole_r, whole_h = metrics_pair(bt)
     beats = whole_r["yearly"] > whole_h["yearly"]
     head = (f"{rule.name} on {rule.instrument}: "
-            f"{'beats' if beats else 'does not beat'} buy-and-hold "
+            f"{'beat' if beats else 'did not beat'} buy-and-hold in this one backtest "
             f"({wins} of 2 halves); {whole_r['trades']} trades, "
             f"in the market {_pct(whole_r['in_market'])} of days.")
-    return "\n".join([head, *rows, "Costs 0.1% a trade; cash earns nothing."])
+    return "\n".join([head, *rows, f"Costs 0.1% a trade; cash earns nothing. {BENCH_UNTESTED}"])
 
 
 def metrics_pair(part: pd.DataFrame) -> tuple[dict, dict]:

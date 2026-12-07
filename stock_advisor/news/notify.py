@@ -42,6 +42,7 @@ from tg_bot import Outbox, Telegram, http_transport
 from stock_advisor.config import NEWS_ACTION_THRESHOLD_PCT
 from stock_advisor.news import settings
 from stock_advisor.news.analysis import EventAnalysis, TargetOutlook, strong_targets
+from stock_advisor.proven import NEWS_TEST_PASSED, NOT_FIVE_GATES, UNPROVEN_WORD
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ def _forecast_cell(forecast) -> str:
 
 def _outlook_lines(outlook: TargetOutlook) -> List[str]:
     cells = " | ".join(_forecast_cell(f) for f in outlook.forecasts.values())
-    flag = "" if outlook.action_proven else " (unproven)"
+    flag = f" ({NEWS_TEST_PASSED}; {NOT_FIVE_GATES})" if outlook.action_proven else f" ({UNPROVEN_WORD})"
     return [f"{outlook.target}: {cells}",
             f"  action: {outlook.action}{flag}; window: {outlook.window_text}"]
 
@@ -90,7 +91,9 @@ def format_alert(analysis: EventAnalysis, targets: Optional[Sequence[str]] = Non
 
     head = []
     if unproven:
-        head.append("⚠ unproven")  # warning sign
+        head.append(f"⚠ {UNPROVEN_WORD}")  # warning sign
+    elif outlooks:
+        head.append(f"⚠ {NEWS_TEST_PASSED}; {NOT_FIVE_GATES}")
     head.append(f"{analysis.category or 'uncategorized'} - severe event")
     head.append(analysis.title)
     if analysis.link:
@@ -102,11 +105,14 @@ def format_alert(analysis: EventAnalysis, targets: Optional[Sequence[str]] = Non
     for outlook in outlooks:
         blocks.append("\n".join(_outlook_lines(outlook)))
 
+    more = "\n\n(more targets not shown)"
     text = "\n".join(head)
-    for block in blocks:
+    for i, block in enumerate(blocks):
         candidate = text + "\n\n" + block
-        if len(candidate) > MAX_MESSAGE_CHARS:
-            text += "\n\n(more targets not shown)"
+        # Leave room for the note whenever more blocks follow, so the cut never eats it.
+        room = MAX_MESSAGE_CHARS - (len(more) if i < len(blocks) - 1 else 0)
+        if len(candidate) > room:
+            text += more
             break
         text = candidate
     return text[:MAX_MESSAGE_CHARS]

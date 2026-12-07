@@ -33,6 +33,8 @@ from typing import Callable, Iterable, Optional
 import numpy as np
 import pandas as pd
 
+from stock_advisor.proven import BENCH_UNTESTED
+
 log = logging.getLogger(__name__)
 
 HF_BASE = "https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw/"
@@ -299,13 +301,14 @@ def verdict(panel: pd.DataFrame, brands: list[Brand]) -> str:
         lines += [f"{label} {span}", "  " + _fmt("tone vs next-quarter sales growth change", *s),
                   "  " + _fmt("tone vs next-quarter return over SPY", *r)]
     base = rank_corr(panel["excess_now"], panel["excess_next"])
-    head = (f"Review tone {'leads' if sales_hits == 2 else 'does not reliably lead'} sales "
-            f"({sales_hits} of 2 halves) and {'leads' if ret_hits == 2 else 'does not reliably lead'} "
-            f"returns ({ret_hits} of 2 halves).")
+    head = (f"Review tone {'led' if sales_hits == 2 else 'did not reliably lead'} sales "
+            f"({sales_hits} of 2 halves) and {'led' if ret_hits == 2 else 'did not reliably lead'} "
+            f"returns ({ret_hits} of 2 halves) in this sample.")
     return "\n".join([head, *lines, "Baseline: " + _fmt("last quarter's return vs next", *base),
                       f"Brands (chosen by the draft: listed companies sold heavily on Amazon, one ticker "
-                      f"each): {names}. A tone rise counts as positive; 'leads' needs p<0.05 "
-                      f"in both halves. Reviews: Amazon Reviews 2023, data stops {DATA_ENDS}."])
+                      f"each): {names}. A tone rise counts as positive; 'led' needs p<0.05 "
+                      f"in both halves. Reviews: Amazon Reviews 2023, data stops {DATA_ENDS}. "
+                      f"{BENCH_UNTESTED}"])
 
 
 def run(brands: list[Brand], picture: Path, cache_dir: Path,

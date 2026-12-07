@@ -33,6 +33,7 @@ from stock_advisor.config import normalize_target
 from stock_advisor.news import analysis as A
 from stock_advisor.news.analysis import EventAnalysis, NewsAnalyzer
 from stock_advisor.news.settings import DEFAULT_DB_PATH
+from stock_advisor.proven import NEWS_TEST_PASSED, NOT_FIVE_GATES, UNPROVEN_WORD
 
 logger = logging.getLogger(__name__)
 
@@ -64,13 +65,13 @@ def format_forecast(forecast: A.HorizonForecast) -> str:
         return f"{forecast.horizon} n/a"
     text = (f"{forecast.horizon} {fmt_pct(forecast.predicted)} "
             f"(80% range {fmt_pct(forecast.low)} to {fmt_pct(forecast.high)})")
-    return text if forecast.proven else f"{text} ⚠ unproven"
+    return f"{text} ({NEWS_TEST_PASSED}; {NOT_FIVE_GATES})" if forecast.proven else f"{text} ⚠ {UNPROVEN_WORD}"
 
 
 def format_outlook(outlook: A.TargetOutlook) -> List[str]:
     cells = " | ".join(format_forecast(f) for f in outlook.forecasts.values())
     if outlook.has_prediction:
-        flag = "" if outlook.action_proven else " ⚠ unproven"
+        flag = f" ({NEWS_TEST_PASSED}; {NOT_FIVE_GATES})" if outlook.action_proven else f" ⚠ {UNPROVEN_WORD}"
         action = f"action: {outlook.action}{flag}"
     else:
         action = "action: hold (no prediction yet)"
