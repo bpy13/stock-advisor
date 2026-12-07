@@ -257,3 +257,6 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 ## Hourly news study (round 6 Task 1.3, 2026-12-07)
 - **Most NYT story times are not real times of day**: of 20,082 NYT stories marked with a time (three news kinds, before 2024-12-01), 65% sit exactly on the hour and 62% at 05:00 UTC, midnight in New York. The store marks them `exact`. In the hourly study (`bench/news_hourly.py`) they enter at that morning's first bar, the same open a daily test uses. `news_hourly plan --dry` prints the share per source.
 - The store holds no hourly bars of ^HSI or ^GSPC (Yahoo's 60m history starts late 2024), so the hourly study's benchmark is the mean of the market's other stocks.
+
+## Editing files by script (2026-12-07)
+- **A PowerShell rewrite can empty a file.** `[IO.File]::WriteAllText(path, $null)` writes 0 bytes without an error; it happened when an `IndexOf` search with a `\n` pattern missed (`signals.py` is CRLF) and the later steps failed. Use the Edit tool; restore with `git checkout -- <file>`.

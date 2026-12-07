@@ -45,6 +45,9 @@ class Signal:
     # only stocks scored above 0 (and shorts only those below 0), never filler from the rest.
     # Set by hand, never inferred from the scores: a 0/1 rule on every stock is not an event.
     event: bool = False
+    # Banded holding (round 6 Task 1.2): variant -> exit mark. Gate 3 keeps a stock it holds
+    # until its rank leaves this top fraction; a variant not named here has no exit mark.
+    exits: Dict[str, float] = field(default_factory=dict)
 
 
 REGISTRY: Dict[str, Signal] = {}
@@ -55,6 +58,8 @@ def register(signal: Signal) -> Signal:
         raise ValueError(f"signal {signal.name!r} is already registered")
     if not signal.variants:
         raise ValueError(f"signal {signal.name!r} has no variants")
+    if set(signal.exits) - set(signal.variants) or not all(0 < m <= 1 for m in signal.exits.values()):
+        raise ValueError(f"signal {signal.name!r}: exit marks need known variants and values in (0, 1]")
     REGISTRY[signal.name] = signal
     return signal
 
@@ -689,4 +694,28 @@ register(Signal(
     reason="a stock near its one-year high tends to keep rising, as investors anchor on the high "
            "(the 52-week-high effect); published source: George and Hwang 2004, 'The 52-week "
            "high and momentum investing', Journal of Finance 59(5)",
+))
+
+
+# --- Round 6 (plan 2026-12-07 round 6, Task 1.2) ---------------------------------------------
+# The base scores with banded holding: gate 3 buys as before and sells only when the rank
+# leaves the exit mark's top fraction. The long-short version is not built for banded rows.
+
+BANDED_REASON = (
+    "these scores rank stocks strongly at one week (t 5 to 7.7 in rounds 1 and 3) and lose only "
+    "to trading costs; selling only when the rank falls far cuts the number of trades; published "
+    "source: Novy-Marx and Velikov 2016, 'A taxonomy of anomalies and their trading costs', Review "
+    "of Financial Studies 29(1), where a buy/hold spread is the most effective of the cost cuts "
+    "they test")
+BAND_EXITS = {"exit30": 0.3, "exit50": 0.5}
+
+register(Signal(
+    name="reversal_band", family="reversal",
+    variants={v: _column("ret_5d", -1.0) for v in BAND_EXITS}, exits=dict(BAND_EXITS),
+    reason=BANDED_REASON,
+))
+register(Signal(
+    name="peer_lag_band", family="links",
+    variants={v: _peer_lag(10) for v in BAND_EXITS}, exits=dict(BAND_EXITS),
+    reason=BANDED_REASON,
 ))

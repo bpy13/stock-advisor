@@ -178,6 +178,59 @@ def test_dense_signal_returns_are_unchanged_by_the_event_rule():
         r = gates.period_returns(panel, **kw)
         assert float(np.nansum(r)) == pytest.approx(total, abs=1e-12)
         assert r[7] == pytest.approx(seventh, abs=1e-12)
+        # No exit mark (round 6 Task 1.2) gives the same numbers.
+        assert np.array_equal(gates.period_returns(panel, exit_mark=None, **kw), r, equal_nan=True)
+
+
+# --- Banded holding (round 6 Task 1.2) -----------------------------------------------------------
+
+def test_exit_mark_holds_a_slipping_stock_and_sells_one_in_the_bottom_half():
+    # 20 stocks, top 10% = 2 names. Period 0 buys stocks 0 and 1. In period 1 stock 0 slips to
+    # rank 5 (inside the top 30%) and stock 1 falls to rank 15 (bottom half); 2 and 3 lead.
+    n = 20
+    fwd = np.random.default_rng(4).normal(0, 0.03, (2, n))
+    score = np.array([np.arange(n, 0, -1.0), np.arange(n, 0, -1.0)])
+    score[1, [2, 3, 4, 5]] = [100, 99, 98, 97]
+    score[1, 0], score[1, 1] = 96.5, -50  # rank 5 of 20, rank 20 of 20
+    panel = gates.Panel(np.arange(2), np.array([f"s{i}" for i in range(n)]), np.array(["HK"] * n), score, fwd)
+    buy, sell = gates.default_cost_pct("HK", "buy"), gates.default_cost_pct("HK", "sell")
+    net = gates.period_returns(panel, 0.1, exit_mark=0.3)
+    assert net[0] == pytest.approx(gates.period_returns(panel, 0.1)[0])
+    held = [2, 3, 0]  # the new top 2 plus stock 0, still in the top 30%; stock 1 is sold
+    assert net[1] == pytest.approx(fwd[1, held].mean() - fwd[1].mean() - (2 * buy / 3 + sell / 2) / 100)
+    # With the exit at the top half, stock 0 stays too; with no exit mark it is sold.
+    assert gates.period_returns(panel, 0.1, exit_mark=0.5)[1] == pytest.approx(net[1])
+    plain = gates.period_returns(panel, 0.1)[1]
+    assert plain == pytest.approx(fwd[1, [2, 3]].mean() - fwd[1].mean() - (buy + sell) / 100)
+
+
+def test_exit_mark_cuts_turnover_on_a_noisy_score():
+    rng = np.random.default_rng(11)
+    base = rng.standard_normal(40)
+    score = base + rng.standard_normal((80, 40))  # a fixed ranking under heavy noise
+    panel = gates.Panel(np.arange(80), np.array([f"s{i}" for i in range(40)]), np.array(["US"] * 40),
+                        score, rng.normal(0, 0.03, (80, 40)))
+    _, plain, _ = gates.cost_facts(panel, 0.1, None)
+    _, band30, _ = gates.cost_facts(panel, 0.1, None, exit_mark=0.3)
+    _, band50, _ = gates.cost_facts(panel, 0.1, None, exit_mark=0.5)
+    assert band50 < band30 < plain
+
+
+def test_exit_mark_is_never_below_the_top_fraction():
+    panel = noise_panel()
+    plain = gates.period_returns(panel, 0.3)
+    assert np.array_equal(gates.period_returns(panel, 0.3, exit_mark=0.1), plain, equal_nan=True)
+    assert np.array_equal(gates.period_returns(panel, 0.3, exit_mark=0.3), plain, equal_nan=True)
+    assert not np.array_equal(gates.period_returns(panel, 0.1, exit_mark=0.3), gates.period_returns(panel, 0.1),
+                              equal_nan=True)
+
+
+def test_gate3_names_the_exit_mark_of_a_banded_variant(table, led, tmp_path):
+    sig = Signal(name="banded", family="synthetic", variants={"a": _planted(0.8, 1)}, exits={"a": 0.5})
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    row3 = next(r for r in result.rows if r.gate == 3)
+    assert "exit when out of the top 50%" in row3.check
 
 
 def test_purged_splits_do_not_overlap_and_purge_around_test_blocks():

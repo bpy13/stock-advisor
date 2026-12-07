@@ -437,6 +437,18 @@ def test_peers_stay_in_their_own_market():
         assert all(market[p] == row.market for p in row.peers)
 
 
+def test_round_6_banded_signals_reuse_the_base_scores():
+    t = synthetic_table(n_symbols=6, start="2019-01-01", end="2020-06-30", seed=5)
+    for name, family, base, base_variant in (("reversal_band", "reversal", "reversal", "1w"),
+                                             ("peer_lag_band", "links", "peer_lag", "top10")):
+        signal = REGISTRY[name]
+        assert signal.family == family and not signal.pairs and signal.reason
+        assert signal.exits == {"exit30": 0.3, "exit50": 0.5}
+        expected = REGISTRY[base].variants[base_variant](t, "5d")
+        for fn in signal.variants.values():
+            assert np.allclose(fn(t, "5d"), expected, equal_nan=True)
+
+
 def test_round_5_slow_signals_score_stocks_only():
     from stock_advisor.bench import table as tb
     t = tb.add_beta(synthetic_table(n_symbols=6, start="2019-01-01", end="2020-06-30", seed=5)
