@@ -26,9 +26,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   `C:\Users\brian\.stock-lead\answers\stock-s<slot>.txt`.
 - **Round 4 is done (06:50), a bug fix only** (`docs/plans/2026-12-07-round-4.md`): gate 3
   held stocks with no filing for `filing_8k` (99.4% of slots). Fixed (a `Signal.event` flag)
-  and L0035 rerun, no new try: it still fails gate 3, Sharpe -1.96 a year after costs
-  (deflated 0.000; first run 0.30, the wrong basket). Checked by me in the ledger; report
-  `docs/study-results/2026-12-07-round-4-filing-rerun.md`.
+  and L0035 rerun, no new try: it still fails gate 3, Sharpe -1.96 a year after costs.
 - **Ledger (counted by me 06:00):** 217 rows, 0 passed, 177 failed, 40 skipped.
 - **Open with Brian (inbox, both mine, both with my default in use):**
   1. The overfitting check (default a: best variant against three noise variants, 5% kept).
