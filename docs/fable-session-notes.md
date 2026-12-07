@@ -29,9 +29,11 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   dashboard and report, the method table, three ideas verdicts, a dormant "(proven: add)");
   no survivor statement. Tests: 6 pass, 11 strict expected failures. I was wrong to say
   the dashboard already marked its rule unproven.
-- **Round 14 is live (8 Dec 00:40)**, `docs/plans/2026-12-08-round-14.md`, 3 tasks: the
-  audit's List 2 wording changes, words only, labels and "add" kept; a ledger note on
-  L0252, L0253. When it lands: tell the Orchestrator the dashboard needs a restart.
+- **Round 14 done (8 Dec):** the audit's wording changes are on main, words only (review:
+  no value, rule or alert condition changed). The dashboard and watcher show them only
+  after a restart: the Orchestrator asked Brian; never restart them myself.
+- **Round 15 is live (8 Dec 01:15)**, `docs/plans/2026-12-08-round-15.md`, 1 task: the news
+  backtest table's `proven` column and the Report tab's method sentence. No plan after it.
 - Ledger (counted by me 18:30):
   255 rows, 0 passed, 215 failed, 40 skipped (21:40).
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
