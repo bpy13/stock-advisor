@@ -13,8 +13,9 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 5 is live** (`docs/plans/2026-12-07-round-5.md`, 7 tasks): the overfitting check on
   the best variant against three noise variants (card 1, option a); break-even cost in every
   gate 3 report (card 2, option a, strict cost kept); 12 slow rows at 20 and 60 sessions
-  (`low_risk`, `near_high`, winners at 60, insider buying). No long-term reversal: today's
-  watchlist holds only survivors.
+  (`low_risk`, `near_high`, winners at 60, insider buying; rows L0218 to L0229). Tasks 1.1
+  and 1.3 done 15:23: new check passes equal variants 99 of 100, all-noise 2 of 100.
+  `timeseries.py` keeps the old check until the next index-timing plan (open-items).
 - **Waiter:** `repo\.claude\orchestrator\wait-event.ps1 -RuntimeDir C:\Users\brian\.stock-lead
   -Project stock -WakeAt "2026-12-13 19:00"` (requests Task R27; `scripts/lead_wait.ps1` is not
   used). It wakes on every worker event of this project (often twice for one task: the event
@@ -29,12 +30,12 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   (deflated 0.000; first run 0.30, the wrong basket). Checked by me in the ledger; report
   `docs/study-results/2026-12-07-round-4-filing-rerun.md`.
 - **Ledger (counted by me 06:00):** 217 rows, 0 passed, 177 failed, 40 skipped.
-- **Still waiting on data:** 1-hour news (Futu OpenD; Brian logs in 8 Dec), index changes.
 - **Open with Brian (inbox, both mine, both with my default in use):**
   1. The overfitting check (default a: best variant against three noise variants, 5% kept).
   2. Broker fees and trade size (default a: keep the strict setting; the account is
      Brian's choice, milestone 4, and it decides whether anything can pass).
-  Not mine but open: watcher restart (R9), live record start (R14), Futu OpenD.
+  Not mine but open: watcher restart (R9), live record start (R14), Futu OpenD (1-hour news
+  waits on it; Brian logs in 8 Dec).
 - **Weekly report** due Sunday 13 Dec, `docs/reports/2026-12-13.md`.
 
 ## For the weekly report (13 Dec)

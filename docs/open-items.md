@@ -185,4 +185,5 @@ Round 2's four review calls were fixed in round 3 (Task 1.1). Still standing, wi
 - **A story minutes before the open counts as tradable at that open** (28 events within 10 minutes). Left; a 1-hour test must add a delay.
 - **`peer_lag` peers may include funds.** Left; the rows fail on cost by a wide margin. A later links test excludes funds.
 - **The broker and trade-size study looked at three cost settings.** If Brian picks one (`docs/inbox.md`), the reruns under it are counted as new tries.
+- **The index-timing runner (`bench/timeseries.py`) still uses the old overfitting check** (round 5 Task 1.1 changed the stock-ranking gate only). Stock lead's call, 2026-12-07: no task now, since round 5 has no index-timing row and no earlier one came near gate 4; the plan of the next index-timing test changes it first.
 - Nits: `bench_round.py --rerun` without `--cap-from` judges reruns as new rows silently; `study_cost_by_size.py` loads the hold-out before cutting (no hold-out number reaches its output).
