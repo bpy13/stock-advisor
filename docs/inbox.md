@@ -37,6 +37,8 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - In use since 2026-12-07 (stock lead): option (a) is the working default from round 5 on (`docs/plans/2026-12-07-round-5.md`, Task 1.1), after Brian's "stock lead should never stop for my answer". The card stays open; Brian may change it.
 - Changed 2026-12-07 (stock lead, after round 5's review): the first build of option (a) let any rarely-trading signal pass, with or without skill, because its noise versions traded every period and lost to costs. No signal had reached the check. Round 6 (`docs/plans/2026-12-07-round-6.md`, Task 1.1) repairs it: each test is checked against three copies of its own scores handed to other stocks at random, so the copies trade as often as the signal does; and each version of a signal is checked on its own numbers, not on its best sibling's.
 
+## Answered
+
 **Which broker's fees and which trade size should the signal tests assume?** (stock lead, round 3 Task 2.2, 2026-12-07)
 - What it is: every signal test subtracts the cost of buying and selling. Today the tests assume the dearer of your two brokers' fee tables on the smallest trade you allow, HK$10,000. That is the strictest setting, and it was my default, not your choice. Three rounds now show that this cost, not the signals' ranking power, is what stops every signal that gets that far.
 - Example: buying and then selling HK$10,000 of a Hong Kong stock costs 2.22% under the dearer fee table (Hang Seng Bank) and 0.52% under Futu's. At HK$50,000 Futu's cost is 0.28%. Of the 12 result lines that passed the ranking gate in rounds 1 to 3 (10 tests; two of them also in a version that sells short), none passes the money-after-costs gate at today's setting, none at Futu with HK$10,000, and 2 pass at Futu with HK$50,000 (`docs/study-results/2026-12-07-gate3-by-broker.md`).
@@ -44,8 +46,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) keep today's strict setting; the report states for each signal what it would need. Or (b) test with Futu's fees at HK$10,000 a trade. Or (c) test with Futu's fees at HK$50,000 a trade; this means you would place new trades through Futu at about that size. Or (d) give another broker and size.
 - Checked: the fee figures (from the tool's fee tables) and the 12-test table. Inferred: nothing. Not checked: whether the fee tables still match the brokers' current price lists.
 - In use since 2026-12-07 (stock lead): option (a), the strict setting, stays the working default; from round 5 on each report also states the cost at which the signal would break even. The card stays open; Brian may change it.
-
-## Answered
+- Brian (2026-12-07, relayed by the orchestrator; `docs/decisions.md`): Futu fees may be used; he has traded through Hang Seng only so far. His exact words hold account details and are kept out of this public repo. Stock lead: new tests from round 8 on judge the money gate at Futu's fees, and also for a small account that holds 1, 3 or 5 positions (`docs/plans/2026-12-07-round-8.md`, once published).
 
 **Which form should the Fable managing role take?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.

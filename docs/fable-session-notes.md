@@ -22,11 +22,14 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   Task 1.4 makes the overfitting check's noise copies respect listing dates.
 - **Rounds 1 to 6 are done.** Ledger (round 6 review's count): 239 rows, 0 passed, 199
   failed (185 at gate 2, 14 at gate 3), 40 skipped.
-- **Open with Brian (inbox, both mine, both with my default in use):**
-  1. The overfitting check (default a, repaired in round 6: a row's own scores against
-     three copies handed to other stocks; each variant judged on its own).
-  2. Broker fees and trade size (default a: the strict setting stays).
-  Not mine but open: watcher restart (R9), live record start (R14), Futu OpenD.
+- **Card 2 answered 17:39 (Brian, via the Orchestrator): Futu fees may be used.** His exact
+  words hold account details: never write them or any balance in a tracked file. **Next:
+  publish round 8 when round 7 Task 1.4 is done** (both edit `gates.py`). Draft in my
+  scratchpad (`2026-12-07-round-8.md`): gate 3 by broker, trade size and a fixed number of
+  positions; 8 rows (reversal and peer_lag, exit 50%: top group at Futu HK$10,000 a trade;
+  1, 3, 5 positions at HK$10,000, 3,333, 2,000 a trade); a small-trade cost table.
+- **Open with Brian (inbox):** card 1, the overfitting check, my default (a) in use,
+  repaired in round 6. Not mine: watcher restart (R9), live record (R14), Futu OpenD.
 - After each round's review: I draft the next round at the summary and publish it when
   the review ends (both may touch `gates.py`). When the health check releases a report
   task it strips the job ids: I add a "The jobs" note naming the run folders.
@@ -48,8 +51,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ## Owed by me
 - If Brian answers card 1 with (b) or (c): a plan task; rejudge rows that passed under (a).
-- If Brian answers card 2 with Futu: a round that reruns gate 3 for the rows that cleared
-  gate 2, as counted new tries, with the hold-out rule as before.
+- Weekly report: say which signals survive at Futu's fees and a small account (round 8).
 - If an hourly news row ever clears gate 2: build the event version of gates 3 to 5; adjust
   hourly prices for splits; drop last-bar entries; apply the 7-day label rule.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
