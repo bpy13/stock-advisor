@@ -26,9 +26,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   sessions, not to be registered). All eight families of the milestone's list are tested.
 - **I add no more test rows on the data in hand** (each would be a cut after the data).
   Closing the search formally is Brian's call: weekly report.
-- **Round 13 is live (21:45)**, `docs/plans/2026-12-07-round-13.md`, 3 tasks, read-only: an
-  audit of what the report, dashboard and Telegram show and whether each item says it is
-  unproven; a test that keeps it so (gaps as strict expected failures).
+- **Round 13: review left.** Audit: 26 items, 9 sound proven but are not (BUY/HOLD/SELL on
+  dashboard and report, the method table, three ideas verdicts, a dormant "(proven: add)");
+  no survivor statement. Tests: 6 pass, 11 strict expected failures. I was wrong to say
+  the dashboard already marked its rule unproven.
+- **Next: publish round 14 when round 13's review ends.** Draft in my scratchpad
+  (`2026-12-07-round-14.md`): the audit's List 2 wording changes, words only, labels and
+  "add" kept; then tell the Orchestrator the dashboard needs a restart to show them.
 - Ledger (counted by me 18:30):
   255 rows, 0 passed, 215 failed, 40 skipped (21:40).
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
@@ -55,8 +59,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 ## Owed by me
 - Weekly report: 12 rounds, 255 tests, 0 passed, all eight families tested; the dashboard
   rule does not rank a fair US universe; the US$378 file is not worth buying (round 12).
-- After round 13's audit: wording fixes are main-module changes; plan them as tasks only
-  where the audit shows an item that sounds proven, keeping Brian's "add" and labels.
+- Weekly report: round 14's wording is a main-module change (list it); ask Brian whether
+  the dormant news step may move a label before the five gates.
 - If Brian answers the overfitting card with (b) or (c): a plan task.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
   the next index-timing plan (open-items).
