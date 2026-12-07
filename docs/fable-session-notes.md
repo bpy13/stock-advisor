@@ -23,7 +23,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Rounds 1 to 6 are done.** Ledger (round 6 review's count): 239 rows, 0 passed, 199
   failed (185 at gate 2, 14 at gate 3), 40 skipped.
 - **Card 2 answered 17:39 (Brian, via the Orchestrator): Futu fees may be used.** His exact
-  words hold account details: never write them or any balance in a tracked file. **Next:
+  words stay in `C:\Users\brian\.stock-lead\private-notes.md`; a tracked file says only
+  "Futu fees may be used; small-account cost lines requested", generic trade sizes. **Next:
   publish round 8 when round 7 Task 1.4 is done** (both edit `gates.py`). Draft in my
   scratchpad (`2026-12-07-round-8.md`): gate 3 by broker, trade size and a fixed number of
   positions; 8 rows (reversal and peer_lag, exit 50%: top group at Futu HK$10,000 a trade;
@@ -49,7 +50,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ## Owed by me
 - If Brian answers card 1 with (b) or (c): a plan task; rejudge rows that passed under (a).
-- Weekly report: say which signals survive at Futu's fees and a small account (round 8).
+- Weekly report: say which signals survive at Futu's fees and at small trade sizes (round 8).
 - If an hourly news row ever clears gate 2: build the event version of gates 3 to 5; adjust
   hourly prices for splits; drop last-bar entries; apply the 7-day label rule.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
