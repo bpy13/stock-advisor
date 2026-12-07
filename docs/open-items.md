@@ -186,4 +186,5 @@ Round 2's four review calls were fixed in round 3 (Task 1.1). Still standing, wi
 - **`peer_lag` peers may include funds.** Left; the rows fail on cost by a wide margin. A later links test excludes funds.
 - **The broker and trade-size study looked at three cost settings.** If Brian picks one (`docs/inbox.md`), the reruns under it are counted as new tries.
 - **The index-timing runner (`bench/timeseries.py`) still uses the old overfitting check** (round 5 Task 1.1 changed the stock-ranking gate only). Stock lead's call, 2026-12-07: no task now, since round 5 has no index-timing row and no earlier one came near gate 4; the plan of the next index-timing test changes it first.
+- **Round 5's review** (`docs/board/2026-12-07-3.2-round-5.md`): its four calls are decided in `docs/plans/2026-12-07-round-6.md` ("Decisions on round 5's review"); Task 1.1 there repairs the overfitting check, which passed a no-skill signal that trades rarely.
 - Nits: `bench_round.py --rerun` without `--cap-from` judges reruns as new rows silently; `study_cost_by_size.py` loads the hold-out before cutting (no hold-out number reaches its output).
