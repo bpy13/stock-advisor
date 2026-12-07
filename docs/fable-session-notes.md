@@ -76,5 +76,4 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   lag, 1 position: gate 3 0.964, gate 4 failed (US only negative), hold-out closed.
   One-position break-even 1.94% and 1.62%; top group 0.33 and 0.21 deflated.
 - Hourly history: Alpaca US from 2016-01-04; Futu HK 2018-11-06 to 2026-11-19.
-- SEC earnings: 102 US stocks, quarters from 2009, in `data/cache/fundamentals/`.
-- Suggestions: 14, 16, 18, 26, 28 `tested`; 20, 22, 36 `new` (36: order book, no data).
+- SEC earnings: 102 US stocks from 2009 (`data/cache/fundamentals/`). Shares 20, 22, 36 `new`.
