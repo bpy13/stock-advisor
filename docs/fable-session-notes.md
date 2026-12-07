@@ -26,9 +26,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   251 rows, 0 passed, 211 failed, 40 skipped.
 - **Open with Brian (inbox):** the overfitting check, my default (a) in use, repaired in
   rounds 6 and 7. Not mine: watcher restart (R9), live record (R14), Futu OpenD.
-- Habits: I draft the next round at a round's summary and publish it when no open task
-  shares its files. When the health check releases a report task it strips the job ids;
-  the report worker finds them in the queue task's board file.
+- Habit: I draft the next round at a round's summary and publish it when no open task
+  shares its files. Report workers find job ids in the queue task's board file.
 
 ## For the weekly report (due Sunday 13 Dec, `docs/reports/2026-12-13.md`)
 - Eight rounds: 251 tests, 0 passed; nothing changed in the main module; cost about US$0.001.
