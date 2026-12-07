@@ -18,14 +18,16 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Brian, 2026-12-07: Futu fees may be used.** His exact words are in
   `C:\Users\brian\.stock-lead\private-notes.md`; a tracked file says only that, with
   generic trade sizes. Nothing private in this repo, commit messages included.
-- **Round 9 is live (18:35)**, `docs/plans/2026-12-07-round-9.md`, 7 tasks, no new signal:
-  a bug-fix rerun of the results-surprise rows L0240 to L0243; a study of how many tries
-  the money gate should count (15 families today, 251 tests); a study of whether a
-  universe without survivors can be built (and the index-change test with it).
+- **Round 9:** summary and review left. Rerun done (rows still fail gate 2, t moved under
+  0.1). Tries study: about 12 independent tries among 22 gate-3 rows; ledger-wide 30 to 120.
+- **Round 10 is live (19:00)**, `docs/plans/2026-12-07-round-10.md`, 5 tasks: gate 3 counts
+  distinct signal and variant pairs (100; my pick, inbox card open); an Alpaca probe on 30
+  removed US names (queue job from the main checkout, no worker touches keys); the dated
+  S&P 500 change list from Wikipedia.
 - **Rounds 1 to 8 are done.** Ledger (counted by me 18:30):
   251 rows, 0 passed, 211 failed, 40 skipped.
-- **Open with Brian (inbox):** the overfitting check, my default (a) in use, repaired in
-  rounds 6 and 7. Not mine: watcher restart (R9), live record (R14), Futu OpenD.
+- **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
+  tries (a, sent to the Orchestrator 19:00). Not mine: watcher restart (R9), live record (R14), Futu OpenD.
 - Habit: I draft the next round at a round's summary and publish it when no open task
   shares its files. Report workers find job ids in the queue task's board file.
 
@@ -49,9 +51,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   proven yet" (the milestone allows it), or keep testing as data arrives.
 
 ## Owed by me
-- Round 9's tries study: if the count should change, an inbox card with my default in use.
-- Round 8's review is read; calls in open-items. At 50 tries both one-position rows fail
-  gate 3 (0.906, 0.903). Round 10: a live Alpaca check on removed US names (main checkout).
+- Round 11, if the probe and the list allow: an index-change test (S&P 500 additions) and
+  the weekly rankers on a US universe without survivors. Yahoo served 0 of 7 delisted names.
 - If Brian answers the overfitting card with (b) or (c): a plan task.
 - A later hourly news test: split-adjusted prices, no last-bar entry, the 7-day label rule.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until

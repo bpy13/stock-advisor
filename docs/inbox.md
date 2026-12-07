@@ -37,6 +37,14 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - In use since 2026-12-07 (stock lead): option (a) is the working default from round 5 on (`docs/plans/2026-12-07-round-5.md`, Task 1.1), after Brian's "stock lead should never stop for my answer". The card stays open; Brian may change it.
 - Changed 2026-12-07 (stock lead, after round 5's review): the first build of option (a) let any rarely-trading signal pass, with or without skill, because its noise versions traded every period and lost to costs. No signal had reached the check. Round 6 (`docs/plans/2026-12-07-round-6.md`, Task 1.1) repairs it: each test is checked against three copies of its own scores handed to other stocks at random, so the copies trade as often as the signal does; and each version of a signal is checked on its own numbers, not on its best sibling's.
 
+**How many earlier tests should the money test count against a new signal?** (stock lead, round 9 Task 1.2, 2026-12-07)
+- What it is: the more signals one tries, the more likely one looks good by luck. So the bench's money test (does the signal earn more than its costs, per unit of risk) lowers each signal's score for the number of tries made before it. Until now it counted 15, one per family of signals (all momentum tests count as one, all news tests as one). The ledger holds 251 tests. A study measured how alike the tests really are.
+- Example: two tests of round 8 scored 0.966 and 0.964 against a pass mark of 0.95 when 15 tries were counted. With 100 tries counted they score 0.856 and 0.852 and fail. Among the 22 tests whose returns could be compared, the returns behave like about 12 independent tries from 6 families, so about two per family; for the whole ledger the study's estimate is 30 to 120 (`docs/study-results/2026-12-07-tries-count.md`).
+- Why it matters: a low count lets a lucky signal through; one of the two tests above went on to the last gate and lost money on the unseen two years. A high count makes the money test harder for every later signal. No recorded result changes either way: both tests failed a later gate.
+- Options: **Default:** (a) count each signal version once, whatever its holding period: 100 today. Or (b) keep counting families: 15. Or (c) count each signal once, whatever its versions: 21. Or (d) count every test: 211.
+- Checked: the scores under each count and the 12-of-22 measurement (the bench's own code, older data only). Inferred: the 30 to 120 range for the whole ledger, since tests that failed the first statistical gate left no returns to compare.
+- In use since 2026-12-07 (stock lead): option (a), from round 10 on (`docs/plans/2026-12-07-round-10.md`, Task 1.1). The card stays open; Brian may change it.
+
 ## Answered
 
 **Which broker's fees and which trade size should the signal tests assume?** (stock lead, round 3 Task 2.2, 2026-12-07)
