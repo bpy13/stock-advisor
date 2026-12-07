@@ -49,7 +49,9 @@ def _claims_proven(text: str) -> bool:
 
 
 def xfail_row(row: str, what: str):
-    return pytest.mark.xfail(strict=True, reason=f"{AUDIT}, {row}: {what}")
+    # raises=AssertionError: a setup error or a changed layout must fail loudly, not count as
+    # the expected gap.
+    return pytest.mark.xfail(strict=True, raises=AssertionError, reason=f"{AUDIT}, {row}: {what}")
 
 
 def test_proven_set_holds_only_signals_that_passed_the_ledger():
@@ -198,6 +200,8 @@ def dashboard():
     with pytest.MonkeyPatch.context() as mp:
         closes = _closes()
         mp.setattr(news_settings, "DEFAULT_DB_PATH", Path("does-not-exist") / "news.db")
+        mp.setattr("stock_advisor.news.analysis.BACKFILL_STATUS_PATH",
+                   Path("does-not-exist") / "backfill_status.json")
         mp.setattr(report_module, "fetch_close_prices", lambda symbols, period, interval: closes)
         mp.setattr(report_module, "resolve_portfolio_path", lambda explicit_path: None)
         mp.setattr("stock_advisor.market_data.fetch_close_prices",
@@ -324,10 +328,21 @@ def test_digest_shows_headlines_only():
 # ---- ideas command verdicts (printed and sent by Telegram) --------------------------------------
 
 
-def _idea_close(days: int = 900, seed: int = 0) -> pd.Series:
-    rng = np.random.default_rng(seed)
-    return pd.Series(100 * np.cumprod(1.0003 + rng.normal(0, 0.01, days)),
-                     index=pd.bdate_range("2015-01-01", periods=days))
+def _cycles(days: int = 1200) -> pd.Series:
+    """Rises for 220 days, falls for 80, repeated: the 200-day rule dodges the falls."""
+    t = np.arange(days)
+    drift = np.where(t % 300 < 220, 0.0015, -0.004)
+    noise = np.random.default_rng(0).normal(0, 0.005, days)
+    return pd.Series(100 * np.cumprod(1 + drift + noise), index=pd.bdate_range("2015-01-01", periods=days))
+
+
+def _v_dips(days: int = 1600, seed: int = 0) -> pd.Series:
+    """A steady rise with a sharp 10-day V every 120 days: the lone trend rule sells the dip
+    and pays to buy back, the 2-of-3 vote holds through it."""
+    phase = np.arange(days) % 120
+    drift = np.select([phase < 110, phase < 115], [0.001, -0.035], 0.035)
+    noise = np.random.default_rng(seed).normal(0, 0.004, days)
+    return pd.Series(100 * np.cumprod(1 + drift + noise), index=pd.bdate_range("2015-01-01", periods=days))
 
 
 @xfail_row("row 23", "'beats buy-and-hold' rests on one backtest of one instrument, never in the ledger")
@@ -336,15 +351,15 @@ def test_ideas_price_rule_verdict_is_marked_unproven():
                       module="rule_backtest", cost_usd=0, rule="price_vs_ma", instrument="SPY",
                       average="sma", window=200, fast=0, slow=0, entry="", exit="",
                       instruments=[], brands=[])
-    text = ideas.verdict_text(plan, rule_backtest.backtest(_idea_close(), window=200, kind="sma"))
-    assert text.startswith("200-day rule on SPY: ")
+    text = ideas.verdict_text(plan, rule_backtest.backtest(_cycles(), window=200, kind="sma"))
+    assert text.startswith("200-day rule on SPY: beats buy-and-hold (2 of 2 halves)")
     assert _honest(IDEAS["price_rule"], text)
 
 
 @xfail_row("row 24", "'beats the single trend rule' rests on one backtest per instrument, never in the ledger")
 def test_ideas_layered_vote_verdict_is_marked_unproven():
-    text, _ = signal_vote.run(["SPY", "QQQ"], lambda s: _idea_close(seed=len(s)))
-    assert text.startswith("Layered setup")
+    text, _ = signal_vote.run(["SPY", "QQQ"], lambda s: _v_dips(seed=len(s)))
+    assert "beats the single trend rule in both halves on 2 of 2 instruments" in text
     assert _honest(IDEAS["signal_vote"], text)
 
 
@@ -355,6 +370,7 @@ def test_ideas_review_tone_verdict_is_marked_unproven():
     periods = np.repeat(np.arange(2015, 2023), len(brands))
     panel = pd.DataFrame(rng.normal(size=(len(periods), 4)), index=periods,
                          columns=["tone_change", "growth_change_next", "excess_next", "excess_now"])
+    panel["growth_change_next"] = panel["tone_change"] + rng.normal(0, 0.3, len(periods))
     text = review_tone.verdict(panel, brands)
-    assert text.startswith("Review tone ")
+    assert text.startswith("Review tone leads sales (2 of 2 halves)")
     assert _honest(IDEAS["review_tone"], text)
