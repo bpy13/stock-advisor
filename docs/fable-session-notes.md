@@ -69,10 +69,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Round 7: the planned-purchase study is facts only; it changes no gate and no ledger row.
 
 ## Facts worth keeping
-- Round 1: 0 of 156. Price signals rank at 1 day (t 3 to 7.6), fail gate 3 on cost.
-- Round 2: 0 of 61, all at gate 2. Best: winners 12-1 at 20 days t 3.08 (not a find).
-- Round 3: `peer_lag` at 5 days t 7.66 and 5.41, fails gate 3; at 20 days t 2.18.
-- Round 4: gate 3 held stocks with no filing for `filing_8k`; L0035 rerun fails (-1.96).
+- Round 1: 0 of 156 (price signals rank at 1 day, fail on cost). Round 2: 0 of 61 (best
+  winners 12-1 at 20 days t 3.08, not a find). Round 3: `peer_lag` at 5 days t 7.66.
 - Round 5: 0 of 12, all at gate 2 (slow signals at 20 and 60 sessions; best t 1.94).
 - Round 6: 0 of 10. Banded rows t 5.91 and 5.41, Sharpe -2.2 to -3.1 a year, break-even
   0.56% to 0.66% (about 0.52% to 0.63% after the review's undercount of trades); unbanded
