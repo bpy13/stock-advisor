@@ -263,3 +263,10 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 
 ## Editing files by script (2026-12-07)
 - **A PowerShell rewrite can empty a file.** `[IO.File]::WriteAllText(path, $null)` writes 0 bytes without an error; it happened when an `IndexOf` search with a `\n` pattern missed (`signals.py` is CRLF) and the later steps failed. Use the Edit tool; restore with `git checkout -- <file>`.
+
+## Reported earnings from SEC company facts (round 7 Task 1.1, 2026-12-07)
+- **Run from the repo root:** `python scripts/load_fundamentals.py` (about 90 s for 104 companies). Each company's document is kept gzipped in `data/cache/fundamentals/facts/`; a rerun makes no request, so delete a file to fetch it again. Output: `data/cache/fundamentals/quarters.parquet`.
+- **XBRL starts in 2009.** The first filing dates are from May 2009; quarters of 2007-2009 first appear as comparison figures in later filings, so most of the 520 quarters filed over 120 days after their end are from 2008-2009. Treat those as known only from their filing date.
+- **No outlier cleaning.** One company's early filings tag diluted EPS in the wrong scale (values of 500,000 and a derived -1,579,998); the loader keeps the first-filed number as it is. Filter extreme values before use.
+- **Derived diluted EPS is approximate.** A quarter derived as the year minus three quarters uses different share counts; derived rows are marked (`eps_derived`, `revenue_derived`).
+- **Quarter ends a few days apart are one quarter.** 52/53-week filers report the same quarter with different end dates in different filings; rows within 7 days merge and the first filing wins. A fiscal-year change (one company in 2025) leaves two overlapping quarters.
