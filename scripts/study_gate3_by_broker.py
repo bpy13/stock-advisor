@@ -79,7 +79,7 @@ def study(table_path: Path, news_db: Path, ledger_path: Path) -> tuple[str, str,
     table = table[pd.to_datetime(table["date"]) < pd.Timestamp(HOLDOUT_START)]  # the hold-out is never read
     full = signals.stock_table(table, news_db)
     full = full[~full["symbol"].isin(signals.INDEX_SYMBOLS)].reset_index(drop=True)
-    n_tries = max(1, ledger.count_tries(path=ledger_path))
+    n_tries = max(1, ledger.count_families(path=ledger_path))  # the count its report quotes
     rows = [(n, v, h) for n, v, h, _ in gate3_rows()] + ROUND_3_ROWS
 
     head = "| Signal / variant / horizon | Version | Periods | " + " | ".join(

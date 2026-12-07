@@ -57,8 +57,14 @@ def test_counts(paths):
     add(paths, signal="mom", family="price", variant="c")
     add(paths, signal="rev", family="price", variant="a")
     add(paths, signal="news", family="event", variant="a")
-    assert ledger.count_tries(path=paths[0]) == 2
-    assert ledger.count_tries("price", path=paths[0]) == 2
+    add(paths, signal="mom", family="price", variant="a", horizon="5d")  # same pair, other horizon
+    led = paths[0]
+    ledger.update_row(ledger.append_planned("skip", "price", "a", "5d", "watchlist", path=led,
+                                            transactions_path=paths[1]), led, status="skipped")
+    # Tries are distinct (signal, variant) pairs, whatever the horizon; skipped rows never ran.
+    assert ledger.count_tries(path=led) == 5
+    assert ledger.count_families(path=led) == 2
+    assert ledger.count_families("price", path=led) == 2
     assert ledger.count_variants("mom", path=paths[0]) == 3
     assert ledger.count_variants("rev", path=paths[0]) == 1
 

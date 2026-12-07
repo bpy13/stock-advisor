@@ -276,6 +276,10 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
   A year-on-year change across that switch may compare two definitions of revenue, so `revenue_sue` around 2018 is noisier; left as it is.
 - **Late-filed quarters score nothing (round 9 Task 1.1).** A quarter first filed over 120 days after its end gives no surprise of its own but still serves as a later quarter's year-ago value. On the live quarters on 2026-12-07 the rule removed no score: the older rule (a quarter filed after a later quarter was public is dropped) already removed them.
 
+## Count of tries in the money gate (round 10 Task 1.1, 2026-12-07)
+- **Gate 3 now deflates by distinct signal and variant pairs** (`ledger.count_tries()`, 100 on 2026-12-07; one pair at several horizons counts once). This is the stock lead's working default while Brian's inbox card "How many earlier tests should the money test count against a new signal?" is open; his answer may change it.
+- **Rows judged before round 10 used 15 tries (signal families).** That count stays as `ledger.count_families()`, which `scripts/study_gate3_by_broker.py` keeps using so its report reproduces; L0245 and L0249 carry dated notes on what the new count gives.
+
 ## S&P 500 change list (round 10 Task 1.3, 2026-12-07)
 - **Effective dates only.** Neither Wikipedia's "Historical components of the S&P 500" nor `fja05680/sp500` gives the announcement date. An index-change test needs the announcement date to be tradable (the price move comes between announcement and effective date); a later round must find announcement dates or test from the effective date only.
 - **The change table moved.** "List of S&P 500 companies" now holds only today's members; the dated changes are on "Historical components of the S&P 500". `scripts/load_index_changes.py` reads that page.
