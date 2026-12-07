@@ -20,14 +20,14 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   generic trade sizes. Nothing private in this repo, commit messages included.
 - **Rounds 9, 10 done.** Gate 3 counts distinct signal and variant pairs (100; card open;
   the study measured about 12 independent tries among 22 rows, 30 to 120 ledger-wide).
-- **Round 11: review left.** Built: S&P 500 members on each date from 2016 (688 symbols);
+- **Round 11 done.** Built: S&P 500 members on each date from 2016 (688 symbols);
   Alpaca bars under `data/cache/universe/` (710 kept, 17 suspect, 97% to 99% coverage).
   Fact sheet: survivors flattered the dashboard rule (gap t 2.3 to 4.7); no ranker ranks
   the fair US universe (t at most 1.2). No free announcement dates (a US$378 file exists).
-- **Next: publish round 12 when round 11's review ends** (both edit `index_changes.py`).
-  Draft in my scratchpad (`2026-12-07-round-12.md`): fix five early spells; an event study
-  of S&P 500 additions and removals after the effective date, 5 and 20 sessions, 4 rows,
-  stopping at gate 2.
+- **Round 12 is live (20:35)**, `docs/plans/2026-12-07-round-12.md`, 6 tasks: fix renamed
+  companies' spells (cross-check with dated member lists); an event study of S&P 500
+  additions and removals after the effective date, 5 and 20 sessions, 4 rows, stopping
+  at gate 2; events with a one-day move over 40% left out (spin-offs are not adjusted).
 - Ledger (counted by me 18:30):
   251 rows, 0 passed, 211 failed, 40 skipped.
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
@@ -60,7 +60,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   the next index-timing plan (open-items).
 
 ## What I decided and why
-- Standing: hold-out once per variant; no cut chosen after the data; studies carry no mark.
 - Round 8: only the two weekly rankers rerun at Futu's fees (8 counted tries), not every
   older row. No "Hong Kong only" or other cut chosen after seeing round 8's results.
 - Round 9: test the bench before more signals; the hold-out of reversal's one-position
