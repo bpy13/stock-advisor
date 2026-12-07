@@ -42,7 +42,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Bench repairs this week: round 1's one "positive after costs" number was a bug (8-K
   basket); the new overfitting check was flawed and is repaired; both cards run on my
   defaults since 7 Dec.
-- Round 1 flaw, not rerun: it ranked the three indices among the stocks.
 - Wants from Brian: the two cards (card 2 decides whether any weekly ranker can go on).
 - Mention, do not press: gate 2 on overlapping periods would give long holds more power,
   but `docs/milestones.md` says periods must not overlap.
@@ -55,16 +54,12 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   hourly prices for splits; drop last-bar entries; apply the 7-day label rule.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
   the next index-timing plan (open-items).
-- Kept for later: share 22 (review tone, free set ends Sept 2023); index changes (today's
-  watchlist holds under 100 past additions).
+- Kept for later: share 22 (review tone); index changes (under 100 past additions).
 
 ## What I decided and why
-- Round 2: pass marks unchanged; hold-out once per variant, longest horizon first;
-  per-stock news as an event study; one-sided news tests; bench jobs on 1 thread.
-- Round 3: no sign flips; labels made in 2026 may carry hindsight, so a news row must also
-  clear on stories labelled within 7 days; index timing starts 1987-01-01.
-- Round 5: no long-term reversal test (today's watchlist holds only survivors); a floor of
-  60 periods for a 60-session row.
+- Rounds 2, 3: hold-out once per variant, longest horizon first; bench jobs on 1 thread;
+  a news row must also clear on stories labelled within 7 days (hindsight in 2026 labels).
+- Round 5: no long-term reversal test (survivors only); 60-period floor at 60 sessions.
 - Round 6: hourly rows leave out stories stamped exactly on the hour (date stamps; in the
   end 2 pairs in-sample); hourly rows stop at gate 2; no in-session-only cut after seeing
   the data.
@@ -81,5 +76,4 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   0.56% and 0.55%, 44.8 round trips a year against 27 to 35.
 - Hourly history: Alpaca US from 2016-01-04; Futu HK 2018-11-06 to 2026-11-19. Hourly news
   events in-sample: about 2,700 US, under 50 a kind in Hong Kong.
-- News is thin: about 780 stock-sessions a year with news since 2016, mostly newspapers.
 - Suggestions: 14, 16, 18, 26, 28 `tested`; 20, 22, 36 `new` (36: order book, no data).
