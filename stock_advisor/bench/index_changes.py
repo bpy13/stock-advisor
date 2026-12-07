@@ -25,7 +25,7 @@ import io
 import re
 from datetime import date, datetime
 from pathlib import Path
-from typing import Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import pandas as pd
 
@@ -46,7 +46,12 @@ FILL_START = date(2001, 1, 1)
 FILL_END = date(2006, 12, 31)
 # The backward walk to members on each date stops at the first session of 2016.
 MEMBERS_START = date(2016, 1, 4)
-SPELL_COLUMNS = ["symbol", "member_from", "member_until"]
+# `earlier_name`: the ticker the member joined or traded under before a rename the change list
+# does not record (round 12 Task 1.1); "" when none is known.
+SPELL_COLUMNS = ["symbol", "member_from", "member_until", "earlier_name"]
+IMPOSSIBLE_COLUMNS = ["effective_date", "symbol", "kind", "renamed_to"]
+MISMATCH_COLUMNS = ["day", "symbol", "side"]
+SETTLED_COLUMNS = ["old", "new", "changed_on", "action"]
 
 COLUMNS = [
     "effective_date", "added", "added_name", "removed", "removed_name", "reason",
@@ -127,14 +132,9 @@ def changes_from_member_lists(
     [start, end]. Returns the rows and how many lists were skipped for an unreadable date.
     """
     rows: List[dict] = []
-    bad_dates = 0
-    previous: Optional[set] = None
-    for record in csv.DictReader(io.StringIO(csv_text)):
-        when = _parse_date(record.get("date"))
-        if when is None:
-            bad_dates += 1
-            continue
-        members = {normalise_symbol(t) for t in (record.get("tickers") or "").split(",")} - {""}
+    lists, bad_dates = parse_member_lists(csv_text)
+    previous: Optional[frozenset] = None
+    for when, members in lists:
         if previous is not None and start <= when <= end:
             for side, symbols in (("added", members - previous), ("removed", previous - members)):
                 for symbol in sorted(symbols):
@@ -147,6 +147,34 @@ def changes_from_member_lists(
                     rows.append(row)
         previous = members
     return pd.DataFrame(rows, columns=COLUMNS), bad_dates
+
+
+MemberLists = List[Tuple[date, frozenset]]
+
+
+def parse_member_lists(csv_text: str) -> Tuple[MemberLists, int]:
+    """The dated member lists in file order, and how many lists were skipped for an unreadable date."""
+    lists: MemberLists = []
+    bad_dates = 0
+    for record in csv.DictReader(io.StringIO(csv_text)):
+        when = _parse_date(record.get("date"))
+        if when is None:
+            bad_dates += 1
+            continue
+        lists.append((when, frozenset({normalise_symbol(t) for t in (record.get("tickers") or "").split(",")} - {""})))
+    return lists, bad_dates
+
+
+def _arrivals_departures(lists: MemberLists) -> Tuple[Dict[str, set], Dict[str, set]]:
+    """ISO dates on which each symbol enters, and leaves, the dated member lists."""
+    arrive: Dict[str, set] = {}
+    leave: Dict[str, set] = {}
+    for (_, before), (when, after) in zip(lists, lists[1:]):
+        for symbol in after - before:
+            arrive.setdefault(symbol, set()).add(when.isoformat())
+        for symbol in before - after:
+            leave.setdefault(symbol, set()).add(when.isoformat())
+    return arrive, leave
 
 
 def combine(wiki: pd.DataFrame, members: pd.DataFrame) -> pd.DataFrame:
@@ -184,8 +212,22 @@ def parse_wikipedia_members(html: str) -> List[str]:
     raise ValueError("no member table with a 'Symbol' column on the page")
 
 
+def parse_wikipedia_dates_added(html: str) -> Dict[str, str]:
+    """Today's members and the "Date added" the page gives each (ISO), where it gives a readable one."""
+    for table in pd.read_html(io.StringIO(html)):
+        if str(table.columns[0]).strip().lower() == "symbol" and "Date added" in table.columns:
+            out = {}
+            for symbol, added in zip(table.iloc[:, 0], table["Date added"]):
+                when = _parse_date(added)
+                if normalise_symbol(symbol) and when:
+                    out[normalise_symbol(symbol)] = when.isoformat()
+            return out
+    raise ValueError("no member table with 'Symbol' and 'Date added' columns on the page")
+
+
 def member_spells(
     changes: pd.DataFrame, today_members: Iterable[str], today: date, start: date = MEMBERS_START,
+    dates_added: Optional[Mapping[str, str]] = None, member_lists: Optional[MemberLists] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Membership spells from `start` on, by walking the change list backwards from today.
 
@@ -197,9 +239,19 @@ def member_spells(
     A ticker change listed as a removal and an addition on one date gives two spells, one
     per ticker; one not listed at all leaves today's ticker standing for the whole history.
 
+    Renames the list misses (round 12 Task 1.1): when the walk meets the addition of a
+    non-member, it looks for the one member still open in the walk that joined that day
+    under another ticker: today's members page dates that member's addition on that day
+    (`dates_added`), or the dated member lists show it arriving that day, or arriving on the
+    day the added ticker leaves them. With exactly one such member, its spell starts on the
+    addition's date and records the added ticker as `earlier_name`; the row is still returned
+    in the second frame, with `renamed_to` set. Otherwise the addition is skipped, as before.
+
     Spell columns: `symbol`, `member_from` (first date in), `member_until` (first date out,
-    "" while still a member). Dates are ISO strings, as in the change list.
+    "" while still a member), `earlier_name`. Dates are ISO strings, as in the change list.
     """
+    dates_added = dates_added or {}
+    arrive, leave = _arrivals_departures(member_lists or [])
     members = set(today_members)
     open_until = {s: "" for s in members}  # symbol -> member_until of its open spell
     spells: List[dict] = []
@@ -207,23 +259,114 @@ def member_spells(
     window = changes[(changes["effective_date"] > start.isoformat())
                      & (changes["effective_date"] <= today.isoformat())]
     for when, group in sorted(window.groupby("effective_date"), key=lambda g: g[0], reverse=True):
-        # Additions first, so a symbol both added and removed on one date ends as two touching spells.
-        for symbol in (s for s in group["added"] if s):
-            if symbol not in members:
-                impossible.append({"effective_date": when, "symbol": symbol, "kind": "addition of a non-member"})
+        added = [s for s in group["added"] if s]
+        # Possible additions first: a member they close is no longer a rename candidate.
+        # Additions before removals, so a symbol both added and removed on one date ends as two touching spells.
+        for symbol in sorted(added, key=lambda s: s not in members):
+            if symbol in members:
+                members.discard(symbol)
+                spells.append({"symbol": symbol, "member_from": when,
+                               "member_until": open_until.pop(symbol), "earlier_name": ""})
                 continue
-            members.discard(symbol)
-            spells.append({"symbol": symbol, "member_from": when, "member_until": open_until.pop(symbol)})
+            later = {d for d in leave.get(symbol, ()) if d > when}
+            found = [m for m in members if dates_added.get(m) == when
+                     or when in arrive.get(m, ()) or later & arrive.get(m, set())]
+            renamed_to = found[0] if len(found) == 1 else ""
+            impossible.append({"effective_date": when, "symbol": symbol,
+                               "kind": "addition of a non-member", "renamed_to": renamed_to})
+            if renamed_to:
+                members.discard(renamed_to)
+                spells.append({"symbol": renamed_to, "member_from": when,
+                               "member_until": open_until.pop(renamed_to), "earlier_name": symbol})
         for symbol in (s for s in group["removed"] if s):
             if symbol in members:
-                impossible.append({"effective_date": when, "symbol": symbol, "kind": "removal of a member"})
+                impossible.append({"effective_date": when, "symbol": symbol, "kind": "removal of a member",
+                                   "renamed_to": ""})
                 continue
             members.add(symbol)
             open_until[symbol] = when
-    spells += [{"symbol": s, "member_from": start.isoformat(), "member_until": u} for s, u in open_until.items()]
+    spells += [{"symbol": s, "member_from": start.isoformat(), "member_until": u, "earlier_name": ""}
+               for s, u in open_until.items()]
     out = pd.DataFrame(spells, columns=SPELL_COLUMNS)
     out = _join_touching(out.sort_values(["symbol", "member_from"], ignore_index=True))
-    return out, pd.DataFrame(impossible, columns=["effective_date", "symbol", "kind"])
+    return out, pd.DataFrame(impossible, columns=IMPOSSIBLE_COLUMNS)
+
+
+def _members_on(spells: pd.DataFrame, on: str) -> set:
+    hit = (spells["member_from"] <= on) & ((spells["member_until"] == "") | (spells["member_until"] > on))
+    return set(spells.loc[hit, "symbol"])
+
+
+def _list_on(lists: MemberLists, day: date) -> Optional[frozenset]:
+    """The latest dated member list on or before `day`."""
+    found = None
+    for when, members in lists:
+        if when > day:
+            break
+        found = members
+    return found
+
+
+def cross_check(spells: pd.DataFrame, lists: MemberLists, days: Sequence[date]) -> pd.DataFrame:
+    """Symbols that the walk and the dated member lists disagree on, for each of `days`.
+
+    `side` is "walk only" or "list only": a rename or a miss of one source. Days after the
+    last list, or before the first, are skipped.
+    """
+    rows = []
+    for day in days:
+        listed = _list_on(lists, day)
+        if listed is None or day > lists[-1][0]:
+            continue
+        walk = _members_on(spells, day.isoformat())
+        for side, symbols in (("walk only", walk - listed), ("list only", listed - walk)):
+            rows += [{"day": day.isoformat(), "symbol": s, "side": side} for s in sorted(symbols)]
+    return pd.DataFrame(rows, columns=MISMATCH_COLUMNS)
+
+
+def settle_with_lists(
+    spells: pd.DataFrame, lists: MemberLists, mismatches: pd.DataFrame, dates_added: Mapping[str, str],
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Spells fixed where the dated member lists settle a rename the change list misses.
+
+    A pair settles when a "list only" ticker leaves the lists on the very date a "walk only"
+    ticker arrives in them, that date falls inside a spell of the walk's ticker, and no other
+    pair claims either ticker. Today's members page then decides what the change was:
+    - it dates the new ticker's addition on that date: a new company kept the old one's
+      place (WRK to SW). The old ticker gets the spell up to that date, the new one starts
+      there ("split");
+    - otherwise the same member changed ticker: one spell under today's ticker, the old
+      ticker stored as `earlier_name`, dates unchanged ("renamed").
+    Returns the fixed spells and one row per settled pair.
+    """
+    arrive, leave = _arrivals_departures(lists)
+    walk_only = set(mismatches.loc[mismatches["side"] == "walk only", "symbol"])
+    list_only = set(mismatches.loc[mismatches["side"] == "list only", "symbol"])
+    pairs = [(old, new, day) for old in sorted(list_only) for new in sorted(walk_only)
+             for day in sorted(leave.get(old, set()) & arrive.get(new, set()))]
+    olds = pd.Series([p[0] for p in pairs]).value_counts()
+    news = pd.Series([p[1] for p in pairs]).value_counts()
+    rows = spells.to_dict("records")
+    settled = []
+    for old, new, day in pairs:
+        if olds[old] > 1 or news[new] > 1:
+            continue
+        hit = [r for r in rows if r["symbol"] == new and r["member_from"] < day
+               and (r["member_until"] == "" or r["member_until"] > day)]
+        if len(hit) != 1:
+            continue
+        spell = hit[0]
+        if dates_added.get(new) == day:
+            rows.append({"symbol": old, "member_from": spell["member_from"], "member_until": day,
+                         "earlier_name": ""})
+            spell["member_from"] = day
+            action = "split"
+        else:
+            spell["earlier_name"] = spell["earlier_name"] or old
+            action = "renamed"
+        settled.append({"old": old, "new": new, "changed_on": day, "action": action})
+    out = pd.DataFrame(rows, columns=SPELL_COLUMNS).sort_values(["symbol", "member_from"], ignore_index=True)
+    return out, pd.DataFrame(settled, columns=SETTLED_COLUMNS)
 
 
 def _join_touching(spells: pd.DataFrame) -> pd.DataFrame:

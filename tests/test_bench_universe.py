@@ -120,3 +120,39 @@ def test_download_resumes_and_sleeps_on_rate_limit(tmp_path):
     counts = uv.download(["AAA", "BBB", "CCC"], ask, tmp_path, sleep=slept.append, log=lambda _: None)
     assert asked == ["CCC"] and counts["skipped"] == 2 and counts["served"] == 1
     assert set(uv.read_served(tmp_path)) == {"AAA", "CCC"}
+
+
+def test_in_sample_rebuild_reads_no_bar_from_the_cut_and_asks_nothing(tmp_path):
+    """Round 12 Task 1.1: `--until` cuts bars and sessions before the guard; `--no-download` asks nothing."""
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parent.parent / "scripts" / "load_universe.py"
+    spec = importlib.util.spec_from_file_location("load_universe", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    store = tmp_path / "data" / "cache" / "universe"
+    (store / "served").mkdir(parents=True)
+    members = tmp_path / "data" / "cache" / "index_changes"
+    members.mkdir(parents=True)
+    spells(("AAA", "2016-01-04", ""), ("NEW", "2016-01-04", "")).to_parquet(members / "members.parquet")
+    # AAA's bars stop for 60 sessions after the cut; only the in-sample guard keeps it.
+    after_cut = SESSIONS[SESSIONS >= "2019-06-03"]
+    bars_on(SESSIONS.drop(after_cut[:60])).to_parquet(store / "served" / "AAA.parquet")
+
+    def no_ask(_symbol):
+        raise AssertionError("nothing may be asked")
+
+    mod.ask_alpaca = no_ask
+    assert mod.main(["--root", str(tmp_path), "--no-download"]) == 0
+    full = pd.read_csv(store / "symbols.csv").set_index("symbol")
+    assert full.loc["AAA", "reason"] == "gap of 60 sessions" and full.loc["NEW", "reason"] == "no bars"
+
+    assert mod.main(["--root", str(tmp_path), "--no-download", "--until", "2019-06-03"]) == 0
+    cut = pd.read_csv(store / "symbols.csv").set_index("symbol")
+    assert not cut.loc["AAA", "suspect"]
+    assert pd.read_parquet(store / "bars.parquet")["date"].max() < pd.Timestamp("2019-06-03")
+    report = json.loads((store / "report.json").read_text(encoding="utf-8"))
+    assert report["until"] == "2019-06-03" and report["this_run"] == "no download"

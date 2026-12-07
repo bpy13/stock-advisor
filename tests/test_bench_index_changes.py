@@ -206,3 +206,80 @@ def test_symbols_between_and_members_round_trip(tmp_path):
     assert ic.symbols_between(spells, date(2022, 1, 3), date(2024, 11, 29)) == 4
     path = ic.save_members(spells, tmp_path / "members.parquet")
     assert ic.load_members(path).equals(spells)
+
+
+# ---- renamed companies (round 12 Task 1.1) ----
+
+def _spell_rows(spells):
+    return set(zip(spells["symbol"], spells["member_from"], spells["member_until"], spells["earlier_name"]))
+
+
+def test_members_page_gives_dates_added():
+    assert ic.parse_wikipedia_dates_added(SAMPLE_LIST_HTML) == {
+        "AAA": "1990-01-01", "BRK-B": "2010-02-16", "NEW": "2020-03-02", "TWO": "2022-06-01"}
+
+
+# OLDT joined on 2019-05-01 and later became NEWT with no row in the change list.
+RENAMED = _changes([("2019-05-01", "OLDT", "LEFT")])
+
+
+def test_unmatched_addition_starts_the_member_whose_page_date_equals_it():
+    spells, impossible = ic.member_spells(
+        RENAMED, ["NEWT", "AAA"], TODAY, dates_added={"NEWT": "2019-05-01", "AAA": "1990-01-01"})
+    assert _spell_rows(spells) == {
+        ("NEWT", "2019-05-01", "", "OLDT"), ("AAA", "2016-01-04", "", ""), ("LEFT", "2016-01-04", "2019-05-01", "")}
+    assert list(zip(impossible["symbol"], impossible["renamed_to"])) == [("OLDT", "NEWT")]
+
+
+def test_unmatched_addition_without_a_page_match_keeps_todays_behaviour():
+    spells, impossible = ic.member_spells(RENAMED, ["NEWT", "AAA"], TODAY, dates_added={"NEWT": "2001-01-02"})
+    assert ("NEWT", "2016-01-04", "", "") in _spell_rows(spells)
+    assert list(zip(impossible["symbol"], impossible["renamed_to"])) == [("OLDT", "")]
+
+
+def test_two_members_with_the_addition_date_are_not_guessed():
+    spells, impossible = ic.member_spells(
+        RENAMED, ["NEWT", "AAA"], TODAY, dates_added={"NEWT": "2019-05-01", "AAA": "2019-05-01"})
+    assert ("NEWT", "2016-01-04", "", "") in _spell_rows(spells)
+    assert list(impossible["renamed_to"]) == [""]
+
+
+# Dated member lists: OLDT arrives 2019-05-01 and becomes NEWT on 2022-02-01 (a member that has
+# since left, so the page gives no date); WRKX became SWX on 2024-07-08.
+LISTS = (
+    "date,tickers\n"
+    '2015-06-01,"AAA,LEFT,WRKX"\n'
+    '2019-05-01,"AAA,OLDT,WRKX"\n'
+    '2022-02-01,"AAA,NEWT,WRKX"\n'
+    '2024-07-08,"AAA,NEWT,SWX"\n'
+)
+
+
+def test_member_lists_settle_a_rename_of_a_member_that_has_left():
+    lists, bad = ic.parse_member_lists(LISTS)
+    assert bad == 0 and lists[0] == (date(2015, 6, 1), frozenset({"AAA", "LEFT", "WRKX"}))
+    changes = _changes([("2019-05-01", "OLDT", "LEFT"), ("2025-01-02", "", "NEWT")])
+    spells, impossible = ic.member_spells(changes, ["AAA", "SWX"], TODAY, member_lists=lists)
+    assert ("NEWT", "2019-05-01", "2025-01-02", "OLDT") in _spell_rows(spells)
+    assert list(impossible["renamed_to"]) == ["NEWT"]
+
+
+def test_cross_check_and_settle_split_a_new_member_that_kept_the_slot():
+    lists, _ = ic.parse_member_lists(LISTS)
+    changes = _changes([("2019-05-01", "NEWT", "LEFT")])
+    spells, _ = ic.member_spells(changes, ["AAA", "NEWT", "SWX"], TODAY)
+    days = [date(2016, 1, 4), date(2020, 1, 2), date(2025, 1, 2)]
+    found = ic.cross_check(spells, lists, days)
+    assert set(zip(found["day"], found["symbol"], found["side"])) == {
+        ("2016-01-04", "SWX", "walk only"), ("2016-01-04", "WRKX", "list only"),
+        ("2020-01-02", "SWX", "walk only"), ("2020-01-02", "WRKX", "list only"),
+        ("2020-01-02", "NEWT", "walk only"), ("2020-01-02", "OLDT", "list only")}
+    # The page dates SWX's addition on the list's change date: a new member, so two spells.
+    # NEWT's page date is older than its change: the same member renamed, one spell.
+    fixed, settled = ic.settle_with_lists(spells, lists, found, {"SWX": "2024-07-08", "NEWT": "2019-05-01"})
+    rows = _spell_rows(fixed)
+    assert ("WRKX", "2016-01-04", "2024-07-08", "") in rows and ("SWX", "2024-07-08", "", "") in rows
+    assert ("NEWT", "2019-05-01", "", "OLDT") in rows
+    assert set(zip(settled["old"], settled["new"], settled["changed_on"], settled["action"])) == {
+        ("WRKX", "SWX", "2024-07-08", "split"), ("OLDT", "NEWT", "2022-02-01", "renamed")}
+    assert ic.cross_check(fixed, lists, days[:1]).empty

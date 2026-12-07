@@ -9,6 +9,11 @@ symbols per year) and writes it there as `report.json`. Nothing goes to the pric
 Errors are recorded by type and HTTP status only, never their message (no setting values).
 
 Run: python scripts/load_universe.py [--root CHECKOUT] [--settings-from CHECKOUT]
+                                    [--no-download] [--until YYYY-MM-DD]
+`--no-download` rebuilds the guard from the stored downloads only (round 12 Task 1.1); a symbol
+never asked then counts as "no bars". `--until` builds the in-sample universe: no bar and no
+session from that date on is read, so the suspect flag and the gap check cannot use later bars
+(the bench's hold-out starts 2024-12-01). The stored files then hold that universe.
 `--settings-from` loads that checkout's `.env` into the process (the adapter then reads its
 keys as the nightly price refresh does); nothing from it is printed or written.
 """
@@ -38,6 +43,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", type=Path, default=REPO, help="checkout whose data/ is read and written")
     ap.add_argument("--settings-from", type=Path, default=None)
+    ap.add_argument("--no-download", action="store_true", help="ask the source nothing")
+    ap.add_argument("--until", default=None, help="first date not read (in-sample universe)")
     args = ap.parse_args(argv)
     if args.settings_from:
         from stock_advisor.news.settings import load_env
@@ -46,12 +53,15 @@ def main(argv=None) -> int:
     spells = pd.read_parquet(args.root / "data" / "cache" / "index_changes" / "members.parquet")
     symbols = sorted(spells["symbol"].unique())
     print(f"symbols in the member spells: {len(symbols)}", flush=True)
-    counts = uv.download(symbols, ask_alpaca, store, log=lambda m: print(m, flush=True))
+    counts = "no download" if args.no_download else uv.download(
+        symbols, ask_alpaca, store, log=lambda m: print(m, flush=True))
     print(f"this run: {counts}", flush=True)
 
     served = uv.read_served(store)
     end = max((b.index.max() for b in served.values()), default=pd.Timestamp(uv.START))
     sessions = calendars.sessions("US", uv.START, end)
+    if args.until:
+        sessions = sessions[sessions < pd.Timestamp(args.until)]  # later bars find no session: dropped
     kept, rows = uv.guard(spells, served, sessions)
     kept.to_parquet(store / "bars.parquet", index=False)
     rows.to_csv(store / "symbols.csv", index=False)
@@ -59,6 +69,7 @@ def main(argv=None) -> int:
     status = uv.read_status(store)
     report = {
         "run_on": date.today().isoformat(), "symbols_asked": len(symbols), "this_run": counts,
+        "until": args.until,
         "outcomes": status.drop_duplicates("symbol", keep="last")["outcome"].value_counts().to_dict(),
         "data_end": str(end.date()), "kept_symbols": int((~rows["suspect"]).sum()),
         "kept_bars": len(kept), "suspect": int(rows["suspect"].sum()),
