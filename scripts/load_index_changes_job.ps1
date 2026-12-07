@@ -6,6 +6,7 @@
 . 'C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1'
 $py = Resolve-HkqPython 'stock_advisor'
 $main = 'C:\Users\brian\OneDrive\Documents\workspace\repo\stock_advisor'
-$out = Invoke-Native $py "$main\scripts\load_index_changes.py"
+# Invoke-Native splats a lone argument string by character (python got "C"): pass two.
+$out = Invoke-Native $py '-u' "$main\scripts\load_index_changes.py"
 $out
 $out | Set-Content -Encoding utf8 (Join-Path $HkqRunDir 'report.json')

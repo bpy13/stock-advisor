@@ -288,3 +288,12 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Tickers are today's style, not always the ticker of the time.** Symbols are normalised as the watchlist writes them (BRK.B -> BRK-B), but an old ticker may now belong to another company; match by date before joining prices.
 - **The store sits in the checkout that ran the script** (`data/` is gitignored). A worker's run fills only its worktree; run it in the main checkout for the project's own copy.
 - **Delisted US names: Yahoo fails, Alpaca serves, reused tickers mislead both.** The probe of 30 removed S&P 500 names (`docs/study-results/2026-12-07-removed-names-probe.md`): the Yahoo adapter raises TypeError for bought-out or delisted tickers; Alpaca serves them to the removal date. SNDK and STI now return a later company's bars from both, so check a name's first bar date against its index dates.
+
+## S&P 500 members on each date (round 11 Task 1.1, 2026-12-07)
+- **Members come from a backward walk.** `index_changes.member_spells()` starts from today's members ("List of S&P 500 companies", not the change-table page) and undoes each change back to 2016-01-04. An error in the change list carries back to every earlier date; a change the walk cannot apply (adding a member, removing a non-member) is skipped and listed in the load's report.
+- **Renamed tickers.** A rename listed as a removal and an addition on one date gives two spells, one per ticker. A rename not listed leaves today's ticker standing for the whole history, so its bars must be asked under today's ticker. The 2026-12-07 load found 5 such (SATS/ECHO, CDAY/DAY, FLT/CPAY, RE/EG, UA-C/UA): their old ticker's addition is skipped as impossible, so the new ticker's spell wrongly starts at 2016-01-04.
+- **`Invoke-Native` in a queue job splats a lone argument by character** (python got `C` as its script). Pass at least two arguments, e.g. `Invoke-Native $py '-u' <script>`.
+
+## Deflation by tries (round 9 review, call 4)
+- **Gate 3 deflates each Sharpe ratio with that row's own sampling variance**, not the spread of Sharpe ratios across the tries (the textbook deflated Sharpe ratio uses the spread).
+- How far this moves a score is not measured; the stock lead left it as a standing caveat (round 11 plan, Decisions).
