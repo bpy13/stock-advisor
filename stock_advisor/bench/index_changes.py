@@ -12,6 +12,10 @@ Sources, both read by script under terms that allow it (`docs/research/2026-12-0
 
 Dates are effective dates only: neither source gives announcement dates.
 The store is `data/cache/index_changes/sp500_changes.csv` (gitignored, like all caches).
+
+Members on each date (round 11 Task 1.1): today's members from Wikipedia "List of S&P 500
+companies", then the change list walked backwards to 2016-01-04; stored as membership spells
+in `data/cache/index_changes/members.parquet`.
 """
 
 from __future__ import annotations
@@ -28,8 +32,11 @@ import pandas as pd
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 STORE_DIR = _REPO_ROOT / "data" / "cache" / "index_changes"
 STORE_PATH = STORE_DIR / "sp500_changes.csv"
+MEMBERS_PATH = STORE_DIR / "members.parquet"
 
 WIKI_PAGE = "Historical components of the S&P 500"
+# Today's members are on the other page; the change table left it (round 11 Task 1.1).
+WIKI_MEMBERS_PAGE = "List of S&P 500 companies"
 WIKI_SOURCE = "wikipedia"
 MEMBERS_REPO = "fja05680/sp500"
 MEMBERS_FILE = "S&P 500 Historical Components & Changes (Updated).csv"
@@ -37,6 +44,9 @@ MEMBERS_SOURCE = "fja05680/sp500"
 # The member lists fill only the years the Wikipedia table leaves (nearly) empty.
 FILL_START = date(2001, 1, 1)
 FILL_END = date(2006, 12, 31)
+# The backward walk to members on each date stops at the first session of 2016.
+MEMBERS_START = date(2016, 1, 4)
+SPELL_COLUMNS = ["symbol", "member_from", "member_until"]
 
 COLUMNS = [
     "effective_date", "added", "added_name", "removed", "removed_name", "reason",
@@ -166,6 +176,91 @@ def load(path: Path = STORE_PATH) -> pd.DataFrame:
     return pd.read_csv(path, dtype=str, keep_default_na=False)
 
 
+def parse_wikipedia_members(html: str) -> List[str]:
+    """Today's members from the "Symbol" table of "List of S&P 500 companies", watchlist style."""
+    for table in pd.read_html(io.StringIO(html)):
+        if str(table.columns[0]).strip().lower() == "symbol":
+            return sorted({normalise_symbol(s) for s in table.iloc[:, 0]} - {""})
+    raise ValueError("no member table with a 'Symbol' column on the page")
+
+
+def member_spells(
+    changes: pd.DataFrame, today_members: Iterable[str], today: date, start: date = MEMBERS_START,
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Membership spells from `start` on, by walking the change list backwards from today.
+
+    Each change dated after `start` and on or before `today` is undone: an addition closes
+    the symbol's spell (it joined that day), a removal opens one (it left that day). A change
+    the walk cannot apply (undoing the addition of a non-member, or the removal of a member)
+    is skipped and returned in the second frame. Spells still open at `start` begin there.
+
+    A ticker change listed as a removal and an addition on one date gives two spells, one
+    per ticker; one not listed at all leaves today's ticker standing for the whole history.
+
+    Spell columns: `symbol`, `member_from` (first date in), `member_until` (first date out,
+    "" while still a member). Dates are ISO strings, as in the change list.
+    """
+    members = set(today_members)
+    open_until = {s: "" for s in members}  # symbol -> member_until of its open spell
+    spells: List[dict] = []
+    impossible: List[dict] = []
+    window = changes[(changes["effective_date"] > start.isoformat())
+                     & (changes["effective_date"] <= today.isoformat())]
+    for when, group in sorted(window.groupby("effective_date"), key=lambda g: g[0], reverse=True):
+        # Additions first, so a symbol both added and removed on one date ends as two touching spells.
+        for symbol in (s for s in group["added"] if s):
+            if symbol not in members:
+                impossible.append({"effective_date": when, "symbol": symbol, "kind": "addition of a non-member"})
+                continue
+            members.discard(symbol)
+            spells.append({"symbol": symbol, "member_from": when, "member_until": open_until.pop(symbol)})
+        for symbol in (s for s in group["removed"] if s):
+            if symbol in members:
+                impossible.append({"effective_date": when, "symbol": symbol, "kind": "removal of a member"})
+                continue
+            members.add(symbol)
+            open_until[symbol] = when
+    spells += [{"symbol": s, "member_from": start.isoformat(), "member_until": u} for s, u in open_until.items()]
+    out = pd.DataFrame(spells, columns=SPELL_COLUMNS)
+    out = _join_touching(out.sort_values(["symbol", "member_from"], ignore_index=True))
+    return out, pd.DataFrame(impossible, columns=["effective_date", "symbol", "kind"])
+
+
+def _join_touching(spells: pd.DataFrame) -> pd.DataFrame:
+    rows: List[dict] = []
+    for row in spells.to_dict("records"):
+        last = rows[-1] if rows else None
+        if last and last["symbol"] == row["symbol"] and last["member_until"] == row["member_from"]:
+            last["member_until"] = row["member_until"]
+        else:
+            rows.append(row)
+    return pd.DataFrame(rows, columns=SPELL_COLUMNS)
+
+
+def member_count(spells: pd.DataFrame, day: date) -> int:
+    """How many symbols were members on `day`."""
+    on = day.isoformat()
+    return int(((spells["member_from"] <= on)
+                & ((spells["member_until"] == "") | (spells["member_until"] > on))).sum())
+
+
+def symbols_between(spells: pd.DataFrame, first: date, last: date) -> int:
+    """Distinct symbols that were members on any date from `first` to `last`."""
+    hit = (spells["member_from"] <= last.isoformat()) & (
+        (spells["member_until"] == "") | (spells["member_until"] > first.isoformat()))
+    return int(spells.loc[hit, "symbol"].nunique())
+
+
+def save_members(spells: pd.DataFrame, path: Path = MEMBERS_PATH) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    spells.to_parquet(path, index=False)
+    return path
+
+
+def load_members(path: Path = MEMBERS_PATH) -> pd.DataFrame:
+    return pd.read_parquet(path)
+
+
 def summary(changes: pd.DataFrame, watchlist: Iterable[str],
             start: str = "2016-01-01", end: str = "2024-11-30") -> dict:
     """Counts for the board file: per year, first and last date, a window's sides, watchlist overlap."""
@@ -188,16 +283,16 @@ def summary(changes: pd.DataFrame, watchlist: Iterable[str],
 
 # ---- live reads (not used by tests) ----
 
-def fetch_wikipedia(session) -> Tuple[str, str]:
-    """Rendered HTML and revision id of the page, through the MediaWiki API."""
+def fetch_wikipedia(session, page: str = WIKI_PAGE) -> Tuple[str, str]:
+    """Rendered HTML and revision id of a page (the change table by default), through the MediaWiki API."""
     from stock_advisor.news.sources.wikipedia_events import API_URL
 
     data = session.get(API_URL, params={
-        "action": "parse", "page": WIKI_PAGE, "prop": "text|revid", "redirects": 1,
+        "action": "parse", "page": page, "prop": "text|revid", "redirects": 1,
         "format": "json", "formatversion": 2,
     }).json()
     if "error" in data:
-        raise RuntimeError(f"Wikipedia API error for {WIKI_PAGE}: {data['error']}")
+        raise RuntimeError(f"Wikipedia API error for {page}: {data['error']}")
     return data["parse"]["text"], str(data["parse"]["revid"])
 
 
