@@ -210,19 +210,22 @@ def test_risk_columns_use_only_the_past_and_need_200_sessions():
     # Volatility and the one-year high read the last 250 sessions up to the row's own close.
     assert np.isclose(a["vol_250d"].iloc[300], a["ret_1d"].iloc[51:301].std())
     assert np.isclose(a["high_250d"].iloc[300], a["close"].iloc[300] / a["close"].iloc[51:301].max())
-    assert a["vol_250d"].iloc[:200].isna().all() and a["vol_250d"].iloc[200:].notna().all()
+    assert a["vol_250d"].iloc[:199].isna().all() and a["vol_250d"].iloc[199:].notna().all()
     assert a["high_250d"].iloc[:199].isna().all() and a["high_250d"].iloc[199:].notna().all()
     # Beta: about 2, from the joint window of the stock and its market's index.
     assert a["beta_250d"].iloc[:200].isna().all()
     assert abs(a["beta_250d"].iloc[-1] - 2.0) < 0.05
-    # Changing later prices leaves earlier values alone.
+    # Changing later prices of the stock and of its index leaves earlier values alone.
     later = table.copy()
-    mask = (later["symbol"] == "A") & (later["date"] > a["date"].iloc[250])
+    after = later["date"] > a["date"].iloc[250]
+    mask = (later["symbol"] == "A") & after
     later.loc[mask, "ret_1d"] = 0.5
+    later.loc[(later["symbol"] == "^GSPC") & after, "ret_1d"] = -0.3
     again = t.add_beta(later)
     assert np.allclose(again.loc[(again["symbol"] == "A") & ~mask, "beta_250d"].to_numpy(),
                        table.loc[(table["symbol"] == "A") & ~mask, "beta_250d"].to_numpy(),
                        equal_nan=True)
+    assert not np.allclose(again.loc[mask, "beta_250d"].to_numpy(), table.loc[mask, "beta_250d"].to_numpy())
     # A stock with under 200 sessions gets no input at all; the index gets no beta.
     b = table[table["symbol"] == "B"]
     assert b[["vol_250d", "high_250d", "beta_250d"]].isna().all().all()

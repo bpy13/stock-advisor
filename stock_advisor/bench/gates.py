@@ -27,10 +27,12 @@ Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file
 - **Gate 4.** Mean out-of-sample return positive in both halves of the in-sample history, in
   each market with at least `MIN_MARKET_SYMBOLS` symbols, and at double the cost, each a
   purged out-of-sample series with the top fraction fitted on training periods only; the
-  probability of backtest overfitting at most 0.05, computed on the variant with the best
-  in-sample Sharpe against three noise variants (its scores shuffled within each period), so a
-  one-variant signal is checked too. The old number across the signal's own variants is
-  reported beside it, without a pass mark (round 5 Task 1.1, the stock lead's working default).
+  probability of backtest overfitting at most 0.05, computed on the row's own variant against
+  three noise variants: its own scores handed to other stocks by one fixed reordering of the
+  stocks within each market, so they trade as often and pay the same costs, with no link to
+  the returns. A one-variant signal is checked too. The old number across the signal's own
+  variants is reported beside it, without a pass mark (round 5 Task 1.1, repaired in round 6
+  Task 1.1; the stock lead's working default).
 - **Gate 5.** The effect is the mean out-of-sample return per period; the hold-out must keep
   its sign and at least half its size.
 """
@@ -69,7 +71,7 @@ CV_BLOCKS, CV_TEST_BLOCKS = 6, 2
 EMBARGO = 0.01  # share of periods dropped after a test block (Lopez de Prado 2018)
 MIN_MARKET_SYMBOLS = 5
 MIN_PERIODS = 12
-N_NOISE_VARIANTS = 3  # gate 4's overfitting check: best variant against this many noise variants
+N_NOISE_VARIANTS = 3  # gate 4's overfitting check: the row's variant against this many noise variants
 # The smallest real trade (milestone 4 minimum): HK$10,000, or US$1,300 for US stocks.
 DEFAULT_TRADE = {"HK": (50.0, 200.0), "US": (100.0, 13.0)}  # market -> (price, shares)
 UNIVERSE_NOTE = ("The universe holds today's watchlist members only, which flatters the "
@@ -455,8 +457,9 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     rows += [
         GateRow(3, f"top {fit.fraction:.0%} over the universe before costs, buy-only (all in-sample periods)",
                 f"{gross * 100:.2f}%/{per}", "none", None),
-        GateRow(3, "turnover of the top group", f"{trips:.1f} round trips/{per}", "none", None),
-        GateRow(3, "break-even cost (the mean after costs is zero)",
+        GateRow(3, "turnover of the top group (all in-sample periods)", f"{trips:.1f} round trips/{per}",
+                "none", None),
+        GateRow(3, "break-even cost (the mean after costs is zero; all in-sample periods)",
                 "none (no return before costs)" if even is None else f"{even:.2f}% a round trip", "none", None),
     ]
     result.details.update(gross=gross, round_trips=trips, break_even_pct=even)
@@ -466,7 +469,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     # Gate 4: robustness.
     oos = fit.oos
     rows.extend(robustness_rows(panel, fit, signal.event))
-    rows.extend(_pbo_rows(signal, horizon, insample, fit.fraction))
+    rows.extend(_pbo_rows(signal, horizon, insample, fit.fraction, panel))
     if _failed(rows):
         return _finish(result, 4, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
 
@@ -522,16 +525,19 @@ def robustness_rows(panel: Panel, fit: PortfolioFit, event: bool = False) -> Lis
 
 
 def noise_panels(panel: Panel, n: int = N_NOISE_VARIANTS) -> List[Panel]:
-    """`n` noise variants of `panel`: each period's scores shuffled across the stocks that have
-    one (fixed seeds), so the same rows, the same number of events and no ranking power."""
+    """`n` noise variants of `panel` (fixed seeds 0 to n-1): each reorders the stock columns of
+    the scores by one permutation within each market and leaves the returns in place. A noise
+    variant so keeps the signal's scores over time, its turnover and its costs, and loses any
+    link to the returns (round 6 Task 1.1: round 5 redrew the shuffle every period, so noise
+    traded every period and any slow signal beat it on costs alone)."""
     out = []
     for seed in range(n):
         rng = np.random.default_rng(seed)
-        score = panel.score.copy()
-        for row in score:
-            ok = np.nonzero(~np.isnan(row))[0]
-            row[ok] = row[rng.permutation(ok)]
-        out.append(Panel(panel.dates, panel.symbols, panel.markets, score, panel.fwd))
+        order = np.arange(len(panel.symbols))
+        for market in np.unique(panel.markets):
+            cols = np.nonzero(panel.markets == market)[0]
+            order[cols] = cols[rng.permutation(len(cols))]
+        out.append(Panel(panel.dates, panel.symbols, panel.markets, panel.score[:, order], panel.fwd))
     return out
 
 
@@ -545,25 +551,27 @@ def _pbo(series: List[np.ndarray]) -> tuple[float, int, int]:
     return stats.probability_of_backtest_overfitting(returns, n_blocks)[0], n_blocks, len(returns)
 
 
-def _pbo_rows(signal: Signal, horizon: str, insample: pd.DataFrame, fraction: float) -> List[GateRow]:
-    """Gate 4's overfitting check: the variant with the best in-sample Sharpe at the fitted top
-    fraction against `N_NOISE_VARIANTS` noise variants (round 5 Task 1.1; across a signal's own
-    equally good variants the probability is about 0.5, `docs/study-results/2026-12-07-
-    overfitting-check.md`). The old number across the signal's variants follows, no pass mark."""
-    panels, series = [], []
-    for fn in signal.variants.values():
-        panels.append(non_overlapping(make_panel(insample, fn(insample, horizon), horizon), horizon))
-        series.append(period_returns(panels[-1], fraction, event=signal.event))
-    best = int(np.argmax([np.nan_to_num(sharpe(s), nan=-np.inf) for s in series]))
-    noise = [period_returns(p, fraction, event=signal.event) for p in noise_panels(panels[best])]
-    check = f"overfitting probability across the best variant and {N_NOISE_VARIANTS} noise variants"
-    pbo, n_blocks, n_rows = _pbo([series[best], *noise])
+def noise_check(panel: Panel, fraction: float, event: bool = False) -> GateRow:
+    """Gate 4's overfitting check: `panel`'s returns at the top `fraction` against
+    `N_NOISE_VARIANTS` noise variants (`noise_panels`). Across a signal's own equally good
+    variants the probability is about 0.5 (`docs/study-results/2026-12-07-overfitting-check.md`),
+    so the check compares against noise instead."""
+    series = [period_returns(p, fraction, event=event) for p in [panel, *noise_panels(panel)]]
+    check = f"overfitting probability across this variant and {N_NOISE_VARIANTS} noise variants"
+    pbo, n_blocks, n_rows = _pbo(series)
     if not n_blocks:
-        rows = [GateRow(4, check, f"n/a ({n_rows} periods)", f"<= {GATE_OVERFITTING}", None)]
-    else:
-        rows = [GateRow(4, f"{check} ({n_blocks} blocks)", _fmt(pbo), f"<= {GATE_OVERFITTING}",
-                        pbo <= GATE_OVERFITTING)]
-    if len(series) >= 2:
+        return GateRow(4, check, f"n/a ({n_rows} periods)", f"<= {GATE_OVERFITTING}", None)
+    return GateRow(4, f"{check} ({n_blocks} blocks)", _fmt(pbo), f"<= {GATE_OVERFITTING}", pbo <= GATE_OVERFITTING)
+
+
+def _pbo_rows(signal: Signal, horizon: str, insample: pd.DataFrame, fraction: float,
+              panel: Panel) -> List[GateRow]:
+    """The overfitting check on the row's own variant (`panel`), then the old number across
+    the signal's variants, no pass mark."""
+    rows = [noise_check(panel, fraction, signal.event)]
+    if len(signal.variants) >= 2:
+        series = [period_returns(non_overlapping(make_panel(insample, fn(insample, horizon), horizon), horizon),
+                                 fraction, event=signal.event) for fn in signal.variants.values()]
         old, old_blocks, old_rows = _pbo(series)
         rows.append(GateRow(4, f"overfitting probability across {len(series)} variants (old check, no pass mark)",
                             _fmt(old) if old_blocks else f"n/a ({old_rows} periods)", "none", None))

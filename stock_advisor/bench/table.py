@@ -104,7 +104,8 @@ def price_columns(bars: pd.DataFrame) -> pd.DataFrame:
     out["dist_ma200"] = close / close.rolling(200).mean() - 1
     # Slow inputs: daily-return volatility and the close against its highest close, both over
     # the last 250 sessions up to and including the row's own close.
-    out["vol_250d"] = out["ret_1d"].rolling(RISK_WINDOW, min_periods=RISK_MIN_SESSIONS).std()
+    # 200 sessions give 199 daily returns, so both inputs start at the 200th session.
+    out["vol_250d"] = out["ret_1d"].rolling(RISK_WINDOW, min_periods=RISK_MIN_SESSIONS - 1).std()
     out["high_250d"] = close / close.rolling(RISK_WINDOW, min_periods=RISK_MIN_SESSIONS).max()
     return out
 

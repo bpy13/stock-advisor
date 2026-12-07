@@ -247,6 +247,7 @@ def test_gate3_reports_break_even_rows_without_a_mark(table, led, tmp_path):
     assert all(r.passed is None and r.mark == "none" for r in facts)
     assert facts[0].value.endswith("%/yr") and facts[1].value.endswith("round trips/yr")
     assert facts[2].value.endswith("% a round trip")
+    assert all("all in-sample periods)" in r.check for r in facts)  # gate 3 uses purged periods
     text = result.report_path.read_text(encoding="utf-8")
     assert "break-even" in text
 
@@ -344,7 +345,7 @@ def test_one_variant_signal_gets_the_overfitting_check(table, led, tmp_path):
     result = run(sig, led, table, tmp_path)
     pbo = [r for r in result.rows if "overfitting" in r.check]
     assert len(pbo) == 1  # no old-check row with one variant
-    assert pbo[0].check.startswith("overfitting probability across the best variant and 3 noise variants")
+    assert pbo[0].check.startswith("overfitting probability across this variant and 3 noise variants")
     assert pbo[0].passed is True and float(pbo[0].value) <= 0.05
 
 
@@ -358,20 +359,61 @@ def test_old_overfitting_number_is_reported_without_a_mark(table, led, tmp_path)
     assert old.passed is None
 
 
-def test_noise_panels_shuffle_scores_within_each_period():
+def test_noise_panels_reorder_stock_columns_within_each_market():
+    # One fixed reordering of the stocks per noise variant, inside each market: the signal's
+    # trading pattern stays, its link to each stock's returns goes (round 6 Task 1.1).
     panel = noise_panel()
     panel.score[0, :3] = np.nan
     noise = gates.noise_panels(panel)
     assert len(noise) == gates.N_NOISE_VARIANTS
+    def key(score, j):
+        return tuple(np.nan_to_num(score[:, j], nan=-999.0))
+
+    columns = {key(panel.score, j): j for j in range(panel.score.shape[1])}
     for p in noise:
-        assert np.array_equal(np.isnan(p.score), np.isnan(panel.score))
-        assert np.allclose(np.sort(p.score, axis=1), np.sort(panel.score, axis=1), equal_nan=True)
-        assert not np.allclose(p.score, panel.score, equal_nan=True)
+        assert p.fwd is panel.fwd and np.array_equal(p.symbols, panel.symbols)
+        order = [columns[key(p.score, j)] for j in range(p.score.shape[1])]
+        assert sorted(order) == list(range(len(order)))  # each stock's whole column, moved
+        assert all(panel.markets[i] == panel.markets[j] for j, i in enumerate(order))
+        assert order != list(range(len(order)))
     again = gates.noise_panels(panel)  # fixed seeds
     assert all(np.array_equal(a.score, b.score, equal_nan=True) for a, b in zip(noise, again))
 
 
-def test_best_variant_is_checked_against_noise_not_its_twin(table, led, tmp_path):
+def slow_panel(seed, skill=0.0, n_periods=240, n_symbols=40):
+    """Scores that change slowly (a random walk per stock); `skill` > 0 plants a drift that
+    follows the score, so the signal knows something."""
+    rng = np.random.default_rng(seed)
+    score = np.cumsum(rng.standard_normal((n_periods, n_symbols)), axis=0)
+    z = (score - score.mean(axis=1, keepdims=True)) / score.std(axis=1, keepdims=True)
+    fwd = rng.normal(0, 0.03, (n_periods, n_symbols)) + skill * 0.03 * z
+    markets = np.array(["HK", "US"] * (n_symbols // 2))
+    return gates.Panel(np.arange(n_periods), np.array([f"s{i}" for i in range(n_symbols)]), markets, score, fwd)
+
+
+def test_no_skill_slow_signal_fails_the_overfitting_check():
+    # Round 5's noise redrew scores every period and lost to costs, so this passed 20 of 20.
+    rows = [gates.noise_check(slow_panel(seed), 0.2) for seed in range(5)]
+    assert sum(r.passed is True for r in rows) <= 1
+
+
+def test_slow_signal_with_skill_passes_the_overfitting_check():
+    rows = [gates.noise_check(slow_panel(seed, skill=0.3), 0.2) for seed in range(5)]
+    assert all(r.passed is True for r in rows)
+
+
+def test_overfitting_check_runs_on_the_rows_own_variant(table):
+    # A row is judged on its own scores, never on a better sibling's (round 6 Task 1.1).
+    sig = planted(0.8)
+    insample, _ = gates.split_holdout(table, HORIZON)
+    own = gates.non_overlapping(gates.make_panel(insample, _random(7)(insample, HORIZON), HORIZON), HORIZON)
+    rows = gates._pbo_rows(sig, HORIZON, insample, 0.2, own)
+    assert rows[0] == gates.noise_check(own, 0.2)
+    assert rows[0].check.startswith("overfitting probability across this variant and 3 noise variants")
+    assert rows[1].check == "overfitting probability across 2 variants (old check, no pass mark)"
+
+
+def test_two_equally_good_variants_pass_against_noise(table, led, tmp_path):
     # Two equally good variants scored about 0.5 under the old check; the new check passes.
     sig = Signal(name="twins", family="synthetic",
                  variants={"a": _planted(0.8, 1), "b": _planted(0.8, 2)})
