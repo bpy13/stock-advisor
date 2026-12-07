@@ -23,10 +23,14 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 10: review left.** Gate 3 counts distinct signal and variant pairs (100; inbox
   card open). Probe: Alpaca served 30 of 30 removed US names (28 to removal; SNDK and STI
   are reused tickers), Yahoo 13. S&P 500 change list stored: 188 additions 2016 to Nov 2024.
-- **Round 11 is live (19:35)**, `docs/plans/2026-12-07-round-11.md`, 6 tasks, no ledger row:
-  S&P 500 members on each date from 2016; their Alpaca bars under `data/cache/universe/`
-  (jobs from the main checkout); research on announcement dates; a fact sheet on how
-  much survivors flattered reversal, winners and the dashboard rule.
+- **Round 11: review left.** Built: S&P 500 members on each date from 2016 (688 symbols);
+  Alpaca bars under `data/cache/universe/` (710 kept, 17 suspect, 97% to 99% coverage).
+  Fact sheet: survivors flattered the dashboard rule (gap t 2.3 to 4.7); no ranker ranks
+  the fair US universe (t at most 1.2). No free announcement dates (a US$378 file exists).
+- **Next: publish round 12 when round 11's review ends** (both edit `index_changes.py`).
+  Draft in my scratchpad (`2026-12-07-round-12.md`): fix five early spells; an event study
+  of S&P 500 additions and removals after the effective date, 5 and 20 sessions, 4 rows,
+  stopping at gate 2.
 - **Rounds 1 to 8 are done.** Ledger (counted by me 18:30):
   251 rows, 0 passed, 211 failed, 40 skipped.
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
@@ -52,8 +56,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   proven yet" (the milestone allows it), or keep testing as data arrives.
 
 ## Owed by me
-- Round 12: register tests on the new universe once (index additions; the rankers), each
-  with its reason; they count as tries. Read round 10's review when it lands.
+- Weekly report: the dashboard rule does not rank a fair US universe; the US$378 file of
+  announcement dates is Brian's choice, worth it only if round 12 shows something.
 - If Brian answers the overfitting card with (b) or (c): a plan task.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
   the next index-timing plan (open-items).
