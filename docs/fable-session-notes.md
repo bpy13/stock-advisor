@@ -18,12 +18,9 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Brian, 2026-12-07: Futu fees may be used.** His exact words are in
   `C:\Users\brian\.stock-lead\private-notes.md`; a tracked file says only that, with
   generic trade sizes. Nothing private in this repo, commit messages included.
-- **Rounds 9, 10 done.** Gate 3 counts distinct signal and variant pairs (100; card open;
-  the study measured about 12 independent tries among 22 rows, 30 to 120 ledger-wide).
-- **Round 11 done.** Built: S&P 500 members on each date from 2016 (688 symbols);
-  Alpaca bars under `data/cache/universe/` (710 kept, 17 suspect, 97% to 99% coverage).
-  Fact sheet: survivors flattered the dashboard rule (gap t 2.3 to 4.7); no ranker ranks
-  the fair US universe (t at most 1.2). No free announcement dates (a US$378 file exists).
+- **Rounds 9 to 11 done.** Gate 3 counts distinct signal and variant pairs (card open).
+  Fair US universe built: S&P 500 members on each date from 2016, Alpaca bars under
+  `data/cache/universe/`. Survivors flattered the dashboard rule; no ranker ranks it.
 - **Round 12: review left.** Index changes after the effective date: additions t -1.38 and
   -0.51 (149 events); removals too few events (86, 85; they kept falling, -3.15% at 20
   sessions, not to be registered). All eight families of the milestone's list are tested.
@@ -53,8 +50,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   surprises do not rank.
 - Planned purchase: the rankers add 0.4% to 0.5% in the first week, mostly in Hong Kong.
 - Bench repairs: 8-K basket; overfitting check (twice); results look-ahead; tries count.
-- Wants from Brian: none needed. One question he may want: close the search as "no signal
-  proven yet" (the milestone allows it), or keep testing as data arrives.
+- Question for Brian: close the search as "no signal proven yet", or keep it open for data.
 
 ## Owed by me
 - Weekly report: 12 rounds, 255 tests, 0 passed, all eight families tested; the dashboard
@@ -66,10 +62,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   the next index-timing plan (open-items).
 
 ## What I decided and why
-- Round 8: only the two weekly rankers rerun at Futu's fees (8 counted tries), not every
-  older row. No "Hong Kong only" or other cut chosen after seeing round 8's results.
-- Round 9: test the bench before more signals; the hold-out of reversal's one-position
-  row is spent.
+- No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
+  The hold-out of reversal's one-position row (L0245) is spent.
 
 ## Facts worth keeping
 - Round 1: 0 of 156. Round 2: 0 of 61 (winners 12-1 at 20 days t 3.08, not a find).
