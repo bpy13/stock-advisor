@@ -76,6 +76,7 @@ EMBARGO = 0.01  # share of periods dropped after a test block (Lopez de Prado 20
 MIN_MARKET_SYMBOLS = 5
 MIN_PERIODS = 12
 N_NOISE_VARIANTS = 3  # gate 4's overfitting check: the row's variant against this many noise variants
+NOISE_BLOCK = 10  # a noise variant permutes stocks only within blocks this size, by first scored period
 # The smallest real trade (milestone 4 minimum): HK$10,000, or US$1,300 for US stocks.
 DEFAULT_TRADE = {"HK": (50.0, 200.0), "US": (100.0, 13.0)}  # market -> (price, shares)
 UNIVERSE_NOTE = ("The universe holds today's watchlist members only, which flatters the "
@@ -554,14 +555,29 @@ def noise_panels(panel: Panel, n: int = N_NOISE_VARIANTS) -> List[Panel]:
     the scores by one permutation within each market and leaves the returns in place. A noise
     variant so keeps the signal's scores over time, its turnover and its costs, and loses any
     link to the returns (round 6 Task 1.1: round 5 redrew the shuffle every period, so noise
-    traded every period and any slow signal beat it on costs alone)."""
+    traded every period and any slow signal beat it on costs alone).
+
+    The permutation stays inside blocks of NOISE_BLOCK stocks that the signal first scores at
+    about the same time, so a copy never hands a long-listed stock's scores to one listed years
+    later and holds about as many stocks as the signal in every period (round 7 Task 1.4). A
+    last block of one stock joins the block before it; a market of one stock keeps it."""
+    scored = ~np.isnan(panel.score)
+    first = np.where(scored.any(axis=0), scored.argmax(axis=0), len(panel.dates))  # never: last
+    blocks = []
+    for market in np.unique(panel.markets):
+        cols = np.nonzero(panel.markets == market)[0]
+        cols = cols[np.argsort(first[cols], kind="stable")]
+        cuts = list(range(NOISE_BLOCK, len(cols), NOISE_BLOCK))
+        if cuts and len(cols) - cuts[-1] == 1:
+            cuts.pop()
+        blocks += [b for b in np.split(cols, cuts) if len(b) >= 2]
     out = []
     for seed in range(n):
         rng = np.random.default_rng(seed)
         order = np.arange(len(panel.symbols))
-        for market in np.unique(panel.markets):
-            cols = np.nonzero(panel.markets == market)[0]
-            order[cols] = cols[rng.permutation(len(cols))]
+        while blocks and np.array_equal(order, np.arange(len(order))):  # never the signal itself
+            for b in blocks:
+                order[b] = b[rng.permutation(len(b))]
         out.append(Panel(panel.dates, panel.symbols, panel.markets, panel.score[:, order], panel.fwd))
     return out
 

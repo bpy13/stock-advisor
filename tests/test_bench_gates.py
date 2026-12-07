@@ -433,6 +433,37 @@ def test_noise_panels_reorder_stock_columns_within_each_market():
     assert all(np.array_equal(a.score, b.score, equal_nan=True) for a, b in zip(noise, again))
 
 
+def test_noise_copies_keep_each_periods_stock_count_when_half_start_late():
+    # Round 7 Task 1.4: a copy that hands an early stock's scores to a late-listed one loses
+    # both in the early periods. Copies now permute only among stocks that start together.
+    panel = noise_panel(n_periods=80, n_symbols=40)
+    late = np.arange(40) % 4 >= 2  # half of each market, listed at period 30
+    panel.score[:30, late] = np.nan
+    panel.fwd[:30, late] = np.nan
+    usable = ~(np.isnan(panel.score) | np.isnan(panel.fwd))  # what period_returns can use
+    for p in gates.noise_panels(panel):
+        counts = (~(np.isnan(p.score) | np.isnan(p.fwd))).sum(axis=1)
+        assert np.all(np.abs(counts - usable.sum(axis=1)) <= 0.1 * usable.sum(axis=1))
+        assert not np.array_equal(p.score, panel.score, equal_nan=True)
+
+
+def test_noise_copy_blocks_hold_ten_stocks_and_never_leave_one_alone():
+    # 21 stocks in one market, listed one period apart, sort into blocks of 10 and 11 (a last
+    # block of 1 joins the block before it); a market with one stock keeps it.
+    n = 22
+    starts = np.r_[np.arange(21)[::-1], 0]  # column order is not listing order
+    score = np.where(np.arange(30)[:, None] >= starts[None, :], 1.0, np.nan) * np.arange(1, n + 1)
+    markets = np.array(["US"] * 21 + ["HK"])
+    panel = gates.Panel(np.arange(30), np.array([f"s{i}" for i in range(n)]), markets, score,
+                        np.zeros((30, n)))
+    for p in gates.noise_panels(panel, n=20):
+        moved_to = {int(np.nanmax(p.score[:, j])) - 1: j for j in range(n)}  # source -> column
+        assert moved_to[21] == 21  # the lone HK stock
+        first_ten = set(range(11, 21))  # the ten earliest listings
+        assert {moved_to[i] for i in first_ten} == first_ten
+        assert {moved_to[i] for i in range(11)} == set(range(11))
+
+
 def slow_panel(seed, skill=0.0, n_periods=240, n_symbols=40):
     """Scores that change slowly (a random walk per stock); `skill` > 0 plants a drift that
     follows the score, so the signal knows something."""

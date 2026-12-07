@@ -14,7 +14,13 @@ cases: a no-skill signal that changes slowly (a random walk per stock) and one r
 period; a planted signal with 2 and with 4 equally good variants (the row is the first); and a
 planted slow signal (a random walk per stock that the returns follow, IC about 0.05).
 
-Run: python scripts/study_overfitting_check.py [--seeds 100] [--noise-check]
+--real TABLE (round 7 Task 1.4): on the real table's in-sample part, the periods the check
+keeps for past-year winners (12_1, 5d, 20% top group) with noise copies that reorder each
+market's stocks freely (the round 6 rule, rebuilt here) and with `gates.noise_panels` (blocks
+by first scored period); and each rule's copy, as a share of the signal's usable stocks per
+period over the first five years.
+
+Run: python scripts/study_overfitting_check.py [--seeds 100] [--noise-check] [--real TABLE]
 """
 
 from __future__ import annotations
@@ -83,12 +89,58 @@ def noise_check_seed(seed: int, n_planted: int, slow: bool) -> bool:
     return gates.noise_check(panel, TOP).passed is True
 
 
+def free_copies(panel: gates.Panel) -> list:
+    """The round 6 noise copies: one permutation of all stocks within each market."""
+    out = []
+    for seed in range(gates.N_NOISE_VARIANTS):
+        rng = np.random.default_rng(seed)
+        order = np.arange(len(panel.symbols))
+        for market in np.unique(panel.markets):
+            cols = np.nonzero(panel.markets == market)[0]
+            order[cols] = cols[rng.permutation(len(cols))]
+        out.append(gates.Panel(panel.dates, panel.symbols, panel.markets, panel.score[:, order], panel.fwd))
+    return out
+
+
+def real_periods(table_path: Path) -> None:
+    import pandas as pd
+
+    from stock_advisor.bench.signals import STOCK_MARKETS, get
+
+    horizon = "5d"
+    table = pd.read_parquet(table_path)
+    table = table[table["market"].isin(STOCK_MARKETS)].reset_index(drop=True)  # as stock_table
+    insample, _ = gates.split_holdout(table, horizon)
+    score = get("past_year_winners").variants["12_1"](insample, horizon)
+    panel = gates.non_overlapping(gates.make_panel(insample, score, horizon), horizon)
+
+    def usable(p: gates.Panel) -> np.ndarray:
+        return (~(np.isnan(p.score) | np.isnan(p.fwd))).sum(axis=1)
+
+    dates = pd.to_datetime(panel.dates)
+    start = dates[np.argmax(usable(panel) >= gates.MIN_MARKET_SYMBOLS)]  # the signal's first kept period
+    early = (dates < start + pd.DateOffset(years=5)) & (usable(panel) >= gates.MIN_MARKET_SYMBOLS)
+    own = int((~np.isnan(gates.period_returns(panel, TOP))).sum())
+    print(f"past_year_winners/12_1/{horizon}: {len(panel.dates)} in-sample periods, "
+          f"{len(panel.symbols)} stocks; the signal alone has {own} periods from {start:%Y-%m-%d}")
+    for label, copies in (("free reorder (round 6)", free_copies(panel)),
+                          ("blocks by first scored period (round 7)", gates.noise_panels(panel))):
+        series = [gates.period_returns(p, TOP) for p in [panel, *copies]]
+        share = np.concatenate([usable(c)[early] / np.maximum(usable(panel)[early], 1) for c in copies])
+        print(f"| {label} | {gates._pbo(series)[2]} periods kept "
+              f"| copy's usable stocks, first five years: {share.min():.0%} to {share.max():.0%} of the signal's |")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seeds", type=int, default=100)
     parser.add_argument("--noise-check", action="store_true",
                         help="the round 6 rule: the row's variant against noise variants")
+    parser.add_argument("--real", type=Path, help="table_1d.parquet: periods kept, old and new copies")
     args = parser.parse_args()
+    if args.real:
+        real_periods(args.real)
+        return
     if args.noise_check:
         print(f"| Case | Seeds passing (overfitting probability at most {GATE_OVERFITTING}) |")
         print("|---|---|")
