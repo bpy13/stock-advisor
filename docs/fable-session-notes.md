@@ -24,9 +24,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   can arrive late), health events, this repo's queue jobs and `-WakeAt`; not on a plain commit.
   Worker QUESTIONs: answer by message and into
   `C:\Users\brian\.stock-lead\answers\stock-s<slot>.txt`.
-- **Round 4 is done (06:50), a bug fix only** (`docs/plans/2026-12-07-round-4.md`): gate 3
-  held stocks with no filing for `filing_8k` (99.4% of slots). Fixed (a `Signal.event` flag)
-  and L0035 rerun, no new try: it still fails gate 3, Sharpe -1.96 a year after costs.
+- **Round 4 done**, a bug fix: gate 3 held stocks with no filing; L0035 rerun still fails.
 - **Ledger (counted by me 15:56):** 229 rows, 0 passed, 189 failed, 40 skipped.
 - **Open with Brian (inbox, both mine, both with my default in use):**
   1. The overfitting check (default a: best variant against three noise variants, 5% kept).
@@ -53,9 +51,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - If Brian answers card 1 with (b) or (c): a plan task; rejudge rows that passed under (a).
 - When Brian answers card 2 with Futu: a round plan that reruns gate 3 for the rows that
   cleared gate 2, as counted new tries, with the hold-out rule as before.
-- When Hong Kong hourly bars are fresh: a round for per-stock news at 1 hour. First build
-  the event version of gates 3 to 5; apply the 7-day label rule (round 3 plan, decision 3).
-- Kept for later: share 22 (review tone, free set ends Sept 2023).
+- If an hourly news row clears gate 2: build the event version of gates 3 to 5; apply the
+  7-day label rule (round 3 plan, decision 3).
+- **Next: publish round 6 when round 5 Task 3.2 ends** (both touch `gates.py`). Draft in my
+  scratchpad (`2026-12-07-round-6.md`); if lost, rewrite: 4 banded rows (reversal 1w and
+  peer_lag top10 at 5d, sell only below the top 30% or 50%) and 6 hourly news rows (entry at
+  the first hourly bar 15 minutes after the story; gate 2 only). Hourly history exists:
+  Alpaca US from 2016, Futu HK 2018 to 2026-11-19. My "needs Futu OpenD" was wrong.
 
 ## What I decided and why
 - Round 2 (before any row ran): pass marks unchanged; hold-out once per variant, longest
