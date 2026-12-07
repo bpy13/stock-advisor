@@ -10,9 +10,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   answer".** So: an open card never holds a round. My pick is the working default, the card
   says so and stays open. Still his: trades, spending, publishing, the live record.
   `docs/decisions.md` is the orchestrator's to write; I asked it to record the words.
-- **Round 5 is done** (16:06, review included): break-even cost in gate 3 reports; 12 slow
-  rows at 20 and 60 sessions (L0218 to L0229) all fail gate 2; best winners 12-1 at 60
-  sessions t 1.94; insider at 60 has 37 periods, too few.
   `timeseries.py` keeps the old check until the next index-timing plan (open-items).
 - **Waiter:** `repo\.claude\orchestrator\wait-event.ps1 -RuntimeDir C:\Users\brian\.stock-lead
   -Project stock -WakeAt "2026-12-13 19:00"` (requests Task R27; `scripts/lead_wait.ps1` is not
@@ -55,7 +52,11 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   Futu HK 2018 to 2026-11-19. My "needs Futu OpenD" was wrong. Jobs 1099 and 1100 read by
   me 17:20: banded rows still fail gate 3 (Sharpe -2.2 to -3.1 a year); hourly news shows
   no drift (best corrected t 0.07, about 770 to 1,070 events a row). Check repair done:
-  no-skill slow signal passes 2 of 100. Tasks 2.1b, 3.1, 3.2 left.
+  no-skill slow signal passes 2 of 100. Tasks 3.1, 3.2 left.
+- **Round 7 idea (mine, 17:25):** a facts study, no pass mark: does picking by the rankers
+  help a purchase Brian makes anyway with new cash ("add when I have cashflow")? The buy
+  cost is paid either way, so compare top group against the watchlist at equal cost, held
+  long. Decide after round 6's summary.
 - Weekly report: "12 passed ranking" is 10 tests (12 lines with two long-short versions).
 
 ## What I decided and why
@@ -73,6 +74,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Round 2: 0 of 61, all at gate 2. Best: winners 12-1 at 20 days t 3.08 (not a find).
 - Round 3: `peer_lag` at 5 days t 7.66 and 5.41, fails gate 3 (Sharpe -3.4 a year);
   at 20 days t 2.18. The 15 bug-fix reruns still fail.
+- Round 5: 0 of 12, all at gate 2 (slow signals at 20 and 60 sessions; best t 1.94).
 - Cost by size (`docs/study-results/2026-12-07-cost-by-trade-size.md`): bench rule 2.22% HK
   and 2.31% US at HK$10,000; Futu 0.52% and 0.31%; Futu at HK$50,000 0.28% and 0.06%.
 - News is thin and slow: about 780 stock-sessions a year with news since 2016, mostly from
