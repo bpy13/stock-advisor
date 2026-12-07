@@ -213,7 +213,10 @@ def quarter_surprise(quarters: pd.DataFrame, value: str, filed: str) -> pd.Serie
     """Standardized surprise of each quarter of one company, indexed by its filing date.
 
     ``quarters``: rows of ``fundamentals.parse_quarters``. A quarter listed twice keeps the
-    first-filed value, so a later restatement never replaces it.
+    first-filed value, so a later restatement never replaces it. Each quarter's score uses
+    only quarters filed on or before its own filing date (some quarters first appear a year
+    later, as comparison figures). A quarter filed after a later-ending quarter is dropped,
+    so a late filing never replaces a newer quarter's score.
     """
     q = quarters.dropna(subset=[value, filed])
     if value == "eps_diluted":
@@ -221,20 +224,27 @@ def quarter_surprise(quarters: pd.DataFrame, value: str, filed: str) -> pd.Serie
     q = (q.sort_values(["period_end", filed]).drop_duplicates("period_end", keep="first")
          .reset_index(drop=True))
     ends = q["period_end"].to_numpy("datetime64[D]")
+    fds = q[filed].to_numpy("datetime64[D]")
     vals = q[value].to_numpy(float)
-    change = np.full(len(q), np.nan)
-    for i in range(len(q)):
-        gap = (ends[i] - ends[:i]).astype(int)
-        ago = np.flatnonzero((gap >= YEAR_AGO_DAYS[0]) & (gap <= YEAR_AGO_DAYS[1]))
-        if len(ago):
-            change[i] = vals[i] - vals[ago[-1]]
+
+    def change(j: int, asof: np.datetime64) -> float:
+        """Quarter j's year-on-year change from values filed by ``asof``."""
+        gap = (ends[j] - ends[:j]).astype(int)
+        ago = np.flatnonzero((gap >= YEAR_AGO_DAYS[0]) & (gap <= YEAR_AGO_DAYS[1])
+                             & (fds[:j] <= asof))
+        return vals[j] - vals[ago[-1]] if len(ago) else np.nan
+
+    # Drop a quarter when a later-ending quarter was already public by its filing date.
+    keep = np.array([not (fds[i + 1:] <= fds[i]).any() for i in range(len(q))], dtype=bool)
     sue = np.full(len(q), np.nan)
-    for i in range(len(q)):
-        past = change[max(0, i - SUE_PAST_CHANGES):i]
+    for i in np.flatnonzero(keep):
+        known = [j for j in range(i) if fds[j] <= fds[i]][-SUE_PAST_CHANGES:]
+        past = np.array([change(j, fds[i]) for j in known])
         past = past[~np.isnan(past)]
+        now = change(i, fds[i])
         if len(past) >= SUE_MIN_CHANGES and past.std(ddof=1) > 0:
-            sue[i] = change[i] / past.std(ddof=1)
-    return pd.Series(sue, index=pd.DatetimeIndex(q[filed]))
+            sue[i] = now / past.std(ddof=1)
+    return pd.Series(sue[keep], index=pd.DatetimeIndex(q[filed])[keep])
 
 
 def surprise_columns(sessions: pd.DatetimeIndex, quarters: pd.DataFrame | None) -> pd.DataFrame:

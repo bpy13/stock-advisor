@@ -291,6 +291,24 @@ def test_a_restated_value_never_replaces_the_first_filed_one():
     assert len(sue) == 12 and np.isclose(sue.iloc[11], _expected_sue(q["eps_diluted"].to_numpy(), 11))
 
 
+def test_a_quarter_filed_late_is_neither_scored_nor_used_before_its_filing():
+    # Quarter 8 (index 7) first appears after quarter 16's filing, as in a 10-K a year later.
+    q = _quarters(n=16)
+    late = q["eps_filed"].iloc[15] + pd.Timedelta(days=5)
+    q.loc[7, "eps_filed"] = late
+    eps = q["eps_diluted"].to_numpy()
+    sue = t.quarter_surprise(q, "eps_diluted", "eps_filed")
+    # Its own late score would overwrite newer quarters' scores, so it has none.
+    assert late not in sue.index and len(sue) == 15
+    # Quarter 12 (index 11) has no public year-ago value (index 7) on its filing date.
+    assert np.isnan(sue[q["eps_filed"].iloc[11]])
+    # Quarter 15 (index 14): past changes of indices 5, 6, 8-13, without 7 and without 11
+    # (whose year-ago is index 7).
+    change = {k: eps[k] - eps[k - 4] for k in (5, 6, 8, 9, 10, 12, 13, 14)}
+    past = np.array([change[k] for k in (5, 6, 8, 9, 10, 12, 13)])
+    assert np.isclose(sue[q["eps_filed"].iloc[14]], change[14] / past.std(ddof=1))
+
+
 def test_eps_in_the_wrong_scale_is_dropped():
     eps = np.arange(1.0, 13) ** 1.5
     eps[3] = 500_000.0
