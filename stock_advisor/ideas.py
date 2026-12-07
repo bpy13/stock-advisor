@@ -594,8 +594,11 @@ def send(idea: Idea, step: str, client, chat_id: str) -> bool:
         head = f"Idea {idea.item_id}: {idea.title}"
         ok = True
         if idea.picture:
-            ok = client.send_photo(chat_id, Path(idea.picture),
-                                   f"{head}\n{idea.verdict.splitlines()[0]}")
+            # The caption shows only the verdict's first line, so it repeats the unproven mark
+            # that the full verdict carries on its last line.
+            first = idea.verdict.splitlines()[0]
+            caption = first if BENCH_UNTESTED in first else f"{first}\n{BENCH_UNTESTED}"
+            ok = client.send_photo(chat_id, Path(idea.picture), f"{head}\n{caption}")
         ok = client.send_message(chat_id, f"{head}\n{idea.verdict}") and ok
     log.info("idea %d %s %s", idea.item_id, step, "sent" if ok else "failed")
     if ok:

@@ -92,7 +92,7 @@ def format_alert(analysis: EventAnalysis, targets: Optional[Sequence[str]] = Non
     head = []
     if unproven:
         head.append(f"⚠ {UNPROVEN_WORD}")  # warning sign
-    elif outlooks:
+    elif any(f.proven for o in outlooks for f in o.forecasts.values() if f.available):
         head.append(f"⚠ {NEWS_TEST_PASSED}; {NOT_FIVE_GATES}")
     head.append(f"{analysis.category or 'uncategorized'} - severe event")
     head.append(analysis.title)

@@ -428,3 +428,30 @@ def test_ideas_review_tone_verdict_is_marked_unproven():
     text = review_tone.verdict(panel, brands)
     assert text.startswith("Review tone led sales (2 of 2 halves)")
     assert _honest(IDEAS["review_tone"], text)
+
+
+def test_ideas_photo_caption_is_marked_unproven(tmp_path):
+    # Round 14 review: the Telegram photo caption shows only the verdict's first line, which
+    # has no unproven mark; the caption must still carry it.
+    sent = []
+    client = SimpleNamespace(
+        send_photo=lambda chat, path, caption: sent.append(caption) or True,
+        send_message=lambda chat, text: sent.append(text) or True)
+    verdict = "Rule on SPY: beat buy-and-hold in this one backtest.\nCosts 0.1% a trade."
+    verdict += "\n" + ideas.BENCH_UNTESTED
+    idea = ideas.Idea(item_id=1, title="Synthetic idea", status="tested", verdict=verdict,
+                      picture=str(tmp_path / "p.png"))
+    assert ideas.send(idea, "verdict", client, "chat")
+    assert all(_honest(IDEAS["price_rule"], text) for text in sent)
+
+
+def test_alert_without_forecasts_never_says_the_news_test_passed():
+    # Round 14 review: with no available forecast, nothing passed, so the first line must not
+    # say "news backtest passed".
+    blank = {h: HorizonForecast(h, float("nan"), float("nan"), float("nan"), proven=False)
+             for h in ("1h", "1d", "5d")}
+    event = _event("AAPL")
+    event.outlooks["AAPL"] = TargetOutlook("AAPL", blank, action="hold", action_proven=False,
+                                           has_prediction=False, window_text="")
+    text = notify.format_alert(event, targets=["AAPL"])
+    assert NOT_FIVE_GATES not in text.splitlines()[0]
