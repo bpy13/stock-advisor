@@ -258,5 +258,8 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Most NYT story times are not real times of day**: of 20,082 NYT stories marked with a time (three news kinds, before 2024-12-01), 65% sit exactly on the hour and 62% at 05:00 UTC, midnight in New York. The store marks them `exact`. Since round 6 Task 2.1a the hourly study (`bench/news_hourly.py`) leaves out every story stamped exactly on the hour. Nearly all such NYT stamps are 1990 to 2008 archive stories, before the hourly bars start, so the rule removed almost no events. `news_hourly plan --dry` prints the share per source.
 - The store holds no hourly bars of ^HSI or ^GSPC (Yahoo's 60m history starts late 2024), so the hourly study's benchmark is the mean of the market's other stocks.
 
+## Comparing a new variant with an older ledger row (round 6 review, 2026-12-07)
+- **An old ledger row's numbers come from an older table.** Round 6 compared its banded rows with L0012, run on an older `table_1d.parquet` (t 5.29, Sharpe -3.90); on today's table the same unbanded variant gives t 5.91, Sharpe -3.03, and the band's gain was overstated twice over. Rerun the base variant on the same table in the same job before stating a gain.
+
 ## Editing files by script (2026-12-07)
 - **A PowerShell rewrite can empty a file.** `[IO.File]::WriteAllText(path, $null)` writes 0 bytes without an error; it happened when an `IndexOf` search with a `\n` pattern missed (`signals.py` is CRLF) and the later steps failed. Use the Edit tool; restore with `git checkout -- <file>`.

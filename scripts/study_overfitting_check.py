@@ -20,12 +20,18 @@ Run: python scripts/study_overfitting_check.py [--seeds 100] [--noise-check]
 from __future__ import annotations
 
 import argparse
+import sys
 import time
+from pathlib import Path
 
-import numpy as np
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
-from stock_advisor.bench import gates, stats
-from stock_advisor.bench.config import GATE_OVERFITTING
+import numpy as np  # noqa: E402
+
+from stock_advisor.bench import gates, stats  # noqa: E402
+from stock_advisor.bench.config import GATE_OVERFITTING  # noqa: E402
 
 N_SYMBOLS, N_PERIODS, IC, TOP, BLOCKS = 200, 600, 0.05, 0.2, 16
 CASES = [(k, 0) for k in (1, 2, 3, 4)] + [(1, j) for j in (1, 2, 3)]  # (planted, noise)
