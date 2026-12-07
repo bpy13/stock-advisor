@@ -29,6 +29,10 @@ Stock signals rank the Hong Kong and US stocks and funds; the indices (`signals.
 stored with market US or HK) are kept for time-series signals only, which go to
 `timeseries.run_timeseries_gates`.
 
+Period floor (round 5 rule, `--min-periods`): a row with fewer non-overlapping periods before
+the hold-out is recorded `failed` at gate 2, "too few periods", and is not judged: it gets no
+t-stat and stays out of the false-find cap.
+
 Hold-out (round 2 rules): rows run longest horizon first, so a variant's longest horizon gets
 the one hold-out opening. A later row of a variant whose hold-out is already open, and which
 clears gates 2 to 4, is recorded "passed gate 4, hold-out already opened". A row that fails
@@ -98,18 +102,31 @@ def select_rows(ledger_path: Path, asked_by: str, ids: set[str], skip_families: 
     return sorted(rows, key=lambda r: -gates.horizon_steps(r["horizon"]))
 
 
-def gate2_tstat(signal: signals.Signal, variant: str, horizon: str, table: pd.DataFrame) -> float:
+class TooFewPeriods(gates.GateError):
+    """Fewer periods than the round's floor: the row fails gate 2 without being judged."""
+
+
+def check_periods(n: int, min_periods: int) -> None:
+    if n < min_periods:
+        raise TooFewPeriods(f"too few periods: {n} non-overlapping periods before the hold-out; "
+                            f"the round needs {min_periods}")
+
+
+def gate2_tstat(signal: signals.Signal, variant: str, horizon: str, table: pd.DataFrame,
+                min_periods: int = 0) -> float:
     """The same t-stat gate 2 computes (`gates.run_gates` or `timeseries.run_timeseries_gates`),
     without touching the ledger."""
     scores = signal.variants[variant](table, horizon)
     if signal.time_series:
         panel, _ = timeseries.panels(table, scores, horizon)
         _, t, n_in, n_out = timeseries.timing_tstat(panel)
+        check_periods(n_in + n_out, min_periods)
         if n_in < 2 or n_out < 2:
             raise gates.GateError(f"the rule is in on {n_in} and out on {n_out} index periods; need 2 of each")
         return float(t)
     insample, _ = gates.split_holdout(table, horizon)
     panel = gates.non_overlapping(gates.make_panel(insample, scores, horizon), horizon)
+    check_periods(len(panel.dates), min_periods)
     ic = stats.rank_ic(panel.score, panel.fwd)
     if int((~np.isnan(ic)).sum()) < 3:
         raise gates.GateError("fewer than 3 periods with a rank IC")
@@ -117,7 +134,7 @@ def gate2_tstat(signal: signals.Signal, variant: str, horizon: str, table: pd.Da
 
 
 def prepass(rows: list[dict], stocks: pd.DataFrame, indices: pd.DataFrame, path: Path,
-            rerun: set[str] = frozenset(), cap_from: Path | None = None) -> dict:
+            rerun: set[str] = frozenset(), cap_from: Path | None = None, min_periods: int = 0) -> dict:
     """Gate-2 t-stat of every row and whether it is a find under the round's cap; saved once.
     The saved file is reused only for the same rows: a rerun that selects other rows rebuilds
     it, so no row escapes the false-find cap.
@@ -134,7 +151,11 @@ def prepass(rows: list[dict], stocks: pd.DataFrame, indices: pd.DataFrame, path:
     for r in rows:
         signal = signals.get(r["signal"])
         try:
-            t = gate2_tstat(signal, r["variant"], r["horizon"], indices if signal.time_series else stocks)
+            t = gate2_tstat(signal, r["variant"], r["horizon"], indices if signal.time_series else stocks,
+                            min_periods=min_periods)
+        except TooFewPeriods as exc:
+            out[r["id"]] = {"too_few": str(exc)}
+            continue
         except gates.GateError as exc:
             out[r["id"]] = {"error": str(exc)}
             continue
@@ -187,10 +208,15 @@ def run_row(row: dict, stocks: pd.DataFrame, indices: pd.DataFrame, g2: dict, ou
     if "error" in info:
         ledger.update_row(row["id"], ledger_path, status="skipped", result=f"cannot run: {info['error']}")
         return
-    if info.get("t", -np.inf) >= GATE_T_STAT and not info.get("find"):
+    if "too_few" in info:
+        summary = info["too_few"]
+    elif info.get("t", -np.inf) >= GATE_T_STAT and not info.get("find"):
         summary = (f"g2 t-stat: t = {info['t']:.2f}, but not a find under the round's "
                    f"false-find cap (Benjamini-Yekutieli {GATE_FALSE_FINDS:.0%}"
                    + (f" across the {info['cap']}" if "cap" in info else "") + ")")
+    else:
+        summary = ""
+    if summary:
         ledger.update_row(row["id"], ledger_path, status="failed", gate_reached="2", result=summary,
                           report_path=repo_path)
         if not signal_file.exists():
@@ -266,6 +292,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cap-from", type=Path, default=None,
                         help="the first job's gate2.json: the --rerun rows are judged with its false-find cap")
     parser.add_argument("--symbols", type=int, default=None, help="cut to N stocks (half HK, half US)")
+    parser.add_argument("--min-periods", type=int, default=0,
+                        help="a row with fewer non-overlapping periods fails gate 2 unjudged (round 5: 60)")
     parser.add_argument("--dry-run", action="store_true", help="drop hold-out rows; for a quick check")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -307,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
 
     rows = select_rows(ledger_path, args.asked_by, ids, skip)
     log.info("rows: %s (%s planned)", len(rows), sum(r["status"] == "planned" for r in rows))
-    g2 = prepass(rows, stocks, indices, args.out / "gate2.json", rerun, args.cap_from)
+    g2 = prepass(rows, stocks, indices, args.out / "gate2.json", rerun, args.cap_from, args.min_periods)
     for r in rows:
         if r["status"] != "planned":
             continue

@@ -118,7 +118,7 @@ def test_outcome_overfitting_check_only():
 
 def test_prepass_rebuilds_when_the_rows_change(tmp_path, monkeypatch):
     """A resume that adds a row must not reuse the saved pre-pass, or that row skips the cap."""
-    monkeypatch.setattr(bench_round, "gate2_tstat", lambda signal, variant, horizon, table: 4.0)
+    monkeypatch.setattr(bench_round, "gate2_tstat", lambda signal, variant, horizon, table, **_: 4.0)
     path = tmp_path / "gate2.json"
     row = {"signal": "past_year_winners", "variant": "12_1", "horizon": "20d"}
     first = bench_round.prepass([{**row, "id": "L0001"}], None, None, path)
@@ -131,7 +131,7 @@ def test_prepass_rebuilds_when_the_rows_change(tmp_path, monkeypatch):
 def test_prepass_judges_a_rerun_row_with_its_first_jobs_cap(tmp_path, monkeypatch):
     """A bug-fix rerun row joins its first job's row set (the other t-stats reused), not this job's."""
     new_t = {"L0003": 3.2, "L0010": 3.2}  # one-sided p 0.0007
-    monkeypatch.setattr(bench_round, "gate2_tstat", lambda signal, variant, horizon, table: new_t[variant])
+    monkeypatch.setattr(bench_round, "gate2_tstat", lambda signal, variant, horizon, table, **_: new_t[variant])
     # The first job: L0003 (to rerun) beside 30 rows with no effect at all.
     first = {f"L{100 + i:04d}": {"t": 0.0, "p": 0.5, "find": False} for i in range(30)}
     first["L0003"] = {"t": 0.5, "p": 0.3, "find": False}
@@ -142,6 +142,27 @@ def test_prepass_judges_a_rerun_row_with_its_first_jobs_cap(tmp_path, monkeypatc
     # Alone with the new row, L0003 would be a find; across its first job's 31 rows it is not.
     assert out["L0003"]["find"] is False and out["L0003"]["cap"] == "first job's 31 rows"
     assert out["L0010"]["find"] is True and out["L0010"]["cap"] == "this job's 1 new rows"
+
+
+def test_a_row_under_the_period_floor_fails_gate_2_unjudged(tmp_path, raw_table):
+    """Round 5 rule: under --min-periods, failed at gate 2 "too few periods", no t, not in the cap."""
+    path = tmp_path / "table.parquet"
+    raw_table.to_parquet(path)
+    led = tmp_path / "ledger.csv"
+    led.write_text(",".join(ledger.COLUMNS) + "\n", encoding="utf-8")
+    row_id = plan(led, "past_year_winners", "momentum", "12_1", "60d")
+    out = tmp_path / "run"
+    # About 10 years before the hold-out at 60 sessions is about 40 periods, under 60.
+    assert bench_round.main(["--out", str(out), "--table", str(path), "--ledger", str(led),
+                             "--news-db", str(tmp_path / "no-news.db"), "--asked-by", ASKED,
+                             "--min-periods", "60", "--round", "5"]) == 0
+    row = next(r for r in ledger.read_rows(out / "signals.csv") if r["id"] == row_id)
+    assert row["status"] == "failed" and row["gate_reached"] == "2"
+    assert row["result"].startswith("too few periods:") and "the round needs 60" in row["result"]
+    g2 = __import__("json").loads((out / "gate2.json").read_text(encoding="utf-8"))
+    assert set(g2[row_id]) == {"too_few"}
+    assert "Stopped at gate 2: failed.** too few periods" in next(out.glob("*-past_year_winners.md")).read_text(
+        encoding="utf-8")
 
 
 def test_result_header_counts_this_jobs_rows_only(tmp_path):
