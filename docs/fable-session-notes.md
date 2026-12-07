@@ -46,10 +46,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   peer lag it failed in the US. So nothing survives at a small size.
 - News: no drift from the next open or within the hour. Slow signals and results
   surprises do not rank.
-- Planned purchase: picking by the rankers adds 0.4% to 0.5% in the first week, mostly in
-  Hong Kong; nothing measurable after.
-- Bench repairs this week: the 8-K basket bug; the overfitting check (twice); a look-ahead
-  in the results-surprise score (rerun in round 9).
+- Planned purchase: the rankers add 0.4% to 0.5% in the first week, mostly in Hong Kong.
+- Bench repairs: 8-K basket; overfitting check (twice); results look-ahead; tries count.
 - Wants from Brian: none needed. One question he may want: close the search as "no signal
   proven yet" (the milestone allows it), or keep testing as data arrives.
 
@@ -61,8 +59,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   the next index-timing plan (open-items).
 
 ## What I decided and why
-- Standing rules: hold-out once per variant, longest horizon first; bench jobs on 1
-  thread; no cut of a row chosen after seeing its data; studies carry no pass mark.
+- Standing: hold-out once per variant; no cut chosen after the data; studies carry no mark.
 - Round 8: only the two weekly rankers rerun at Futu's fees (8 counted tries), not every
   older row. No "Hong Kong only" or other cut chosen after seeing round 8's results.
 - Round 9: test the bench before more signals; the hold-out of reversal's one-position
