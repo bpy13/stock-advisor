@@ -81,21 +81,29 @@ def member_mask(spells: pd.DataFrame, sessions: pd.DatetimeIndex, symbols) -> pd
     return mask
 
 
-def score_table(bars: pd.DataFrame, last_session: pd.Timestamp) -> pd.DataFrame:
+def score_table(bars: pd.DataFrame, sessions: pd.DatetimeIndex) -> pd.DataFrame:
     """One row per symbol and session: the bench's price columns, the forward returns of
-    HORIZONS (last-bar exit) and the three scores."""
+    HORIZONS (last-bar exit) and the three scores.
+
+    Lookbacks shift by rows, so a symbol's bars are split where more than `universe.MAX_GAP`
+    sessions hold none (a removed symbol added again years later): no score or return reaches
+    across that gap, and a block that ends before the data does exits at its last close."""
     frames = []
     for symbol, rows in bars.groupby("symbol", sort=True):
         rows = rows.set_index("date").sort_index()
-        frame = price_columns(rows)
-        ends_early = rows.index[-1] < last_session
-        for h in HORIZONS:
-            frame[f"fwd_{h}d"] = forward_returns(rows, h, ends_early)
-        frames.append(frame.assign(symbol=symbol, market="US").rename_axis("date").reset_index())
-    table = pd.concat(frames, ignore_index=True)
-    for name, variant in SCORES:
-        table[f"{name}/{variant}"] = signals.get(name).variants[variant](table, f"{HORIZONS[0]}d")
-    return table
+        pos = sessions.get_indexer(rows.index)
+        block = np.cumsum(np.diff(pos, prepend=pos[0]) > universe.MAX_GAP + 1)
+        for _, part in rows.groupby(block):
+            frame = price_columns(part)
+            ends_early = part.index[-1] < sessions[-1]
+            for h in HORIZONS:
+                frame[f"fwd_{h}d"] = forward_returns(part, h, ends_early)
+            frame = frame.assign(symbol=symbol, market="US").rename_axis("date").reset_index()
+            # The three scores are per symbol (no cross-section), so each block is scored alone.
+            for name, variant in SCORES:
+                frame[f"{name}/{variant}"] = signals.get(name).variants[variant](frame, f"{HORIZONS[0]}d")
+            frames.append(frame)
+    return pd.concat(frames, ignore_index=True)
 
 
 def side_stats(score: pd.DataFrame, fwd: pd.DataFrame, h: int) -> dict:
@@ -123,7 +131,7 @@ def run_study(bars: pd.DataFrame, spells: pd.DataFrame, start: str = START, end:
     bars = bars[bars["date"] < pd.Timestamp(end) + pd.Timedelta(days=1)]
     sessions = pd.DatetimeIndex(sorted(bars["date"].unique()))
     symbols = sorted(bars["symbol"].unique())
-    table = score_table(bars, sessions[-1])
+    table = score_table(bars, sessions)
     in_a = member_mask(spells, sessions, symbols)
     today = set(spells.loc[spells["member_until"].fillna("") == "", "symbol"])
     in_b = in_a.copy()

@@ -69,6 +69,17 @@ def test_later_spell_keeps_30_sessions_before_it():
     assert kept["date"].min() == SESSIONS[570]
 
 
+def test_zero_volume_bars_after_delisting_are_dropped():
+    # The stock stopped trading at session 490; the source serves flat bars with volume 0 after.
+    bars = bars_on(SESSIONS)
+    bars.iloc[490:, bars.columns.get_loc("volume")] = 0.0
+    sp = spells(("DEAD", "2016-01-04", str(SESSIONS[495].date())))
+    kept, rows = uv.guard(sp, {"DEAD": bars}, SESSIONS)
+    assert not rows.iloc[0]["suspect"]
+    assert kept["date"].max() == SESSIONS[489]
+    assert (kept["volume"] > 0).all()
+
+
 def test_lost_share_by_year():
     sp = spells(("AAA", "2016-01-04", ""), ("OLD", "2016-01-04", "2017-01-03"))
     _, rows = uv.guard(sp, {"AAA": bars_on(SESSIONS)}, SESSIONS)

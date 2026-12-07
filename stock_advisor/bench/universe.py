@@ -9,6 +9,7 @@ file records each answer, so a stopped download resumes where it stopped.
 The guard then decides which bars belong to the member. A ticker can name another company
 before or after its membership (a reused ticker), or start late (a late listing, a rename the
 change list missed). So:
+- bars with volume 0 are dropped (stale bars served after a delisting);
 - a symbol's bars are kept only inside its spells, plus 30 sessions before and 260 after;
 - a symbol is `suspect`, and left out of the study, when it served no bars, when its first bar
   comes more than 10 sessions after the start of its first spell, or when a spell holds a gap
@@ -172,6 +173,9 @@ def guard(
         bars = served.get(symbol)
         if bars is None:
             bars = pd.DataFrame(columns=OHLCV, index=pd.DatetimeIndex([]))
+        # Alpaca serves flat bars with volume 0 for months after a delisting (SBNY after its
+        # 2023-03-10 failure): no trade happened, so they are not bars of the member.
+        bars = bars[bars["volume"] != 0]
         pos = sessions.get_indexer(bars.index)
         bars, pos = bars[pos >= 0], pos[pos >= 0]
         reason = _check(bounds, pos)

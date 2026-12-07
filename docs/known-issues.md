@@ -300,6 +300,10 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Suspect symbols are the universe's known hole**: `data/cache/universe/report.json` gives the share of member-sessions they hold per year.
 - **The download resumes.** `status.csv` records each answer; a rerun asks only symbols that ended in an error. Delete `status.csv` and `served/` to ask everything again.
 - **Scores with a one-year lookback start late on this universe** (round 11 Task 2.1). Bars start 2016-01-04 and 30 sessions before a later addition's spell, so `past_year_winners` and `rule_zscore` score a stock only about a year after it joins: new additions are missing from those rankings in their first year.
+- **Alpaca serves flat volume-0 bars for about 260 sessions after a delisting** (SBNY after 2023-03-10; 2,549 bars of 13 symbols). The guard drops volume-0 bars (round 11 review), so a stock that stops trading while held is sold at its last real close.
+- **A symbol added again years after its removal** (EQT, FSLR, PCG, DD, DOW) has two blocks of kept bars. `study_survivor_bias.score_table` scores each block alone (split at gaps over 30 sessions), so no lookback reaches across the gap; a re-added stock also waits a year for its 12-month scores.
+- **Spin-offs are not adjusted** (Alpaca adjusts splits and dividends only): RTX 2020-04-03 -71%, ARNC -89%, TGNA -78% show as one-day drops that feed reversal and `rule_z` scores (round 11 review; not fixed).
+- **A rename the change list misses entirely** (WRK to SW, 2024-07) gives the new ticker a spell from 2016 with another security's bars, and the old company no spell (round 11 review; not fixed).
 
 ## Deflation by tries (round 9 review, call 4)
 - **Gate 3 deflates each Sharpe ratio with that row's own sampling variance**, not the spread of Sharpe ratios across the tries (the textbook deflated Sharpe ratio uses the spread).

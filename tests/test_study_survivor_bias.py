@@ -52,7 +52,7 @@ def test_losers_dropping_out_flatter_reversal_and_not_noise():
     assert mean_ret > 0
     # A random score has no link to who survived: no gap.
     rng = np.random.default_rng(7)
-    fwd = study.wide(study.score_table(bars, SESSIONS[-1]), "fwd_5d", SESSIONS, sorted(bars["symbol"].unique()))
+    fwd = study.wide(study.score_table(bars, SESSIONS), "fwd_5d", SESSIONS, sorted(bars["symbol"].unique()))
     noise = pd.DataFrame(rng.standard_normal(fwd.shape), index=fwd.index, columns=fwd.columns)
     members = study.member_mask(spells, SESSIONS, fwd.columns)
     today = spells.loc[spells["member_until"] == "", "symbol"]
@@ -80,3 +80,17 @@ def test_member_mask_reads_spells_as_half_open():
     mask = study.member_mask(spells, SESSIONS[:5], ["A", "B"])
     assert mask["A"].tolist() == [False, True, True, False, False]
     assert mask["B"].all()
+
+
+def test_scores_do_not_reach_across_a_gap_between_spells():
+    # One symbol removed at session 300 and added again at 500: its kept bars skip 200 sessions.
+    bars = random_walks(1, seed=3)
+    bars = bars[(bars.index < 300) | (bars.index >= 500)]
+    table = study.score_table(bars, SESSIONS).set_index("date")
+    second = table.loc[SESSIONS[500]:]
+    # 12-1 momentum needs a year of bars: none in the second block's first 100 sessions.
+    assert second["past_year_winners/12_1"].iloc[:100].isna().all()
+    # The first block ends before the data: a holding still open is sold at its last close.
+    last_close = bars.set_index("date")["close"].loc[SESSIONS[299]]
+    entry = bars.set_index("date")["open"].loc[SESSIONS[297]]
+    assert table.loc[SESSIONS[296], "fwd_5d"] == last_close / entry - 1
