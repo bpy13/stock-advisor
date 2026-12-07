@@ -252,13 +252,14 @@ def test_purged_splits_do_not_overlap_and_purge_around_test_blocks():
 def test_gate3_deflates_by_ledger_tries_and_first_tradable_open(table, led, tmp_path):
     sig = planted(0.8)
     plan(led, sig)
-    # Other families already tried: the deflation benchmark rises with them.
-    for fam in ("price", "insider", "short"):
-        ledger.append_planned(f"{fam}_sig", fam, "v", "1d", "watchlist", "r", path=led,
+    # Other signal and variant pairs already tried (two in one family): the deflation
+    # benchmark rises with each pair, not each family.
+    for fam, variant in (("price", "v"), ("price", "w"), ("insider", "v")):
+        ledger.append_planned(f"{fam}_sig", fam, variant, "1d", "watchlist", "r", path=led,
                               transactions_path=led.parent / "none.csv")
     result = run(sig, led, table, tmp_path)
     row3 = next(r for r in result.rows if r.gate == 3)
-    assert "4 tries" in row3.check
+    assert "4 tries (distinct signal and variant pairs)" in row3.check
     assert result.details["dsr"] <= 1.0 and result.stopped_at in (None, 4, 5)
     # Forward returns in the table run from the next open (first tradable price).
     one = table[table["symbol"] == table["symbol"].iloc[0]].reset_index(drop=True)
@@ -542,6 +543,21 @@ def test_planted_signal_passes_all_gates_and_opens_holdout_once(table, led, tmp_
     assert last.passed is False and "already opened" in last.value
     assert "already opened" in caplog.text
     assert ledger.read_rows(led)[1]["holdout_opened_at"] == ""
+
+
+def test_bench_proof_holds_at_the_real_ledgers_count_of_tries(table, led, tmp_path):
+    # Round 10: the count is distinct signal and variant pairs (100 on 2026-12-07, not 15).
+    n_real = ledger.count_tries()
+    for i in range(n_real):
+        ledger.append_planned(f"earlier{i}", "other", "a", "1d", "watchlist", "r", path=led,
+                              transactions_path=led.parent / "none.csv")
+    planted_sig, random_sig = REGISTRY["synthetic_planted"], REGISTRY["synthetic_random"]
+    plan(led, planted_sig, variant="ic90")
+    passed = run(planted_sig, led, table, tmp_path, variant="ic90")
+    assert passed.stopped_at is None, [(r.check, r.value) for r in passed.rows]
+    assert f"{n_real + 1} tries" in next(r for r in passed.rows if r.gate == 3).check
+    plan(led, random_sig, variant="seed0")
+    assert run(random_sig, led, table, tmp_path, variant="seed0").stopped_at == 2
 
 
 def test_ledger_result_keeps_the_last_gate_whole_when_cut(table, led, tmp_path):

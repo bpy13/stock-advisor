@@ -129,8 +129,18 @@ def reopen_skipped(row_id: str, note: str, path: Path = LEDGER_PATH) -> None:
     update_row(row_id, path, status="planned", gate_reached="", result=result)
 
 
-def count_tries(family: Optional[str] = None, path: Path = LEDGER_PATH) -> int:
-    """Tries so far, not counting skipped rows.
+def count_tries(path: Path = LEDGER_PATH) -> int:
+    """Tries so far for the deflated Sharpe: distinct (signal, variant) pairs, not counting skipped rows.
+
+    One pair tested at several horizons counts once. The stock lead's working default from
+    round 10 (2026-12-07) while Brian's inbox card on the count is open; it was
+    `count_families()` before.
+    """
+    return len({(r["signal"], r["variant"]) for r in read_rows(path) if r["status"] != "skipped"})
+
+
+def count_families(family: Optional[str] = None, path: Path = LEDGER_PATH) -> int:
+    """The count used up to round 9, for the reports that quote it; skipped rows not counted.
 
     With no argument: distinct signal families tried. With `family`: distinct
     signals tried inside that family.

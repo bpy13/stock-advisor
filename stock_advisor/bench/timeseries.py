@@ -282,7 +282,7 @@ def run_timeseries_gates(signal: Signal, variant: str, horizon: str, table: pd.D
     switches = int((switch_costs(panel) > 0).sum())
     yearly = f", {sr * math.sqrt(ppy):.2f}/yr" if ppy and not math.isnan(sr) else ""
     rows.append(GateRow(
-        3, f"deflated Sharpe of the excess over buy-and-hold ({n_obs} periods, {n_tries} tries, "
+        3, f"deflated Sharpe of the excess over buy-and-hold ({n_obs} periods, {n_tries} tries (distinct signal and variant pairs), "
            f"{switches} switches at {cost_note})",
         f"{_fmt(dsr)} (Sharpe {_fmt(sr, 3)}/period{yearly}; mean excess {np.nanmean(excess) * 100:.3f}%/period)",
         f">= {GATE_DEFLATED_SHARPE}", dsr >= GATE_DEFLATED_SHARPE))

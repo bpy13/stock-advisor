@@ -1,7 +1,7 @@
 """How many tries should the money gate count (round 9, Task 1.2).
 
 Gate 3's deflated Sharpe lowers a row's Sharpe for the number of tries made; the bench passes
-`ledger.count_tries()` (distinct signal families). This study gives the facts to choose that count:
+`ledger.count_tries()` (distinct signal families up to round 9; now `count_families()`). This study gives the facts to choose that count:
 
 1. The ledger's counts at five levels: families; signals; signal and variant pairs; signal,
    variant and horizon rows; all rows not skipped (skipped rows never ran and are left out of
@@ -57,7 +57,7 @@ def ledger_counts(rows: list[dict]) -> list[tuple[str, int]]:
     """Step 1: the ledger's counts at five levels, skipped rows left out."""
     ran = [r for r in rows if r["status"] != "skipped"]
     return [
-        ("distinct families (today's `count_tries`)", len({r["family"] for r in ran})),
+        ("distinct families (`count_families`, the count up to round 9)", len({r["family"] for r in ran})),
         ("distinct signals", len({r["signal"] for r in ran})),
         ("distinct signal and variant pairs", len({(r["signal"], r["variant"]) for r in ran})),
         ("distinct signal, variant and horizon rows",

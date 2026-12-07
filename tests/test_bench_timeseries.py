@@ -275,7 +275,7 @@ def test_gate3_deflates_by_ledger_tries(table, led, tmp_path):
         ledger.append_planned(f"other{i}", f"fam{i}", "a", HORIZON, "indices", "r", path=led,
                               transactions_path=led.parent / "none.csv")
     result = run(PLANTED, led, table, tmp_path)
-    assert "31 tries" in result.rows[1 + 1].check
+    assert "31 tries (distinct signal and variant pairs)" in result.rows[1 + 1].check
 
 
 # --- Proof tables -------------------------------------------------------------------------------
