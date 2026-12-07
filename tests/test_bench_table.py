@@ -309,6 +309,23 @@ def test_a_quarter_filed_late_is_neither_scored_nor_used_before_its_filing():
     assert np.isclose(sue[q["eps_filed"].iloc[14]], change[14] / past.std(ddof=1))
 
 
+def test_a_quarter_first_filed_over_120_days_after_its_end_gives_no_score_of_its_own():
+    # Round 9 Task 1.1: quarter 12 (index 11) is first filed 125 days after its end, before
+    # any later quarter (quarter 13 is filed 60 days after its own end). It is old news.
+    q = _quarters(n=16)
+    q.loc[11, "eps_filed"] = q.loc[11, "period_end"] + pd.Timedelta(days=125)
+    q.loc[12, "eps_filed"] = q.loc[12, "period_end"] + pd.Timedelta(days=60)
+    eps = q["eps_diluted"].to_numpy()
+    sue = t.quarter_surprise(q, "eps_diluted", "eps_filed")
+    assert q.loc[11, "eps_filed"] not in sue.index and len(sue) == 15
+    # It still serves as quarter 16's year-ago value and in its past changes, so quarter 16
+    # (index 15) scores exactly as with no late filing.
+    assert np.isclose(sue[q["eps_filed"].iloc[15]], _expected_sue(eps, 15))
+    # A quarter filed exactly 120 days after its end still scores.
+    q.loc[11, "eps_filed"] = q.loc[11, "period_end"] + pd.Timedelta(days=120)
+    assert q.loc[11, "eps_filed"] in t.quarter_surprise(q, "eps_diluted", "eps_filed").index
+
+
 def test_eps_in_the_wrong_scale_is_dropped():
     eps = np.arange(1.0, 13) ** 1.5
     eps[3] = 500_000.0
