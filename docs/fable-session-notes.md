@@ -25,7 +25,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Card 2 answered 17:39 (Brian, via the Orchestrator): Futu fees may be used.** His exact
   words stay in `C:\Users\brian\.stock-lead\private-notes.md`; a tracked file says only
   "Futu fees may be used; small-account cost lines requested", generic trade sizes. **Next:
-  publish round 8 when round 7 Task 1.4 is done** (both edit `gates.py`). Draft in my
+  publish round 8 when round 7 Task 1.2 is done** (1.4 is done; 1.2 adds ledger rows). Draft in my
   scratchpad (`2026-12-07-round-8.md`): gate 3 by broker, trade size and a fixed number of
   positions; 8 rows (reversal and peer_lag, exit 50%: top group at Futu HK$10,000 a trade;
   1, 3, 5 positions at HK$10,000, 3,333, 2,000 a trade); a small-trade cost table.
@@ -55,7 +55,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   hourly prices for splits; drop last-bar entries; apply the 7-day label rule.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
   the next index-timing plan (open-items).
-- Kept for later: share 22 (review tone); index changes (under 100 past additions).
+- Planned purchase (round 7 fact sheet): the rankers' top 10% beat the average stock by
+  0.4% to 0.5% over 5 sessions (t about 5, mostly HK); nothing at 20 to 250 sessions.
 
 ## What I decided and why
 - Rounds 2, 3: hold-out once per variant, longest horizon first; bench jobs on 1 thread;
