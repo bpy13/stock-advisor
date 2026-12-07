@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from stock_advisor import calendars, price_store, quality
+from stock_advisor.bench.fundamentals import SUSPECT_DAYS
 from stock_advisor.watchlist import load_watchlist
 
 CHECKOUT_DATA = Path(__file__).resolve().parents[2] / "data"
@@ -216,7 +217,10 @@ def quarter_surprise(quarters: pd.DataFrame, value: str, filed: str) -> pd.Serie
     first-filed value, so a later restatement never replaces it. Each quarter's score uses
     only quarters filed on or before its own filing date (some quarters first appear a year
     later, as comparison figures). A quarter filed after a later-ending quarter is dropped,
-    so a late filing never replaces a newer quarter's score.
+    so a late filing never replaces a newer quarter's score. A quarter first filed more than
+    ``SUSPECT_DAYS`` after its end (a comparison figure in a later report) is old news: it
+    gets no score of its own, but still serves as a later quarter's year-ago value and past
+    change once filed (round 9 Task 1.1).
     """
     q = quarters.dropna(subset=[value, filed])
     if value == "eps_diluted":
@@ -236,6 +240,7 @@ def quarter_surprise(quarters: pd.DataFrame, value: str, filed: str) -> pd.Serie
 
     # Drop a quarter when a later-ending quarter was already public by its filing date.
     keep = np.array([not (fds[i + 1:] <= fds[i]).any() for i in range(len(q))], dtype=bool)
+    keep &= (fds - ends).astype(int) <= SUSPECT_DAYS
     sue = np.full(len(q), np.nan)
     for i in np.flatnonzero(keep):
         known = [j for j in range(i) if fds[j] <= fds[i]][-SUE_PAST_CHANGES:]
