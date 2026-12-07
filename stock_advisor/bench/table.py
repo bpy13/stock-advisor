@@ -39,7 +39,13 @@ LOOKBACK = 252  # the current rule's window (AnalysisConfig.valuation_lookback)
 COT_MARKET_FOR = {"QQQ": "^NDX", "^NDX": "^NDX", "^GSPC": "^GSPC", "^TNX": "^TNX", "CL=F": "CL=F"}
 COT_DEFAULT_BY_MARKET = {"US": "^GSPC"}
 RETURN_DAYS = (1, 5, 21, 252)
-FORWARD_DAYS = (1, 5, 20)
+FORWARD_DAYS = (1, 5, 20, 60)
+# Slow price inputs (round 5): a trailing window of 250 sessions, scored from 200 on, so a stock
+# with under 200 sessions has none.
+RISK_WINDOW = 250
+RISK_MIN_SESSIONS = 200
+# The index each market's beta is measured against.
+BETA_INDEX = {"HK": "^HSI", "US": "^GSPC"}
 SUM_DAYS = 20  # window of overnight_20d and intraday_20d
 RETURN_BARS = (1, 7)
 _LOCAL_TZ = {"HK": "Asia/Hong_Kong", "US": "America/New_York"}
@@ -96,6 +102,41 @@ def price_columns(bars: pd.DataFrame) -> pd.DataFrame:
     out["intraday_20d"] = out["ret_intraday"].rolling(SUM_DAYS, min_periods=SUM_DAYS).sum()
     out["rule_z"], out["rule_pct"] = rule_stats(close)
     out["dist_ma200"] = close / close.rolling(200).mean() - 1
+    # Slow inputs: daily-return volatility and the close against its highest close, both over
+    # the last 250 sessions up to and including the row's own close.
+    out["vol_250d"] = out["ret_1d"].rolling(RISK_WINDOW, min_periods=RISK_MIN_SESSIONS).std()
+    out["high_250d"] = close / close.rolling(RISK_WINDOW, min_periods=RISK_MIN_SESSIONS).max()
+    return out
+
+
+def add_beta(table: pd.DataFrame) -> pd.DataFrame:
+    """The daily table with `beta_250d`: the slope of each stock's daily return on its market's
+    index (``BETA_INDEX``) over the last 250 sessions, from 200 shared sessions on.
+
+    Only sessions where both returns exist count. The index rows themselves, other markets and
+    a market whose index is not in the table get NaN.
+    """
+    out = table.copy()
+    out["beta_250d"] = np.nan
+    dates = pd.to_datetime(out["date"])
+    for market, index_symbol in BETA_INDEX.items():
+        index_rows = out["symbol"] == index_symbol
+        if not index_rows.any():
+            continue
+        index_ret = pd.Series(out.loc[index_rows, "ret_1d"].astype(float).to_numpy(),
+                              index=dates[index_rows])
+        index_ret = index_ret[~index_ret.index.duplicated(keep="last")]
+        mine = (out["market"] == market) & ~index_rows
+        for _, rows in out[mine].sort_values("date", kind="stable").groupby("symbol", sort=False):
+            y = rows["ret_1d"].astype(float).to_numpy()
+            x = index_ret.reindex(dates[rows.index]).to_numpy()
+            both = ~(np.isnan(x) | np.isnan(y))
+            x, y = pd.Series(np.where(both, x, np.nan)), pd.Series(np.where(both, y, np.nan))
+            roll = dict(window=RISK_WINDOW, min_periods=RISK_MIN_SESSIONS)
+            mx, my = x.rolling(**roll).mean(), y.rolling(**roll).mean()
+            cov = (x * y).rolling(**roll).mean() - mx * my
+            var = (x * x).rolling(**roll).mean() - mx * mx
+            out.loc[rows.index, "beta_250d"] = (cov / var.where(var > 0)).to_numpy()
     return out
 
 
@@ -243,6 +284,8 @@ def build_table(symbols: list[tuple[str, str]], conn: sqlite3.Connection | None,
         frame.index.name = "bar_start" if interval == "60m" else "date"
         frames.append(frame.reset_index())
     table = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    if interval == "1d" and not table.empty:
+        table = add_beta(table)
     if interval == "60m" and not table.empty:
         # A row is stale when its symbol's newest bar is older than the newest bar of its market.
         table["stale"] = table["fresh_until"] < table.groupby("market")["fresh_until"].transform("max")

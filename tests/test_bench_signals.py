@@ -435,3 +435,21 @@ def test_peers_stay_in_their_own_market():
     market = t.drop_duplicates("symbol").set_index("symbol")["market"]
     for row in peers.itertuples():
         assert all(market[p] == row.market for p in row.peers)
+
+
+def test_round_5_slow_signals_score_stocks_only():
+    from stock_advisor.bench import table as tb
+    t = tb.add_beta(synthetic_table(n_symbols=6, start="2019-01-01", end="2020-06-30", seed=5)
+                    .replace({"symbol": {"SYN1": "^GSPC", "0000.HK": "^HSI"}}))
+    is_index = t["symbol"].isin(signals.INDEX_SYMBOLS)
+    for name, variants in (("low_risk", ("vol_250d", "beta_250d")), ("near_high", ("high_250d",))):
+        signal = REGISTRY[name]
+        assert set(signal.variants) == set(variants)
+        for variant, fn in signal.variants.items():
+            score = fn(t, "60d")
+            assert score.index.equals(t.index)
+            assert score[is_index].isna().all()
+            assert score[~is_index].notna().any()
+            sign = -1.0 if name == "low_risk" else 1.0
+            expected = sign * t.loc[~is_index, variant]
+            assert np.allclose(score[~is_index], expected, equal_nan=True)

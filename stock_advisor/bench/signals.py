@@ -659,3 +659,34 @@ register(Signal(
            "Trading: Performance of a Relative-Value Arbitrage Rule', Review of Financial "
            "Studies 19(3), up to 11% a year on matched pairs, 1962 to 2002",
 ))
+
+
+# --- Round 5 (plan 2026-12-07 round 5, Task 1.3) ---------------------------------------------
+# Slow signals held 20 and 60 sessions. Their inputs are table columns over the last 250
+# sessions (`table.price_columns`, `table.add_beta`), NaN before a stock's 200th session.
+
+def _stock_column(name: str, sign: float = 1.0) -> ScoreFn:
+    """A table column as the score on stock rows; the index symbols get no score."""
+    def score(table: pd.DataFrame, horizon: str) -> pd.Series:
+        return _only(sign * table[name].astype(float), ~table["symbol"].isin(INDEX_SYMBOLS))
+    return score
+
+
+register(Signal(
+    name="low_risk", family="low_risk",
+    variants={"vol_250d": _stock_column("vol_250d", -1.0),
+              "beta_250d": _stock_column("beta_250d", -1.0)},
+    reason="calm stocks have earned more for their risk than wild ones, and the ranking changes "
+           "slowly, so it trades rarely (the low-risk anomaly); published sources: Frazzini and "
+           "Pedersen 2014, 'Betting against beta', Journal of Financial Economics 111(1); Ang, "
+           "Hodrick, Xing, Zhang 2006, 'The cross-section of volatility and expected returns', "
+           "Journal of Finance 61(1)",
+))
+
+register(Signal(
+    name="near_high", family="anchor",
+    variants={"high_250d": _stock_column("high_250d")},
+    reason="a stock near its one-year high tends to keep rising, as investors anchor on the high "
+           "(the 52-week-high effect); published source: George and Hwang 2004, 'The 52-week "
+           "high and momentum investing', Journal of Finance 59(5)",
+))
