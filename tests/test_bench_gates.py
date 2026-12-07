@@ -299,12 +299,47 @@ def test_gate4_fails_when_edge_is_below_double_cost(table, led, tmp_path):
     assert failed and "double the cost" in failed[0].check
 
 
-def test_one_variant_pbo_is_reported_not_failed(table, led, tmp_path):
+def test_one_variant_signal_gets_the_overfitting_check(table, led, tmp_path):
     sig = Signal(name="single", family="synthetic", variants={"a": _planted(0.8, 1)})
     plan(led, sig)
     result = run(sig, led, table, tmp_path)
-    pbo = next(r for r in result.rows if "overfitting" in r.check)
-    assert pbo.passed is None and "one variant" in pbo.value
+    pbo = [r for r in result.rows if "overfitting" in r.check]
+    assert len(pbo) == 1  # no old-check row with one variant
+    assert pbo[0].check.startswith("overfitting probability across the best variant and 3 noise variants")
+    assert pbo[0].passed is True and float(pbo[0].value) <= 0.05
+
+
+def test_old_overfitting_number_is_reported_without_a_mark(table, led, tmp_path):
+    sig = planted(0.8)
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    new, old = [r for r in result.rows if "overfitting" in r.check]
+    assert new.passed is not None and "noise variants" in new.check
+    assert old.check == "overfitting probability across 2 variants (old check, no pass mark)"
+    assert old.passed is None
+
+
+def test_noise_panels_shuffle_scores_within_each_period():
+    panel = noise_panel()
+    panel.score[0, :3] = np.nan
+    noise = gates.noise_panels(panel)
+    assert len(noise) == gates.N_NOISE_VARIANTS
+    for p in noise:
+        assert np.array_equal(np.isnan(p.score), np.isnan(panel.score))
+        assert np.allclose(np.sort(p.score, axis=1), np.sort(panel.score, axis=1), equal_nan=True)
+        assert not np.allclose(p.score, panel.score, equal_nan=True)
+    again = gates.noise_panels(panel)  # fixed seeds
+    assert all(np.array_equal(a.score, b.score, equal_nan=True) for a, b in zip(noise, again))
+
+
+def test_best_variant_is_checked_against_noise_not_its_twin(table, led, tmp_path):
+    # Two equally good variants scored about 0.5 under the old check; the new check passes.
+    sig = Signal(name="twins", family="synthetic",
+                 variants={"a": _planted(0.8, 1), "b": _planted(0.8, 2)})
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    new = next(r for r in result.rows if "noise variants" in r.check)
+    assert new.passed is True
 
 
 # --- Gate 5 -------------------------------------------------------------------------------------

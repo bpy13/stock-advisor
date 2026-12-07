@@ -26,3 +26,16 @@ variant is pure noise. Each variant's net return per period comes from the gate'
 With two to four equally good variants the check scores about 0.5 and passes in only 2% to 6%
 of seeds, so a real signal with interchangeable variants fails gate 4 on this check alone. One
 real variant beside noise passes in 90% to 95% of seeds.
+
+**Round 5 rule (Task 1.1, `--noise-check`).** The gate now compares the variant with the best
+in-sample Sharpe against three noise variants (its scores shuffled within each period). Same
+set-up, 100 seeds a case:
+
+| Planted variants (IC 0.05) | Noise variants | Mean overfitting probability | Median | Share of seeds at most 0.05 |
+|---|---|---|---|---|
+| 1 | 0 | 0.008 | 0.000 | 95% |
+| 2 | 0 | 0.003 | 0.000 | 99% |
+| 4 | 0 | 0.001 | 0.000 | 100% |
+| 0 | 1 | 0.498 | 0.491 | 2% |
+| 0 | 2 | 0.509 | 0.559 | 2% |
+| 0 | 4 | 0.474 | 0.462 | 2% |

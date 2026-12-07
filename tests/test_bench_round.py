@@ -109,6 +109,11 @@ def test_outcome_overfitting_check_only():
     other = GateRow(4, "mean return, US only (out-of-sample)", "-0.1%", "> 0", False)
     assert bench_round.round_outcome(result(4, [ok, other, pbo])) is None
     assert bench_round.round_outcome(result(3, [GateRow(3, "deflated Sharpe", "0.2", ">= 0.95", False)])) is None
+    # Round 5: the check against noise variants, with the old number beside it (no mark).
+    new = GateRow(4, "overfitting probability across the best variant and 3 noise variants (16 blocks)",
+                  "0.300", "<= 0.05", False)
+    old = GateRow(4, "overfitting probability across 2 variants (old check, no pass mark)", "0.5", "none", None)
+    assert bench_round.round_outcome(result(4, [ok, new, old])) == "failed gate 4: overfitting check only (0.300)"
 
 
 def test_prepass_rebuilds_when_the_rows_change(tmp_path, monkeypatch):

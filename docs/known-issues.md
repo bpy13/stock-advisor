@@ -245,3 +245,7 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
   Rule (round 3, decision 3): a news row that clears gate 2 on history goes on only if it also clears gate 2 on stories labelled within 7 days of publication.
 - **A per-stock tone row starts at the first open after the session's last story** (`signals` column `news_last`), not the open after the session: 2,246 of 3,565 round 2 tone events (63%) start one session earlier. Move rows keep the open after the session.
 - **Index timing rows start at `config.TIMESERIES_START` (1987-01-01)**: `timeseries.covered` drops earlier rows after scoring, so a rule still reads the years before.
+
+## Overfitting check against noise (round 5 Task 1.1, 2026-12-07)
+- Gate 4's overfitting check in `bench/gates.py` now compares the variant with the best in-sample Sharpe against three noise variants (its own scores shuffled within each period, seeds 0 to 2); the old number across the signal's own variants is a second row with no pass mark. This is the stock lead's working default while the inbox card "How should the test bench check that a signal was not picked by luck among its versions?" is open; Brian may change it.
+- The time-series runner (`bench/timeseries.py`, `_pbo_row`) still uses the old check across the signal's own variants; Task 1.1 did not change it (a shuffle across stocks has no meaning for a single series).

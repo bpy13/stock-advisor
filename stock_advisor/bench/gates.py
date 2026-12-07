@@ -25,8 +25,10 @@ Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file
 - **Gate 4.** Mean out-of-sample return positive in both halves of the in-sample history, in
   each market with at least `MIN_MARKET_SYMBOLS` symbols, and at double the cost, each a
   purged out-of-sample series with the top fraction fitted on training periods only; the
-  probability of backtest overfitting across the signal's variants at most 0.05 (not defined
-  for a signal with one variant: the row says so and does not fail the gate).
+  probability of backtest overfitting at most 0.05, computed on the variant with the best
+  in-sample Sharpe against three noise variants (its scores shuffled within each period), so a
+  one-variant signal is checked too. The old number across the signal's own variants is
+  reported beside it, without a pass mark (round 5 Task 1.1, the stock lead's working default).
 - **Gate 5.** The effect is the mean out-of-sample return per period; the hold-out must keep
   its sign and at least half its size.
 """
@@ -65,6 +67,7 @@ CV_BLOCKS, CV_TEST_BLOCKS = 6, 2
 EMBARGO = 0.01  # share of periods dropped after a test block (Lopez de Prado 2018)
 MIN_MARKET_SYMBOLS = 5
 MIN_PERIODS = 12
+N_NOISE_VARIANTS = 3  # gate 4's overfitting check: best variant against this many noise variants
 # The smallest real trade (milestone 4 minimum): HK$10,000, or US$1,300 for US stocks.
 DEFAULT_TRADE = {"HK": (50.0, 200.0), "US": (100.0, 13.0)}  # market -> (price, shares)
 UNIVERSE_NOTE = ("The universe holds today's watchlist members only, which flatters the "
@@ -419,7 +422,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     # Gate 4: robustness.
     oos = fit.oos
     rows.extend(robustness_rows(panel, fit, signal.event))
-    rows.append(_pbo_row(signal, horizon, insample, fit.fraction))
+    rows.extend(_pbo_rows(signal, horizon, insample, fit.fraction))
     if _failed(rows):
         return _finish(result, 4, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
 
@@ -474,23 +477,53 @@ def robustness_rows(panel: Panel, fit: PortfolioFit, event: bool = False) -> Lis
     return rows
 
 
-def _pbo_row(signal: Signal, horizon: str, insample: pd.DataFrame, fraction: float) -> GateRow:
-    if len(signal.variants) < 2:
-        return GateRow(4, "overfitting probability across variants", "n/a (one variant)",
-                       f"<= {GATE_OVERFITTING}", None)
-    series = []
-    for fn in signal.variants.values():
-        panel = non_overlapping(make_panel(insample, fn(insample, horizon), horizon), horizon)
-        series.append(period_returns(panel, fraction, event=signal.event))
+def noise_panels(panel: Panel, n: int = N_NOISE_VARIANTS) -> List[Panel]:
+    """`n` noise variants of `panel`: each period's scores shuffled across the stocks that have
+    one (fixed seeds), so the same rows, the same number of events and no ranking power."""
+    out = []
+    for seed in range(n):
+        rng = np.random.default_rng(seed)
+        score = panel.score.copy()
+        for row in score:
+            ok = np.nonzero(~np.isnan(row))[0]
+            row[ok] = row[rng.permutation(ok)]
+        out.append(Panel(panel.dates, panel.symbols, panel.markets, score, panel.fwd))
+    return out
+
+
+def _pbo(series: List[np.ndarray]) -> tuple[float, int, int]:
+    """(probability of backtest overfitting, blocks, periods); NaN with 0 blocks if too short."""
     returns = np.column_stack(series)
     returns = returns[~np.isnan(returns).any(axis=1)]
     n_blocks = 16 if len(returns) >= 64 else 8 if len(returns) >= 16 else 0
     if not n_blocks:
-        return GateRow(4, "overfitting probability across variants", f"n/a ({len(returns)} periods)",
-                       f"<= {GATE_OVERFITTING}", None)
-    pbo, _ = stats.probability_of_backtest_overfitting(returns, n_blocks)
-    return GateRow(4, f"overfitting probability across {len(series)} variants ({n_blocks} blocks)",
-                   _fmt(pbo), f"<= {GATE_OVERFITTING}", pbo <= GATE_OVERFITTING)
+        return float("nan"), 0, len(returns)
+    return stats.probability_of_backtest_overfitting(returns, n_blocks)[0], n_blocks, len(returns)
+
+
+def _pbo_rows(signal: Signal, horizon: str, insample: pd.DataFrame, fraction: float) -> List[GateRow]:
+    """Gate 4's overfitting check: the variant with the best in-sample Sharpe at the fitted top
+    fraction against `N_NOISE_VARIANTS` noise variants (round 5 Task 1.1; across a signal's own
+    equally good variants the probability is about 0.5, `docs/study-results/2026-12-07-
+    overfitting-check.md`). The old number across the signal's variants follows, no pass mark."""
+    panels, series = [], []
+    for fn in signal.variants.values():
+        panels.append(non_overlapping(make_panel(insample, fn(insample, horizon), horizon), horizon))
+        series.append(period_returns(panels[-1], fraction, event=signal.event))
+    best = int(np.argmax([np.nan_to_num(sharpe(s), nan=-np.inf) for s in series]))
+    noise = [period_returns(p, fraction, event=signal.event) for p in noise_panels(panels[best])]
+    check = f"overfitting probability across the best variant and {N_NOISE_VARIANTS} noise variants"
+    pbo, n_blocks, n_rows = _pbo([series[best], *noise])
+    if not n_blocks:
+        rows = [GateRow(4, check, f"n/a ({n_rows} periods)", f"<= {GATE_OVERFITTING}", None)]
+    else:
+        rows = [GateRow(4, f"{check} ({n_blocks} blocks)", _fmt(pbo), f"<= {GATE_OVERFITTING}",
+                        pbo <= GATE_OVERFITTING)]
+    if len(series) >= 2:
+        old, old_blocks, old_rows = _pbo(series)
+        rows.append(GateRow(4, f"overfitting probability across {len(series)} variants (old check, no pass mark)",
+                            _fmt(old) if old_blocks else f"n/a ({old_rows} periods)", "none", None))
+    return rows
 
 
 def _failed(rows: List[GateRow]) -> bool:
