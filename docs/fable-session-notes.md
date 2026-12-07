@@ -18,12 +18,15 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Brian, 2026-12-07: Futu fees may be used.** His exact words are in
   `C:\Users\brian\.stock-lead\private-notes.md`; a tracked file says only that, with
   generic trade sizes. Nothing private in this repo, commit messages included.
-- **Round 9:** summary and review left. Rerun done (rows still fail gate 2, t moved under
-  0.1). Tries study: about 12 independent tries among 22 gate-3 rows; ledger-wide 30 to 120.
-- **Round 10 is live (19:00)**, `docs/plans/2026-12-07-round-10.md`, 5 tasks: gate 3 counts
-  distinct signal and variant pairs (100; my pick, inbox card open); an Alpaca probe on 30
-  removed US names (queue job from the main checkout, no worker touches keys); the dated
-  S&P 500 change list from Wikipedia.
+- **Round 9 done.** Rerun: rows still fail gate 2. Tries study: about 12 independent tries
+  among 22 gate-3 rows; ledger-wide 30 to 120.
+- **Round 10: review left.** Gate 3 counts distinct signal and variant pairs (100; inbox
+  card open). Probe: Alpaca served 30 of 30 removed US names (28 to removal; SNDK and STI
+  are reused tickers), Yahoo 13. S&P 500 change list stored: 188 additions 2016 to Nov 2024.
+- **Round 11 is live (19:35)**, `docs/plans/2026-12-07-round-11.md`, 6 tasks, no ledger row:
+  S&P 500 members on each date from 2016; their Alpaca bars under `data/cache/universe/`
+  (jobs from the main checkout); research on announcement dates; a fact sheet on how
+  much survivors flattered reversal, winners and the dashboard rule.
 - **Rounds 1 to 8 are done.** Ledger (counted by me 18:30):
   251 rows, 0 passed, 211 failed, 40 skipped.
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
@@ -51,8 +54,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   proven yet" (the milestone allows it), or keep testing as data arrives.
 
 ## Owed by me
-- Round 11, if the probe and the list allow: an index-change test (S&P 500 additions) and
-  the weekly rankers on a US universe without survivors. Yahoo served 0 of 7 delisted names.
+- Round 12: register tests on the new universe once (index additions; the rankers), each
+  with its reason; they count as tries. Read round 10's review when it lands.
 - If Brian answers the overfitting card with (b) or (c): a plan task.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
   the next index-timing plan (open-items).
