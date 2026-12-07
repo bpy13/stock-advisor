@@ -53,17 +53,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Round 9's tries study: if the count should change, an inbox card with my default in use.
 - Round 8's review: read its calls when it lands; decide in round 10's plan.
 - If Brian answers the overfitting card with (b) or (c): a plan task.
-- If an hourly news row is ever tried again: adjust hourly prices for splits; drop
-  last-bar entries; apply the 7-day label rule.
+- A later hourly news test: split-adjusted prices, no last-bar entry, the 7-day label rule.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
   the next index-timing plan (open-items).
 
 ## What I decided and why
-- Rounds 2, 3: hold-out once per variant, longest horizon first; bench jobs on 1 thread;
-  a news row must also clear on stories labelled within 7 days (hindsight in 2026 labels).
-- Round 5: no long-term reversal test (survivors only); 60-period floor at 60 sessions.
-- Round 6: hourly rows stop at gate 2; no in-session-only cut after seeing the data.
-- Round 7: the planned-purchase study is facts only.
+- Standing rules: hold-out once per variant, longest horizon first; bench jobs on 1
+  thread; no cut of a row chosen after seeing its data; studies carry no pass mark.
 - Round 8: only the two weekly rankers rerun at Futu's fees (8 counted tries), not every
   older row. No "Hong Kong only" or other cut chosen after seeing round 8's results.
 - Round 9: test the bench before more signals; the hold-out of reversal's one-position
