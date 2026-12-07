@@ -26,6 +26,14 @@ Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file
   its rank leaves that top fraction (never below the fitted one); the group's size then varies
   and its return is the equal-weight mean of the names held. Gates 3 to 5 use the same rule;
   the long-short version is not banded (round 6 Task 1.2).
+- **Broker and trade size.** A variant with a cost (`Signal.costs`, round 8 Task 1.2) pays
+  that broker's fees at that trade size (`cost_pct`) instead of the default, in gates 3 to 5;
+  double the cost in gate 4 doubles the variant's own cost.
+- **A basket of k positions.** A variant with `Signal.positions` holds at most k stocks, each
+  1/k of the basket, and no fitted top fraction (`basket_holdings`): it sells a holding whose
+  rank leaves the exit mark's top fraction and fills each free slot with the best-scored stock
+  not held, both markets together. Ties go to the higher previous-period score, then the
+  symbol. An empty slot earns 0; names entering and leaving pay 1/k of their cost.
 - **Cost facts.** Gate 3 also reports, with no pass mark, the buy-only return before costs, the
   turnover and the break-even round-trip cost (`cost_facts`; round 5 Task 1.2).
 - **Gate 4.** Mean out-of-sample return positive in both halves of the in-sample history, in
@@ -121,6 +129,26 @@ def default_cost_pct(market: str, side: str) -> float:
     )
 
 
+US_PER_HKD = (DEFAULT_TRADE["US"][0] * DEFAULT_TRADE["US"][1]) / (DEFAULT_TRADE["HK"][0] * DEFAULT_TRADE["HK"][1])
+
+Cost = Optional[tuple]  # (broker, trade size in HK$) from Signal.costs; None: default_cost_pct
+
+
+def cost_pct(market: str, side: str, cost: Cost = None) -> float:
+    """One-way cost in percent of trade value: `cost`'s broker at its trade size (US trades at
+    the bench's US$ equivalent, US_PER_HKD), or `default_cost_pct` when `cost` is None."""
+    if cost is None:
+        return default_cost_pct(market, side)
+    broker, trade_hkd = cost
+    price = DEFAULT_TRADE[market][0]
+    value = trade_hkd if market == "HK" else trade_hkd * US_PER_HKD
+    return fees.trade_cost(broker, market, "stock", price, value / price, side).total / value * 100
+
+
+def cost_label(cost: Cost) -> str:
+    return "the dearer broker at HK$10,000" if cost is None else f"{cost[0]} at HK${cost[1]:,.0f}"
+
+
 def borrow_pct(market: str, days: float, rate: float = fees.MOOMOO_STOCK_LOAN_RATE) -> float:
     """Stock-loan interest for `days` as percent of the borrowed value (fees.borrow_interest)."""
     return fees.borrow_interest(100.0, days, market, rate)
@@ -209,8 +237,63 @@ def _groups(s: np.ndarray, ok: np.ndarray, top_fraction: float, event: bool,
     return k, top, bottom
 
 
+def basket_holdings(panel: Panel, positions: int, exit_mark: Optional[float] = None,
+                    event: bool = False) -> List[Optional[frozenset]]:
+    """The names a basket of `positions` slots holds each period (None where fewer than
+    MIN_MARKET_SYMBOLS stocks are usable; the basket is then kept as it was).
+
+    A holding stays while it ranks within the top `exit_mark` fraction of the usable stocks (at
+    least the top `positions`; with no exit mark, the top `positions`); a free slot takes the
+    best-scored stock not held (an event signal: only stocks scored above 0). Ties go to the
+    higher previous-period score, then the symbol, so the alphabet decides only full ties."""
+    symbol_rank = np.argsort(np.argsort(panel.symbols.astype(str), kind="stable"))
+    out: List[Optional[frozenset]] = []
+    held: frozenset = frozenset()
+    for i in range(len(panel.dates)):
+        s, f = panel.score[i], panel.fwd[i]
+        ok = np.nonzero(~(np.isnan(s) | np.isnan(f)))[0]
+        if len(ok) < MIN_MARKET_SYMBOLS:
+            out.append(None)
+            continue
+        prev = panel.score[i - 1][ok] if i else np.full(len(ok), np.nan)
+        order = ok[np.lexsort((symbol_rank[ok], -np.nan_to_num(prev, nan=-np.inf), -s[ok]))]
+        if event:
+            order = order[s[order] > 0]
+        band = positions if exit_mark is None else max(positions, int(round(len(ok) * exit_mark)))
+        keep = held & set(order[:band].tolist())
+        fill = [j for j in order.tolist() if j not in keep][:positions - len(keep)]
+        held = frozenset(keep | set(fill))
+        out.append(held)
+    return out
+
+
+def _basket_returns(panel: Panel, positions: int, cost_multiplier: float, event: bool,
+                    exit_mark: Optional[float], cost: Cost) -> tuple[np.ndarray, np.ndarray]:
+    """(net return against the universe, round trips) per period of a basket of `positions`.
+
+    Each slot is 1/k of the capital: the invested share is measured against the universe and an
+    empty slot earns 0. Entering names pay the buy cost, leaving names the sell cost, each 1/k."""
+    buy = np.array([cost_pct(m, "buy", cost) for m in panel.markets]) * cost_multiplier
+    sell = np.array([cost_pct(m, "sell", cost) for m in panel.markets]) * cost_multiplier
+    net, trips = np.full(len(panel.dates), np.nan), np.full(len(panel.dates), np.nan)
+    prev: frozenset = frozenset()
+    for i, held in enumerate(basket_holdings(panel, positions, exit_mark, event)):
+        if held is None:
+            continue
+        f = panel.fwd[i]
+        ok = ~(np.isnan(panel.score[i]) | np.isnan(f))
+        enter, leave = list(held - prev), list(prev - held)
+        idx = list(held)
+        net[i] = ((f[idx].sum() - len(held) * f[ok].mean() if held else 0.0) / positions
+                  - (buy[enter].sum() + sell[leave].sum()) / positions / 100)
+        trips[i] = (len(enter) + len(leave)) / positions / 2
+        prev = held
+    return net, trips
+
+
 def cost_facts(panel: Panel, top_fraction: float, periods_per_year: Optional[float],
-               event: bool = False, exit_mark: Optional[float] = None) -> tuple[float, float, Optional[float]]:
+               event: bool = False, exit_mark: Optional[float] = None,
+               positions: Optional[int] = None) -> tuple[float, float, Optional[float]]:
     """Gate 3's facts without a mark (round 5 Task 1.2), buy-only at `top_fraction`:
     (top group over the universe before costs, round trips, both per year or per period when
     `periods_per_year` is None; break-even cost in percent of one round trip, None when the
@@ -220,7 +303,18 @@ def cost_facts(panel: Panel, top_fraction: float, periods_per_year: Optional[flo
     size) / 2, the shares `period_returns` charges; so at a round-trip cost of c percent, half
     on each side, the net mean is the gross mean minus c / 100 x the mean round trips.
     """
-    gross = period_returns(panel, top_fraction, cost_multiplier=0.0, event=event, exit_mark=exit_mark)
+    if positions is not None:  # a basket: round trips are entries plus exits over k, halved
+        gross, trips = _basket_returns(panel, positions, 0.0, event, exit_mark, None)
+    else:
+        gross = period_returns(panel, top_fraction, cost_multiplier=0.0, event=event, exit_mark=exit_mark)
+        trips = _group_trips(panel, top_fraction, event, exit_mark)
+    scale = periods_per_year or 1.0
+    mean_gross, mean_trips = float(np.nanmean(gross)), float(np.nanmean(trips))
+    even = 100 * mean_gross / mean_trips if mean_gross > 0 and mean_trips > 0 else None
+    return mean_gross * scale, mean_trips * scale, even
+
+
+def _group_trips(panel: Panel, top_fraction: float, event: bool, exit_mark: Optional[float]) -> np.ndarray:
     trips = np.full(len(panel.dates), np.nan)
     prev: set = set()
     for i in range(len(panel.dates)):
@@ -232,15 +326,13 @@ def cost_facts(panel: Panel, top_fraction: float, periods_per_year: Optional[flo
         new_n, old_n = (len(top), len(prev)) if event or exit_mark is not None else (k, k)
         trips[i] = ((len(top - prev) / new_n if top else 0.0) + (len(prev - top) / old_n if prev else 0.0)) / 2
         prev = top
-    scale = periods_per_year or 1.0
-    mean_gross, mean_trips = float(np.nanmean(gross)), float(np.nanmean(trips))
-    even = 100 * mean_gross / mean_trips if mean_gross > 0 and mean_trips > 0 else None
-    return mean_gross * scale, mean_trips * scale, even
+    return trips
 
 
 def period_returns(panel: Panel, top_fraction: float, cost_multiplier: float = 1.0,
                    long_short: bool = False, borrow: Optional[np.ndarray] = None,
-                   event: bool = False, exit_mark: Optional[float] = None) -> np.ndarray:
+                   event: bool = False, exit_mark: Optional[float] = None,
+                   cost: Cost = None, positions: Optional[int] = None) -> np.ndarray:
     """Net return per period of the top group against the universe (or against the bottom
     group, long-short). NaN where fewer than MIN_MARKET_SYMBOLS stocks have both values.
 
@@ -250,9 +342,15 @@ def period_returns(panel: Panel, top_fraction: float, cost_multiplier: float = 1
     benchmark); names leaving it still pay the exit cost, weighted by the old group's size.
     `exit_mark` (Signal.exits): a held name stays until its rank leaves that top fraction
     (`_groups`); the group's size then varies and its return is the mean of the names held.
+    `cost` (Signal.costs): a broker and trade size (`cost_pct`). `positions` (Signal.positions):
+    a basket of k names (`basket_holdings`); `top_fraction` is then unused. Buy-only.
     """
-    buy = np.array([default_cost_pct(m, "buy") for m in panel.markets]) * cost_multiplier
-    sell = np.array([default_cost_pct(m, "sell") for m in panel.markets]) * cost_multiplier
+    if positions is not None:
+        if long_short:
+            raise GateError("a basket of positions is buy-only")
+        return _basket_returns(panel, positions, cost_multiplier, event, exit_mark, cost)[0]
+    buy = np.array([cost_pct(m, "buy", cost) for m in panel.markets]) * cost_multiplier
+    sell = np.array([cost_pct(m, "sell", cost) for m in panel.markets]) * cost_multiplier
     sized = event or exit_mark is not None  # the group's size varies from period to period
 
     def turnover(new: set, old: set, enter: np.ndarray, leave: np.ndarray, k: int) -> float:
@@ -329,16 +427,20 @@ class PortfolioFit:
 
 def purged_portfolio(panel: Panel, cost_multiplier: float = 1.0, long_short: bool = False,
                      borrow: Optional[np.ndarray] = None, event: bool = False,
-                     exit_mark: Optional[float] = None) -> PortfolioFit:
+                     exit_mark: Optional[float] = None, cost: Cost = None,
+                     positions: Optional[int] = None) -> PortfolioFit:
+    """Purged out-of-sample returns, the top fraction fitted on each split's training periods
+    (a basket of `positions` has no fraction to fit: one candidate, unused)."""
     n = len(panel.dates)
     if n < MIN_PERIODS:
         raise GateError(f"only {n} non-overlapping periods; need at least {MIN_PERIODS}")
-    by_fraction = {f: period_returns(panel, f, cost_multiplier, long_short, borrow, event, exit_mark)
-                   for f in TOP_FRACTIONS}
+    candidates = TOP_FRACTIONS if positions is None else TOP_FRACTIONS[:1]
+    by_fraction = {f: period_returns(panel, f, cost_multiplier, long_short, borrow, event, exit_mark, cost, positions)
+                   for f in candidates}
     total, count = np.zeros(n), np.zeros(n)
     fractions = []
     for train, test in purged_splits(n):
-        best = max(TOP_FRACTIONS, key=lambda f: np.nan_to_num(sharpe(by_fraction[f][train]), nan=-np.inf))
+        best = max(candidates, key=lambda f: np.nan_to_num(sharpe(by_fraction[f][train]), nan=-np.inf))
         fractions.append(best)
         r = by_fraction[best][test]
         ok = ~np.isnan(r)
@@ -442,21 +544,25 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     n_tries = max(1, ledger_mod.count_tries(path=ledger_path))
     ppy = periods_per_year(horizon)
     exit_mark = signal.exits.get(variant)
-    fit = purged_portfolio(panel, event=signal.event, exit_mark=exit_mark)
+    cost, positions = signal.costs.get(variant), signal.positions.get(variant)
+    hold = dict(exit_mark=exit_mark, cost=cost, positions=positions)
+    fit = purged_portfolio(panel, event=signal.event, **hold)
     dsr, sr, n_obs = deflated_sharpe(fit.oos, n_tries)
-    cost_note = ", ".join(f"{m} {default_cost_pct(m, 'buy') + default_cost_pct(m, 'sell'):.2f}%"
+    cost_note = ", ".join(f"{m} {cost_pct(m, 'buy', cost) + cost_pct(m, 'sell', cost):.2f}%"
                           for m in sorted(set(panel.markets)))
     yearly = f", {sr * math.sqrt(ppy):.2f}/yr" if ppy and not math.isnan(sr) else ""
-    band_note = "" if exit_mark is None else f", exit when out of the top {max(exit_mark, fit.fraction):.0%}"
+    group = f"top {fit.fraction:.0%}" if positions is None else f"{positions} positions"
+    floor = fit.fraction if positions is None else 0.0
+    band_note = "" if exit_mark is None else f", exit when out of the top {max(exit_mark, floor):.0%}"
     rows.append(GateRow(
-        3, f"deflated Sharpe, buy-only (top {fit.fraction:.0%}{band_note}, {n_obs} periods, {n_tries} tries, "
-           f"round trip {cost_note})",
+        3, f"deflated Sharpe, buy-only ({group}{band_note}, {n_obs} periods, {n_tries} tries, "
+           f"round trip {cost_note}, {cost_label(cost)})",
         f"{_fmt(dsr)} (Sharpe {_fmt(sr, 3)}/period{yearly})", f">= {GATE_DEFLATED_SHARPE}",
         dsr >= GATE_DEFLATED_SHARPE))
     result.details.update(fraction=fit.fraction, sharpe=sr, dsr=dsr, oos=fit.oos)
     if signal.pairs:
         borrow = np.array([borrow_pct(m, holding_days(horizon)) for m in panel.markets])
-        fit_ls = purged_portfolio(panel, long_short=True, borrow=borrow, event=signal.event)
+        fit_ls = purged_portfolio(panel, long_short=True, borrow=borrow, event=signal.event, cost=cost)
         dsr_ls, sr_ls, n_ls = deflated_sharpe(fit_ls.oos, n_tries)
         rows.append(GateRow(
             3, f"deflated Sharpe, long-short (reported apart; top and bottom {fit_ls.fraction:.0%}, "
@@ -467,7 +573,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
         # Upper bound: the same at Futu's cash margin rates, in case a signal only pays at 3%.
         bound = np.array([borrow_pct(m, holding_days(horizon), fees.MOOMOO_MARGIN_RATE[m]) for m in panel.markets])
         dsr_hi, sr_hi, _ = deflated_sharpe(purged_portfolio(panel, long_short=True, borrow=bound,
-                                                               event=signal.event).oos, n_tries)
+                                                               event=signal.event, cost=cost).oos, n_tries)
         rates = ", ".join(f"{m} {fees.MOOMOO_MARGIN_RATE[m]:.1%}" for m in sorted(set(panel.markets)))
         rows.append(GateRow(
             3, f"deflated Sharpe, long-short at the margin-rate upper bound ({rates}; no mark)",
@@ -475,10 +581,10 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
         if rows[-2].passed and not rows[-3].passed:
             rows[-3].passed = None  # pairs: either version meets the mark
             rows[-3].value += " (below the mark; the long-short version carries the gate)"
-    gross, trips, even = cost_facts(panel, fit.fraction, ppy, signal.event, exit_mark)
+    gross, trips, even = cost_facts(panel, fit.fraction, ppy, signal.event, exit_mark, positions)
     per = "yr" if ppy else "period"
     rows += [
-        GateRow(3, f"top {fit.fraction:.0%} over the universe before costs, buy-only (all in-sample periods)",
+        GateRow(3, f"{group} over the universe before costs, buy-only (all in-sample periods)",
                 f"{gross * 100:.2f}%/{per}", "none", None),
         GateRow(3, "turnover of the top group (all in-sample periods)", f"{trips:.1f} round trips/{per}",
                 "none", None),
@@ -491,8 +597,8 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
 
     # Gate 4: robustness.
     oos = fit.oos
-    rows.extend(robustness_rows(panel, fit, signal.event, exit_mark))
-    rows.extend(_pbo_rows(signal, horizon, insample, fit.fraction, panel, exit_mark))
+    rows.extend(robustness_rows(panel, fit, signal.event, **hold))
+    rows.extend(_pbo_rows(signal, horizon, insample, fit.fraction, panel, **hold))
     if _failed(rows):
         return _finish(result, 4, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
 
@@ -509,7 +615,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
         return _finish(result, 5, signal, variant, horizon, universe, ledger_path, report_path, dry_run, now)
     ledger_mod.update_row(result.ledger_id, ledger_path, holdout_opened_at=now.isoformat(timespec="seconds"))
     ho_panel = non_overlapping(make_panel(holdout, scores, horizon), horizon)
-    ho = period_returns(ho_panel, fit.fraction, event=signal.event, exit_mark=exit_mark)
+    ho = period_returns(ho_panel, fit.fraction, event=signal.event, **hold)
     effect_in, effect_out = float(np.nanmean(oos)), float(np.nanmean(ho))
     n_ho = int((~np.isnan(ho)).sum())
     keeps_sign = np.sign(effect_in) == np.sign(effect_out) and effect_out != 0
@@ -524,7 +630,8 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
 
 
 def robustness_rows(panel: Panel, fit: PortfolioFit, event: bool = False,
-                    exit_mark: Optional[float] = None) -> List[GateRow]:
+                    exit_mark: Optional[float] = None, cost: Cost = None,
+                    positions: Optional[int] = None) -> List[GateRow]:
     """Gate 4's halves, per-market and double-cost rows, all on purged out-of-sample series.
 
     Each per-market and double-cost series is its own purged fit, so the top fraction behind
@@ -535,6 +642,7 @@ def robustness_rows(panel: Panel, fit: PortfolioFit, event: bool = False,
         m = float(np.nanmean(series))
         return GateRow(4, f"{check} (out-of-sample)", f"{m * 100:.3f}%/period", "> 0", m > 0)
 
+    hold = dict(exit_mark=exit_mark, cost=cost, positions=positions)
     half = len(fit.oos) // 2
     rows = [row("mean return, first half of the history", fit.oos[:half]),
             row("mean return, second half of the history", fit.oos[half:])]
@@ -544,9 +652,9 @@ def robustness_rows(panel: Panel, fit: PortfolioFit, event: bool = False,
             rows.append(GateRow(4, f"mean return, {market} only", f"n/a ({keep.sum()} symbols)", "> 0", None))
             continue
         rows.append(row(f"mean return, {market} only",
-                        purged_portfolio(restrict(panel, keep), event=event, exit_mark=exit_mark).oos))
+                        purged_portfolio(restrict(panel, keep), event=event, **hold).oos))
     rows.append(row("mean return at double the cost",
-                    purged_portfolio(panel, cost_multiplier=2.0, event=event, exit_mark=exit_mark).oos))
+                    purged_portfolio(panel, cost_multiplier=2.0, event=event, **hold).oos))
     return rows
 
 
@@ -593,12 +701,14 @@ def _pbo(series: List[np.ndarray]) -> tuple[float, int, int]:
 
 
 def noise_check(panel: Panel, fraction: float, event: bool = False,
-                exit_mark: Optional[float] = None) -> GateRow:
+                exit_mark: Optional[float] = None, cost: Cost = None,
+                positions: Optional[int] = None) -> GateRow:
     """Gate 4's overfitting check: `panel`'s returns at the top `fraction` against
     `N_NOISE_VARIANTS` noise variants (`noise_panels`). Across a signal's own equally good
     variants the probability is about 0.5 (`docs/study-results/2026-12-07-overfitting-check.md`),
     so the check compares against noise instead."""
-    series = [period_returns(p, fraction, event=event, exit_mark=exit_mark) for p in [panel, *noise_panels(panel)]]
+    series = [period_returns(p, fraction, event=event, exit_mark=exit_mark, cost=cost, positions=positions)
+              for p in [panel, *noise_panels(panel)]]
     check = f"overfitting probability across this variant and {N_NOISE_VARIANTS} noise variants"
     pbo, n_blocks, n_rows = _pbo(series)
     if not n_blocks:
@@ -607,13 +717,15 @@ def noise_check(panel: Panel, fraction: float, event: bool = False,
 
 
 def _pbo_rows(signal: Signal, horizon: str, insample: pd.DataFrame, fraction: float,
-              panel: Panel, exit_mark: Optional[float] = None) -> List[GateRow]:
+              panel: Panel, exit_mark: Optional[float] = None, cost: Cost = None,
+              positions: Optional[int] = None) -> List[GateRow]:
     """The overfitting check on the row's own variant (`panel`), then the old number across
-    the signal's variants (each with its own exit mark), no pass mark."""
-    rows = [noise_check(panel, fraction, signal.event, exit_mark)]
+    the signal's variants (each with its own exit mark, cost and positions), no pass mark."""
+    rows = [noise_check(panel, fraction, signal.event, exit_mark, cost, positions)]
     if len(signal.variants) >= 2:
         series = [period_returns(non_overlapping(make_panel(insample, fn(insample, horizon), horizon), horizon),
-                                 fraction, event=signal.event, exit_mark=signal.exits.get(name))
+                                 fraction, event=signal.event, exit_mark=signal.exits.get(name),
+                                 cost=signal.costs.get(name), positions=signal.positions.get(name))
                   for name, fn in signal.variants.items()]
         old, old_blocks, old_rows = _pbo(series)
         rows.append(GateRow(4, f"overfitting probability across {len(series)} variants (old check, no pass mark)",

@@ -443,7 +443,12 @@ def test_round_6_banded_signals_reuse_the_base_scores():
                                              ("peer_lag_band", "links", "peer_lag", "top10")):
         signal = REGISTRY[name]
         assert signal.family == family and not signal.pairs and signal.reason
-        assert signal.exits == {"exit30": 0.3, "exit50": 0.5}
+        assert signal.exits == {"exit30": 0.3, "exit50": 0.5, "exit50_futu": 0.5, "top1_futu": 0.5,
+                                "top3_futu": 0.5, "top5_futu": 0.5}
+        # Round 8 Task 1.2: Futu's fees at each row's trade size; baskets of 1, 3 and 5.
+        assert signal.costs == {"exit50_futu": ("futu", 10_000), "top1_futu": ("futu", 10_000),
+                                "top3_futu": ("futu", 3_333), "top5_futu": ("futu", 2_000)}
+        assert signal.positions == {"top1_futu": 1, "top3_futu": 3, "top5_futu": 5}
         expected = REGISTRY[base].variants[base_variant](t, "5d")
         for fn in signal.variants.values():
             assert np.allclose(fn(t, "5d"), expected, equal_nan=True)

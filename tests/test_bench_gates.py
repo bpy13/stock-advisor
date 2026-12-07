@@ -612,3 +612,129 @@ def test_registry_holds_the_synthetic_signals():
     synthetic = {n for n, s in REGISTRY.items() if s.family == "synthetic"}
     assert synthetic == {"synthetic_random", "synthetic_planted", "synthetic_planted_pairs"}
     assert REGISTRY["synthetic_planted_pairs"].pairs
+
+
+# --- Broker, trade size and a fixed number of positions (round 8 Task 1.2) ----------------------
+
+def test_variant_cost_is_that_brokers_round_trip_at_that_trade_size():
+    us_per_hkd = 1_300 / 10_000  # the bench's US trade is US$1,300 for HK$10,000
+    for size in (10_000, 3_333, 2_000):
+        for market, price in (("HK", 50.0), ("US", 100.0)):
+            shares = (size if market == "HK" else size * us_per_hkd) / price
+            expected = fees.round_trip_pct("futu", market, "stock", price, shares)
+            got = gates.cost_pct(market, "buy", ("futu", size)) + gates.cost_pct(market, "sell", ("futu", size))
+            assert got == pytest.approx(expected)
+    for side in ("buy", "sell"):
+        assert gates.cost_pct("HK", side) == gates.default_cost_pct("HK", side)
+    assert gates.cost_pct("HK", "buy", ("futu", 2_000)) > gates.cost_pct("HK", "buy", ("futu", 10_000))
+
+
+def test_period_returns_charge_the_variants_cost():
+    fwd = np.array([[0.10, 0.08, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.05, -0.05]] * 2)
+    score = np.array([np.arange(10, 0, -1.0), np.r_[np.arange(2, 0, -1.0), 0, 0, 0, 0, 0, 0, 0, 0]])
+    score[1, 2] = 5
+    panel = gates.Panel(np.arange(2), np.array([f"s{i}" for i in range(10)]), np.array(["HK"] * 10), score, fwd)
+    cost = ("futu", 10_000)
+    net = gates.period_returns(panel, 0.2, cost=cost)
+    buy, sell = gates.cost_pct("HK", "buy", cost), gates.cost_pct("HK", "sell", cost)
+    assert buy < gates.default_cost_pct("HK", "buy")
+    assert net[0] == pytest.approx((0.10 + 0.08) / 2 - 0.008 - 2 * buy / 2 / 100)
+    assert net[1] == pytest.approx((0.10 + 0.0) / 2 - 0.008 - (buy + sell) / 2 / 100)
+    # Double the cost doubles the variant's own cost.
+    assert gates.period_returns(panel, 0.2, cost_multiplier=2.0, cost=cost)[1] == pytest.approx(
+        0.05 - 0.008 - (buy + sell) / 100)
+
+
+def test_dense_signal_returns_are_unchanged_without_cost_or_positions():
+    # The recorded numbers of test_dense_signal_returns_are_unchanged_by_the_event_rule.
+    panel = noise_panel()
+    r = gates.period_returns(panel, 0.1, cost=None, positions=None)
+    assert float(np.nansum(r)) == pytest.approx(-1.1095450345337423, abs=1e-12)
+    assert r[7] == pytest.approx(-0.008513696503772957, abs=1e-12)
+
+
+def test_basket_of_three_keeps_top_half_and_refills_with_the_best_not_held():
+    rng = np.random.default_rng(21)
+    n, periods = 20, 60
+    score = rng.standard_normal(n) + rng.standard_normal((periods, n))
+    panel = gates.Panel(np.arange(periods), np.array([f"s{i:02d}" for i in range(n)]),
+                        np.array(["HK"] * 10 + ["US"] * 10), score, rng.normal(0, 0.03, (periods, n)))
+    held = gates.basket_holdings(panel, 3, exit_mark=0.5)
+    assert all(len(h) == 3 for h in held)
+    changed = 0
+    for i in range(1, periods):
+        rank = np.empty(n, int)
+        rank[np.argsort(-score[i], kind="stable")] = np.arange(n)
+        before, now = held[i - 1], held[i]
+        assert {j for j in before if rank[j] < 10} <= now  # a holding in the top half stays
+        assert not {j for j in before if rank[j] >= 10} & now  # one below it is sold
+        new = now - before
+        best_free = sorted((j for j in range(n) if j not in now - new), key=lambda j: rank[j])[:len(new)]
+        assert new == set(best_free)  # each free slot takes the top-scored stock not held
+        changed += bool(new)
+    assert changed > 0
+
+
+def test_basket_returns_weigh_each_slot_one_kth_and_charge_entries_and_exits():
+    # 10 HK stocks, 3 slots, exit at the top half. Period 0 buys 0, 1, 2. In period 1 stock 2
+    # falls to rank 9 (sold), stock 1 slips to rank 4 (kept) and stock 5 leads (bought).
+    fwd = np.random.default_rng(3).normal(0, 0.03, (2, 10))
+    score = np.array([np.arange(10, 0, -1.0), np.arange(10, 0, -1.0)])
+    score[1, 5], score[1, 1], score[1, 2] = 20, 6.5, -1
+    panel = gates.Panel(np.arange(2), np.array([f"s{i}" for i in range(10)]), np.array(["HK"] * 10), score, fwd)
+    cost = ("futu", 3_333)
+    buy, sell = gates.cost_pct("HK", "buy", cost), gates.cost_pct("HK", "sell", cost)
+    assert gates.basket_holdings(panel, 3, exit_mark=0.5) == [frozenset({0, 1, 2}), frozenset({0, 1, 5})]
+    net = gates.period_returns(panel, 0.1, exit_mark=0.5, cost=cost, positions=3)
+    assert net[0] == pytest.approx(fwd[0, [0, 1, 2]].sum() / 3 - fwd[0].mean() - 3 * buy / 3 / 100)
+    assert net[1] == pytest.approx(fwd[1, [0, 1, 5]].sum() / 3 - fwd[1].mean() - (buy + sell) / 3 / 100)
+    # The top fraction does not apply to a basket.
+    assert np.array_equal(net, gates.period_returns(panel, 0.3, exit_mark=0.5, cost=cost, positions=3))
+
+
+def test_basket_ties_break_on_the_previous_score_then_the_symbol():
+    n = 6
+    score = np.array([[1.0, 2, 3, 4, 5, 6], [5.0, 5, 1, 1, 1, 1], [5.0, 5, 1, 1, 1, 1]])
+    fwd = np.zeros((3, n))
+    for symbols in (["a", "b", "c", "d", "e", "f"], ["b", "a", "c", "d", "e", "f"]):
+        panel = gates.Panel(np.arange(3), np.array(symbols), np.array(["US"] * n), score, fwd)
+        held = gates.basket_holdings(panel, 1)
+        assert held[0] == frozenset({5})
+        # Period 1: stocks 0 and 1 tie at 5; stock 1 scored higher in period 0 (2 > 1), whatever
+        # the symbols.
+        assert held[1] == frozenset({1})
+        # Period 2: the scores and the previous scores tie; the symbol decides.
+        assert held[2] == frozenset({0 if symbols[0] == "a" else 1})
+
+
+def test_basket_break_even_matches_turnover_times_cost(monkeypatch):
+    rng = np.random.default_rng(8)
+    score = rng.standard_normal(12) + rng.standard_normal((40, 12))
+    fwd = 0.01 * score + rng.normal(0, 0.01, (40, 12))
+    panel = gates.Panel(np.arange(40), np.array([f"s{i}" for i in range(12)]), np.array(["HK"] * 12), score, fwd)
+    gross, trips, even = gates.cost_facts(panel, 0.1, None, exit_mark=0.5, positions=3)
+    assert even is not None
+    monkeypatch.setattr(gates, "default_cost_pct", lambda market, side: even / 2)
+    net = gates.period_returns(panel, 0.1, exit_mark=0.5, positions=3)
+    assert float(np.nanmean(net)) == pytest.approx(0, abs=1e-12)
+
+
+def test_gate3_runs_a_basket_variant_with_its_broker_and_size(table, led, tmp_path):
+    sig = Signal(name="basket", family="synthetic", variants={"a": _planted(0.8, 1)}, exits={"a": 0.5},
+                 costs={"a": ("futu", 2_000)}, positions={"a": 5})
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path)
+    row3 = next(r for r in result.rows if r.gate == 3)
+    assert "5 positions" in row3.check and "futu at HK$2,000" in row3.check
+    hk = gates.cost_pct("HK", "buy", ("futu", 2_000)) + gates.cost_pct("HK", "sell", ("futu", 2_000))
+    assert f"HK {hk:.2f}%" in row3.check
+
+
+def test_register_checks_costs_and_positions():
+    from stock_advisor.bench.signals import register
+    with pytest.raises(ValueError):
+        register(Signal(name="bad1", family="x", variants={"a": _random(1)}, costs={"a": ("ib", 10_000)}))
+    with pytest.raises(ValueError):
+        register(Signal(name="bad2", family="x", variants={"a": _random(1)}, positions={"a": 0}))
+    with pytest.raises(ValueError):
+        register(Signal(name="bad3", family="x", variants={"a": _random(1)}, positions={"b": 3}))

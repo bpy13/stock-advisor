@@ -21,6 +21,7 @@ from typing import Callable, Dict, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from stock_advisor.fees import BROKERS
 from stock_advisor.news.label import PROMPT_VERSION
 
 from .table import _LOCAL_TZ, price_columns
@@ -48,6 +49,12 @@ class Signal:
     # Banded holding (round 6 Task 1.2): variant -> exit mark. Gate 3 keeps a stock it holds
     # until its rank leaves this top fraction; a variant not named here has no exit mark.
     exits: Dict[str, float] = field(default_factory=dict)
+    # Round 8 Task 1.2: variant -> (broker, trade size in HK$). Gates 3 to 5 charge that broker's
+    # fees at that trade size; a variant not named here pays `gates.default_cost_pct`.
+    costs: Dict[str, Tuple[str, float]] = field(default_factory=dict)
+    # Round 8 Task 1.2: variant -> k. Gate 3 holds a basket of at most k stocks, each 1/k of it,
+    # instead of a fitted top fraction (`gates.basket_holdings`).
+    positions: Dict[str, int] = field(default_factory=dict)
 
 
 REGISTRY: Dict[str, Signal] = {}
@@ -60,6 +67,12 @@ def register(signal: Signal) -> Signal:
         raise ValueError(f"signal {signal.name!r} has no variants")
     if set(signal.exits) - set(signal.variants) or not all(0 < m <= 1 for m in signal.exits.values()):
         raise ValueError(f"signal {signal.name!r}: exit marks need known variants and values in (0, 1]")
+    if set(signal.costs) - set(signal.variants) or not all(
+            broker in BROKERS and size > 0 for broker, size in signal.costs.values()):
+        raise ValueError(f"signal {signal.name!r}: costs need known variants, a broker in {BROKERS} and a size")
+    if set(signal.positions) - set(signal.variants) or not all(
+            isinstance(k, int) and k >= 1 for k in signal.positions.values()):
+        raise ValueError(f"signal {signal.name!r}: positions need known variants and a whole number >= 1")
     REGISTRY[signal.name] = signal
     return signal
 
@@ -709,16 +722,28 @@ BANDED_REASON = (
     "they test")
 BAND_EXITS = {"exit30": 0.3, "exit50": 0.5}
 
-register(Signal(
-    name="reversal_band", family="reversal",
-    variants={v: _column("ret_5d", -1.0) for v in BAND_EXITS}, exits=dict(BAND_EXITS),
-    reason=BANDED_REASON,
-))
-register(Signal(
-    name="peer_lag_band", family="links",
-    variants={v: _peer_lag(10) for v in BAND_EXITS}, exits=dict(BAND_EXITS),
-    reason=BANDED_REASON,
-))
+# Round 8 (plan 2026-12-07 round 8, Task 1.2): the same scores at Futu's fees, exit at the top
+# half; variant -> (positions, trade size in HK$). No positions: the top group of round 6.
+FUTU_ROWS = {"exit50_futu": (None, 10_000), "top1_futu": (1, 10_000), "top3_futu": (3, 3_333),
+             "top5_futu": (5, 2_000)}
+FUTU_REASON = (
+    "these scores rank stocks strongly at one week and earn about 0.6% a round trip before costs "
+    "(rounds 1, 3, 6); Brian may now trade at Futu's fees (2026-12-07), which are below that at a "
+    "HK$10,000 trade; the small-basket rows test small baskets at small trade sizes")
+
+
+def _banded(score: ScoreFn, **kw) -> Signal:
+    variants = [*BAND_EXITS, *FUTU_ROWS]
+    return Signal(
+        variants={v: score for v in variants},
+        exits={**BAND_EXITS, **{v: 0.5 for v in FUTU_ROWS}},
+        costs={v: ("futu", size) for v, (_, size) in FUTU_ROWS.items()},
+        positions={v: k for v, (k, _) in FUTU_ROWS.items() if k},
+        reason=BANDED_REASON, **kw)
+
+
+register(_banded(_column("ret_5d", -1.0), name="reversal_band", family="reversal"))
+register(_banded(_peer_lag(10), name="peer_lag_band", family="links"))
 
 
 # --- Round 7 (plan 2026-12-07 round 7, Task 1.2) ---------------------------------------------
