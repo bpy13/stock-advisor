@@ -14,7 +14,9 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   the best variant against three noise variants (card 1, option a); break-even cost in every
   gate 3 report (card 2, option a, strict cost kept); 12 slow rows at 20 and 60 sessions
   (`low_risk`, `near_high`, winners at 60, insider buying; rows L0218 to L0229). Tasks 1.1
-  and 1.3 done 15:23: new check passes equal variants 99 of 100, all-noise 2 of 100.
+  and 1.3 done 15:23: new check passes equal variants 99 of 100, all-noise 2 of 100. Job
+  1088 (read by me 15:55): all 12 fail gate 2; best winners 12-1 at 60 sessions t 1.94;
+  insider at 60 has 37 periods, too few. Tasks 2.1b, 3.1, 3.2 left.
   `timeseries.py` keeps the old check until the next index-timing plan (open-items).
 - **Waiter:** `repo\.claude\orchestrator\wait-event.ps1 -RuntimeDir C:\Users\brian\.stock-lead
   -Project stock -WakeAt "2026-12-13 19:00"` (requests Task R27; `scripts/lead_wait.ps1` is not
@@ -71,7 +73,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Round 1: 0 of 156. Price signals rank at 1 day (t 3 to 7.6), fail gate 3 on cost.
 - Round 2: 0 of 61, all at gate 2. Best: winners 12-1 at 20 days t 3.08 (not a find).
 - Round 3: `peer_lag` at 5 days t 7.66 and 5.41, fails gate 3 (Sharpe -3.4 a year);
-  at 20 days t 2.18. The 15 bug-fix reruns still fail. The tone fix moved 63% of tone events.
+  at 20 days t 2.18. The 15 bug-fix reruns still fail.
 - Cost by size (`docs/study-results/2026-12-07-cost-by-trade-size.md`): bench rule 2.22% HK
   and 2.31% US at HK$10,000; Futu 0.52% and 0.31%; Futu at HK$50,000 0.28% and 0.06%.
 - News is thin and slow: about 780 stock-sessions a year with news since 2016, mostly from
