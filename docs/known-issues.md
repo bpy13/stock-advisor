@@ -299,6 +299,7 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **The 5 early spells of Task 1.1 (ECHO, DAY, CPAY, EG, UA) are kept if the new ticker served bars from 2016.** Alpaca may serve a renamed company's whole history under today's ticker; then the guard cannot see the early start, and the symbol counts as a member before its addition.
 - **Suspect symbols are the universe's known hole**: `data/cache/universe/report.json` gives the share of member-sessions they hold per year.
 - **The download resumes.** `status.csv` records each answer; a rerun asks only symbols that ended in an error. Delete `status.csv` and `served/` to ask everything again.
+- **Scores with a one-year lookback start late on this universe** (round 11 Task 2.1). Bars start 2016-01-04 and 30 sessions before a later addition's spell, so `past_year_winners` and `rule_zscore` score a stock only about a year after it joins: new additions are missing from those rankings in their first year.
 
 ## Deflation by tries (round 9 review, call 4)
 - **Gate 3 deflates each Sharpe ratio with that row's own sampling variance**, not the spread of Sharpe ratios across the tries (the textbook deflated Sharpe ratio uses the spread).
