@@ -275,3 +275,11 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Revenue tags changed in 2018 (round 9 Task 1.1).** Companies moved from `Revenues` or `SalesRevenueNet` to `RevenueFromContractWithCustomerExcludingAssessedTax` under the new revenue standard.
   A year-on-year change across that switch may compare two definitions of revenue, so `revenue_sue` around 2018 is noisier; left as it is.
 - **Late-filed quarters score nothing (round 9 Task 1.1).** A quarter first filed over 120 days after its end gives no surprise of its own but still serves as a later quarter's year-ago value. On the live quarters on 2026-12-07 the rule removed no score: the older rule (a quarter filed after a later quarter was public is dropped) already removed them.
+
+## S&P 500 change list (round 10 Task 1.3, 2026-12-07)
+- **Effective dates only.** Neither Wikipedia's "Historical components of the S&P 500" nor `fja05680/sp500` gives the announcement date. An index-change test needs the announcement date to be tradable (the price move comes between announcement and effective date); a later round must find announcement dates or test from the effective date only.
+- **The change table moved.** "List of S&P 500 companies" now holds only today's members; the dated changes are on "Historical components of the S&P 500". `scripts/load_index_changes.py` reads that page.
+- **2001-2006 rows are one-sided and unpaired.** They come from differences between consecutive `fja05680/sp500` member lists: no reason, no company name, and an addition is not matched to its removal. A ticker change in those lists would show as one removal and one addition on the same date; not checked.
+- **Pre-2000 rows are sparse** (10 rows from 1976 to 1999); the list is usable from 2000 on.
+- **Tickers are today's style, not always the ticker of the time.** Symbols are normalised as the watchlist writes them (BRK.B -> BRK-B), but an old ticker may now belong to another company; match by date before joining prices.
+- **The store sits in the checkout that ran the script** (`data/` is gitignored). A worker's run fills only its worktree; run it in the main checkout for the project's own copy.
