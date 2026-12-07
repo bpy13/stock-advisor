@@ -5,7 +5,8 @@ hourly bars instead of daily opens: a story's effect may be over by the next day
 
 Rules (the plan's "Rules of this round", written before any run):
 - Stories: labelled, relevant, new, linked to a stock, not `edgar` (as round 2), published
-  before ``HOLDOUT_START``. A story with no time of day is left out.
+  before ``HOLDOUT_START``. A story with no time of day is left out, and so is one stamped
+  exactly on the hour (amended before any run: such stamps are mostly dates).
 - Entry: the open of the first hourly bar of the stock's own session (US: the store's Alpaca
   bars; Hong Kong: Futu) that opens at least 15 minutes after the story. A story more than
   ``MAX_WAIT`` before its entry bar (a gap in the stock's bars) is left out.
@@ -102,9 +103,19 @@ def load_stories(conn: sqlite3.Connection) -> pd.DataFrame:
                                     "source", "severity", "event_type", "tone"])
     df["market"] = df["symbol"].map(quality.market_of)
     df["time"] = pd.to_datetime(df["published_at"], utc=True, format="ISO8601")
-    df["timed"] = df["time_precision"] != "day"
+    df["timed"] = has_time_of_day(df["time_precision"], df["time"])
     df["tone"] = df["tone"].astype(float)
     return df[df["market"].isin(MARKETS)].drop(columns=["published_at", "time_precision"])
+
+
+def has_time_of_day(precision: pd.Series, times: pd.Series) -> np.ndarray:
+    """A story has a time of day unless its precision is `day` or it is stamped exactly on the
+    hour (minute and second zero). Round 6 amended rule: most such stamps are dates (62% of
+    timed New York Times stories sit at 05:00 UTC, midnight in New York), and a stamp earlier
+    than the true publication would let a test buy before the story existed."""
+    t = pd.DatetimeIndex(times)
+    on_hour = (t.minute == 0) & (t.second == 0)
+    return (precision.to_numpy() != "day") & ~np.asarray(on_hour)
 
 
 def build_panel(symbols: List[str], market: str, reader=price_store.read_bars) -> pd.DataFrame:
@@ -176,11 +187,14 @@ def exit_rows(index: pd.DatetimeIndex, tz: str, entry: np.ndarray, horizon: str)
 
 def market_events(stories: pd.DataFrame, opens: pd.DataFrame) -> pd.DataFrame:
     """One event per stock and entry bar from timed stories with a tone: symbol, entry,
-    direction (sign of the mean tone; 0 dropped)."""
+    direction (sign of the mean tone; 0 dropped), inside (its first story fell inside the
+    stock's session)."""
     st = stories[stories["timed"].to_numpy(bool) & np.isfinite(stories["tone"].to_numpy(float))]
-    st = st[st["time"] < pd.Timestamp(HOLDOUT_START, tz="UTC")]
-    st = st.assign(entry=entry_rows(opens, st["symbol"].to_numpy(), st["time"]))
-    ev = st[st["entry"] >= 0].groupby(["symbol", "entry"], as_index=False)["tone"].mean()
+    st = st[st["time"] < pd.Timestamp(HOLDOUT_START, tz="UTC")].sort_values("time")
+    st = st.assign(entry=entry_rows(opens, st["symbol"].to_numpy(), st["time"]),
+                   inside=in_session(st))
+    ev = (st[st["entry"] >= 0].groupby(["symbol", "entry"], as_index=False)
+          .agg(tone=("tone", "mean"), inside=("inside", "first")))
     ev["direction"] = np.sign(ev["tone"])
     return ev[ev["direction"] != 0].drop(columns="tone").reset_index(drop=True)
 
@@ -194,7 +208,7 @@ def study_part(opens: pd.DataFrame, index_open: Optional[pd.Series], events: pd.
     keep = exit_ >= 0
     ev, x = events[keep], exit_[keep]
     if ev.empty:
-        return {"n": 0, "car": np.array([]), "scar": np.array([]), "r": 0.0}
+        return {"n": 0, "n_in": 0, "car": np.array([]), "scar": np.array([]), "r": 0.0}
     log_o = np.log(opens.to_numpy(float))
     cols = {s: i for i, s in enumerate(opens.columns)}
     si, e = ev["symbol"].map(cols).to_numpy(int), ev["entry"].to_numpy(int)
@@ -218,7 +232,8 @@ def study_part(opens: pd.DataFrame, index_open: Optional[pd.Series], events: pd.
         width = max(int(np.median(x[ok] - e[ok])), 1)
         r = max(_mean_pair_correlation(si[ok], e[ok], width, corr, len(opens)), 0.0)
     d = ev["direction"].to_numpy(float)[ok]
-    return {"n": int(ok.sum()), "car": car[ok] * d, "scar": scar[ok] * d, "r": r}
+    return {"n": int(ok.sum()), "n_in": int(ev["inside"].to_numpy(bool)[ok].sum()),
+            "car": car[ok] * d, "scar": scar[ok] * d, "r": r}
 
 
 def _leave_one_out_mean(values: np.ndarray) -> np.ndarray:
@@ -250,6 +265,8 @@ def run(rows: List[Dict[str, str]], stories: pd.DataFrame, panels: Dict[str, tup
         line = {"ledger_id": r["id"], "signal": r["signal"], "variant": r["variant"],
                 "horizon": r["horizon"], "events": located, **combine(parts),
                 "status": "", "note": ""}
+        line["n_in"] = sum(p["n_in"] for p in parts)
+        line["n_out"] = line["n"] - line["n_in"]
         if line["n"] < MIN_EVENTS:
             line.update(status="failed", note=f"too few events ({line['n']} of {located})")
         out.append(line)
@@ -363,12 +380,14 @@ def write_result(table: pd.DataFrame, out_dir: Path, header: List[str]) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     table.to_csv(out_dir / "results.csv", index=False)
     lines = ["# Hourly news event study, round 6 (Task 1.3)", "", *header, "",
-             "| Ledger | Signal | Horizon | Events | Tested | Mean abnormal return | t (BMP) | r | "
+             "| Ledger | Signal | Horizon | Events | Tested | Tested, story in session | "
+             "Tested, story outside | Mean abnormal return | t (BMP) | r | "
              "Corrected t | p (one-sided) | BY | Status |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in table.itertuples(index=False):
         status = r.status + (f" ({r.note})" if r.note else "")
         lines.append(f"| {r.ledger_id} | {r.signal} | {r.horizon} | {r.events} | {r.n} | "
+                     f"{r.n_in} | {r.n_out} | "
                      f"{r.mean_car:.5f} | {r.t_bmp:.2f} | {r.r:.3f} | {r.t_kp:.2f} | {r.p:.4f} | "
                      f"{'yes' if r.by_pass else ''} | {status} |")
     path = out_dir / "result.md"
@@ -411,7 +430,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         f"Hourly bars (US: Alpaca, Hong Kong: Futu) before {HOLDOUT_START} only (hold-out "
         "closed). Entry: the first bar of the stock's session opening at least 15 minutes after "
         "the story; 1h exits at the next bar's open, 1d at the open one session later at the same "
-        "time. Stories with no time of day are left out.",
+        "time. Stories with no time of day, or stamped exactly on the hour (a date stamp), are "
+        "left out. An event counts as in session when its first story fell inside the stock's "
+        "regular hours.",
         f"Abnormal return: the stock's minus its market's over the same span ({bench}). One "
         "event per stock and entry bar, direction by the sign of the stories' mean tone; "
         f"one-sided, Kolari-Pynnönen corrected; Benjamini-Yekutieli at {GATE_FALSE_FINDS:.0%} "

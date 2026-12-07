@@ -72,6 +72,33 @@ def test_story_with_no_time_of_day_is_left_out():
     assert len(ev) == 1 and opens.index[ev["entry"].iloc[0]] == _ny("2023-03-07 12:00")
 
 
+def test_story_stamped_exactly_on_the_hour_has_no_time_of_day():
+    # Round 6 amended rule: 00:00:00 or 05:00:00 UTC is a date stamp, not a publication time.
+    times = pd.Series(pd.to_datetime(["2023-03-07T05:00:00Z", "2023-03-07T05:00:01Z",
+                                      "2023-03-07T14:37:00Z", "2023-03-07T15:00:00Z",
+                                      "2023-03-07T09:12:00Z"], utc=True))
+    precision = pd.Series(["second", "second", "minute", "minute", "day"])
+    assert list(nh.has_time_of_day(precision, times)) == [False, True, True, False, False]
+
+
+def test_event_is_in_session_when_its_first_story_is():
+    opens = _panel(_grid("2023-03-06", "2023-03-10"), ["AAA"])
+    # 08:30 (before the 09:30 open) enters at 09:00, 10:50 (inside) at 12:00; 16:30 and 08:00
+    # next day (both outside) share the 09:00 bar; 09:40 (inside) enters at 10:00.
+    st = _stories([_ny("2023-03-07 08:30"), _ny("2023-03-07 10:50"),
+                   _ny("2023-03-08 16:30"), _ny("2023-03-09 08:00"), _ny("2023-03-09 09:40")])
+    ev = nh.market_events(st, opens).sort_values("entry")
+    assert list(ev["inside"]) == [False, True, False, True]
+
+
+def test_run_splits_events_tested_inside_and_outside_the_session():
+    st, panels = _planted(150, "2022-06-01", 0.01)
+    st.loc[st.index[:40], "time"] = st["time"].iloc[:40] - pd.Timedelta(hours=3)  # 07:50
+    out = nh.run(_rows("1h"), st, panels)
+    assert out["n_in"].iloc[0] + out["n_out"].iloc[0] == out["n"].iloc[0]
+    assert out["n_out"].iloc[0] == 40
+
+
 def test_stories_on_one_entry_bar_are_one_event_directed_by_mean_tone():
     opens = _panel(_grid("2023-03-06", "2023-03-10"), ["AAA"])
     st = _stories([_ny("2023-03-07 10:50"), _ny("2023-03-07 10:55"), _ny("2023-03-07 13:30")])
