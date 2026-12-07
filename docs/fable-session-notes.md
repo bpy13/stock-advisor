@@ -54,7 +54,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Round 11, if the probe and the list allow: an index-change test (S&P 500 additions) and
   the weekly rankers on a US universe without survivors. Yahoo served 0 of 7 delisted names.
 - If Brian answers the overfitting card with (b) or (c): a plan task.
-- A later hourly news test: split-adjusted prices, no last-bar entry, the 7-day label rule.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
   the next index-timing plan (open-items).
 
