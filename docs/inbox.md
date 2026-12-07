@@ -44,6 +44,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) count each signal version once, whatever its holding period: 100 today. Or (b) keep counting families: 15. Or (c) count each signal once, whatever its versions: 21. Or (d) count every test: 211.
 - Checked: the scores under each count and the 12-of-22 measurement (the bench's own code, older data only). Inferred: the 30 to 120 range for the whole ledger, since tests that failed the first statistical gate left no returns to compare.
 - In use since 2026-12-07 (stock lead): option (a), from round 10 on (`docs/plans/2026-12-07-round-10.md`, Task 1.1). The card stays open; Brian may change it.
+- Card sent 2026-12-07 (orchestrator chat, as information: the lead's pick (a) is in use; orchestrator's verdict (a), it fits Brian's earlier "strict is fine").
 
 ## Answered
 
