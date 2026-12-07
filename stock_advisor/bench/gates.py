@@ -555,7 +555,7 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
     floor = fit.fraction if positions is None else 0.0
     band_note = "" if exit_mark is None else f", exit when out of the top {max(exit_mark, floor):.0%}"
     rows.append(GateRow(
-        3, f"deflated Sharpe, buy-only ({group}{band_note}, {n_obs} periods, {n_tries} tries, "
+        3, f"deflated Sharpe, buy-only ({group}{band_note}, {n_obs} periods, {n_tries} tries (distinct signal and variant pairs), "
            f"round trip {cost_note}, {cost_label(cost)})",
         f"{_fmt(dsr)} (Sharpe {_fmt(sr, 3)}/period{yearly})", f">= {GATE_DEFLATED_SHARPE}",
         dsr >= GATE_DEFLATED_SHARPE))

@@ -275,3 +275,7 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Revenue tags changed in 2018 (round 9 Task 1.1).** Companies moved from `Revenues` or `SalesRevenueNet` to `RevenueFromContractWithCustomerExcludingAssessedTax` under the new revenue standard.
   A year-on-year change across that switch may compare two definitions of revenue, so `revenue_sue` around 2018 is noisier; left as it is.
 - **Late-filed quarters score nothing (round 9 Task 1.1).** A quarter first filed over 120 days after its end gives no surprise of its own but still serves as a later quarter's year-ago value. On the live quarters on 2026-12-07 the rule removed no score: the older rule (a quarter filed after a later quarter was public is dropped) already removed them.
+
+## Count of tries in the money gate (round 10 Task 1.1, 2026-12-07)
+- **Gate 3 now deflates by distinct signal and variant pairs** (`ledger.count_tries()`, 100 on 2026-12-07; one pair at several horizons counts once). This is the stock lead's working default while Brian's inbox card "How many earlier tests should the money test count against a new signal?" is open; his answer may change it.
+- **Rows judged before round 10 used 15 tries (signal families).** That count stays as `ledger.count_families()`, which `scripts/study_gate3_by_broker.py` keeps using so its report reproduces; L0245 and L0249 carry dated notes on what the new count gives.
