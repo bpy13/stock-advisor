@@ -232,3 +232,31 @@ def test_write_result(inp, ledger_path, tmp_path, monkeypatch):
     text = path.read_text(encoding="utf-8")
     assert "| add_post | 20d |" in text and ie.NO_BARS_AFTER in text
     assert (tmp_path / "out" / "results.csv").exists()
+
+
+def test_removal_whose_ticker_returns_later_counts_as_no_bars_after(world):
+    """A bought-out name whose ticker trades again later is not a missing-bar case."""
+    bars, served, spells, symbols, changes = world
+    df = served["DEL1"]
+    reused = df[(df.index < "2020-03-02") | (df.index >= "2020-04-15")]  # back after 30 sessions
+    gone = (bars["symbol"] == "DEL1") & (bars["date"] >= "2020-03-02") & (bars["date"] < "2020-04-15")
+    out = ie.study(ie.prepare(bars[~gone], dict(served, DEL1=reused), spells, symbols, changes),
+                   "del_post", "5d")
+    assert _row(out, "DEL1")["outcome"] == ie.NO_BARS_AFTER
+
+
+def test_false_find_cap_counts_rows_under_the_event_floor(inp, ledger_path, tmp_path,
+                                                         monkeypatch):
+    ie.plan(ledger_path, transactions_path=tmp_path / "none.csv")
+    seen = []
+
+    def record(p, q):
+        seen.append(len(p))
+        return np.zeros(len(p), dtype=bool)
+
+    monkeypatch.setattr(ie, "benjamini_yekutieli", record)
+    monkeypatch.setattr(ie, "MIN_EVENTS", 1000)  # every row falls under the event floor
+    table = ie.run(inp, ie.ledger_rows(ledger_path))
+    # Rows under the floor still enter the cap; before the fix it never ran here.
+    assert seen == [int(table["p"].notna().sum())] and seen[0] >= 2
+    assert (table["status"] == "failed").all()

@@ -156,3 +156,4 @@ def test_in_sample_rebuild_reads_no_bar_from_the_cut_and_asks_nothing(tmp_path):
     assert pd.read_parquet(store / "bars.parquet")["date"].max() < pd.Timestamp("2019-06-03")
     report = json.loads((store / "report.json").read_text(encoding="utf-8"))
     assert report["until"] == "2019-06-03" and report["this_run"] == "no download"
+    assert report["data_end"] < "2019-06-03"  # the last session read, not the last stored bar

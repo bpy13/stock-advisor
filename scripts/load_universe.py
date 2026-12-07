@@ -71,7 +71,7 @@ def main(argv=None) -> int:
         "run_on": date.today().isoformat(), "symbols_asked": len(symbols), "this_run": counts,
         "until": args.until,
         "outcomes": status.drop_duplicates("symbol", keep="last")["outcome"].value_counts().to_dict(),
-        "data_end": str(end.date()), "kept_symbols": int((~rows["suspect"]).sum()),
+        "data_end": str(sessions[-1].date()), "kept_symbols": int((~rows["suspect"]).sum()),
         "kept_bars": len(kept), "suspect": int(rows["suspect"].sum()),
         "suspect_reasons": rows.loc[rows["suspect"], "reason"]
         .str.replace(r"gap of \d+ sessions", "gap over 30 sessions", regex=True).value_counts().to_dict(),

@@ -234,7 +234,8 @@ def study(inp: Inputs, variant: str, horizon: str, first: str = FIRST, last: str
         if e + h >= n:
             row["outcome"] = HOLDOUT
             continue
-        if variant == "del_post" and not np.isfinite(op[e:, j]).any():
+        # Only the horizon counts: a later company reusing the ticker must not look like trading.
+        if variant == "del_post" and not np.isfinite(op[e:e + h + 1, j]).any():
             row["outcome"] = NO_BARS_AFTER
             continue
         if not np.isfinite(op[e:e + h + 1, j]).all():
@@ -312,11 +313,14 @@ def run(inp: Inputs, rows: List[Dict[str, str]], first: str = FIRST, last: str =
             line.update(status="failed", note=f"too few events ({line['n']} tested)")
         out.append(line)
     table = pd.DataFrame(out)
-    tested = (table["status"] == "") & table["p"].notna()
+    # The false-find cap counts every row with a test, floor or not (plan: "across the job's
+    # four rows"); a row under the event floor still fails on the floor.
+    has_p = table["p"].notna()
+    tested = (table["status"] == "") & has_p
     table["by_pass"] = False
-    if tested.any():
-        table.loc[tested, "by_pass"] = benjamini_yekutieli(table.loc[tested, "p"].to_numpy(),
-                                                           GATE_FALSE_FINDS)
+    if has_p.any():
+        table.loc[has_p, "by_pass"] = benjamini_yekutieli(table.loc[has_p, "p"].to_numpy(),
+                                                          GATE_FALSE_FINDS)
     cleared = tested & table["by_pass"] & (table["t_kp"] >= GATE_T_STAT)
     table.loc[cleared, "status"] = "cleared gate 2"
     table.loc[cleared, "note"] = CLEARED
