@@ -18,11 +18,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Brian, 2026-12-07: Futu fees may be used.** His exact words are in
   `C:\Users\brian\.stock-lead\private-notes.md`; a tracked file says only that, with
   generic trade sizes. Nothing private in this repo, commit messages included.
-- **Round 9 done.** Rerun: rows still fail gate 2. Tries study: about 12 independent tries
-  among 22 gate-3 rows; ledger-wide 30 to 120.
-- **Round 10: review left.** Gate 3 counts distinct signal and variant pairs (100; inbox
-  card open). Probe: Alpaca served 30 of 30 removed US names (28 to removal; SNDK and STI
-  are reused tickers), Yahoo 13. S&P 500 change list stored: 188 additions 2016 to Nov 2024.
+- **Rounds 9, 10 done.** Gate 3 counts distinct signal and variant pairs (100; card open;
+  the study measured about 12 independent tries among 22 rows, 30 to 120 ledger-wide).
 - **Round 11: review left.** Built: S&P 500 members on each date from 2016 (688 symbols);
   Alpaca bars under `data/cache/universe/` (710 kept, 17 suspect, 97% to 99% coverage).
   Fact sheet: survivors flattered the dashboard rule (gap t 2.3 to 4.7); no ranker ranks
@@ -31,7 +28,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   Draft in my scratchpad (`2026-12-07-round-12.md`): fix five early spells; an event study
   of S&P 500 additions and removals after the effective date, 5 and 20 sessions, 4 rows,
   stopping at gate 2.
-- **Rounds 1 to 8 are done.** Ledger (counted by me 18:30):
+- Ledger (counted by me 18:30):
   251 rows, 0 passed, 211 failed, 40 skipped.
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
   tries (a, sent to the Orchestrator 19:00). Not mine: watcher restart (R9), live record (R14), Futu OpenD.
