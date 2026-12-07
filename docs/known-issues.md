@@ -311,6 +311,10 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Most removals cannot be tested after the effective date** (round 12 Task 1.2 count): 79 of 189 removals from 2016-01-04 to 2024-11-29 have no bars after removal (bought out or delisted), 11 are suspect; 86 are left for the 5-day row, under the 100-event floor.
 - **The stored universe is the in-sample one** (round 12 Task 1.1): it was rebuilt with `load_universe.py --no-download --until 2024-12-01`, so no bar from 2024-12-01 on is in `bars.parquet`, and the suspect flag and gap check read none (`report.json` records `until`). A hold-out test must rebuild it without `--until`. A plain run without `--no-download` asks Alpaca for every symbol not yet answered (WRK and the other old tickers among them).
 
+## Honest-label tests (round 13 Task 1.2, 2026-12-07)
+- **`tests/test_honest_labels.py` holds 11 strict expected failures**, one per audit row that sounds proven but is not. A wording fix makes its test pass, and strict mode then fails it: remove that test's `xfail_row` mark in the same commit. Run with `--runxfail` to see why each still fails.
+- One dashboard render (AppTest) takes about 70 s; the six dashboard tests share it.
+
 ## Deflation by tries (round 9 review, call 4)
 - **Gate 3 deflates each Sharpe ratio with that row's own sampling variance**, not the spread of Sharpe ratios across the tries (the textbook deflated Sharpe ratio uses the spread).
 - How far this moves a score is not measured; the stock lead left it as a standing caveat (round 11 plan, Decisions).
