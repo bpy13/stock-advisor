@@ -31,18 +31,14 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Ledger (counted by me 06:00):** 217 rows, 0 passed, 177 failed, 40 skipped.
 - **Still waiting on data:** 1-hour news (Futu OpenD; Brian logs in 8 Dec), index changes.
 - **Open with Brian (inbox, both mine, both with my default in use):**
-  1. "How should the test bench check that a signal was not picked by luck among its
-     versions?" (default: best variant against three noise variants, 5% mark kept). Sent to
-     the Orchestrator 04:08.
-  2. "Which broker's fees and which trade size should the signal tests assume?" (default:
-     keep the strict setting). Written 06:20. I first decided against a card, then changed:
-     the setting was my default, the account is Brian's choice (milestone 4), and it decides
-     whether anything can pass.
+  1. The overfitting check (default a: best variant against three noise variants, 5% kept).
+  2. Broker fees and trade size (default a: keep the strict setting; the account is
+     Brian's choice, milestone 4, and it decides whether anything can pass).
   Not mine but open: watcher restart (R9), live record start (R14), Futu OpenD.
 - **Weekly report** due Sunday 13 Dec, `docs/reports/2026-12-13.md`.
 
 ## For the weekly report (13 Dec)
-- Three rounds: 217 tests, 0 passed; nothing changed in the main module; cost about US$0.001.
+- Rounds 1 to 4: 217 tests, 0 passed; nothing changed in the main module; cost about US$0.001.
 - Ranking is not the problem, cost is: 12 tests passed the ranking gate; none passes money
   after costs at the bench setting (2.22% a round trip in Hong Kong at HK$10,000, the dearer
   broker). At Futu with HK$50,000 two weekly signals would (1-week reversal, `peer_lag`).
