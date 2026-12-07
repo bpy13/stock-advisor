@@ -253,3 +253,7 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 ## Period floor of round 5 (Task 2.1a, 2026-12-07)
 - The gates' own minimum is 12 non-overlapping periods (`gates.MIN_PERIODS`); round 5's floor of 60 lives in `scripts/bench_round.py --min-periods 60` (`bench_round_job.ps1 -MinPeriods 60`). A row under it is `failed` at gate 2, "too few periods", gets no t-stat and stays out of the false-find cap. On the 2026-12-07 table, insider buying at 60 sessions has 37 periods (US Form 4 data from 2006); every other round 5 row has 100 or more.
 - Rebuilding `data/bench/table_1d.parquet` (`python -m stock_advisor.bench.table --interval 1d`) takes about 1 minute; loading it in `bench_round.py` (with `signals.stock_table`) takes about 4 minutes before the first log line.
+
+## Hourly news study (round 6 Task 1.3, 2026-12-07)
+- **Most NYT story times are not real times of day**: of 20,082 NYT stories marked with a time (three news kinds, before 2024-12-01), 65% sit exactly on the hour and 62% at 05:00 UTC, midnight in New York. The store marks them `exact`. In the hourly study (`bench/news_hourly.py`) they enter at that morning's first bar, the same open a daily test uses. `news_hourly plan --dry` prints the share per source.
+- The store holds no hourly bars of ^HSI or ^GSPC (Yahoo's 60m history starts late 2024), so the hourly study's benchmark is the mean of the market's other stocks.
