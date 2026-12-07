@@ -169,3 +169,61 @@ def test_twenty_day_horizon_and_overnight_columns():
     assert np.isnan(out[["ret_overnight", "ret_intraday"]].iloc[40]).all()  # open of 0
     assert gates.horizon_steps("20d") == 20
     assert signals.forward_column("20d") in out.columns
+
+
+def test_sixty_day_horizon_is_exact_on_a_known_path():
+    from stock_advisor.bench import gates, signals
+    idx = pd.bdate_range("2024-01-01", periods=100)
+    opens = pd.Series(np.arange(1.0, 101.0), index=idx)  # open on session i is i + 1
+    b = pd.DataFrame({"open": opens, "high": opens + 1, "low": opens - 1, "close": opens + 0.5,
+                      "volume": 1.0}, index=idx)
+    out = t.price_columns(b)
+    assert out["fwd_60d"].iloc[5] == 67.0 / 7.0 - 1  # entry at session 6's open, exit at session 66's
+    assert out["fwd_60d"].iloc[38] == 100.0 / 40.0 - 1  # the last row with a full 60 sessions
+    assert out["fwd_60d"].iloc[39:].isna().all()
+    assert gates.horizon_steps("60d") == 60
+    assert signals.forward_column("60d") in out.columns
+
+
+def _long_table(n=320, seed=4):
+    """Long daily table: index ^GSPC, stock A (2x the index plus noise), short stock B (199)."""
+    rng = np.random.default_rng(seed)
+    idx = pd.bdate_range("2020-01-01", periods=n)
+    r_index = rng.normal(0, 0.01, n)
+    r_a = 2.0 * r_index + rng.normal(0, 0.002, n)
+    frames = []
+    for symbol, r, rows in (("^GSPC", r_index, idx), ("A", r_a, idx), ("B", r_a[:199], idx[:199])):
+        close = pd.Series(100 * np.exp(np.cumsum(r)), index=rows)
+        bars = pd.DataFrame({"open": close, "high": close, "low": close, "close": close,
+                             "volume": 1.0})
+        frame = t.price_columns(bars)
+        frame.insert(0, "market", "US")
+        frame.insert(0, "symbol", symbol)
+        frame.index.name = "date"
+        frames.append(frame.reset_index())
+    return t.add_beta(pd.concat(frames, ignore_index=True))
+
+
+def test_risk_columns_use_only_the_past_and_need_200_sessions():
+    table = _long_table()
+    a = table[table["symbol"] == "A"].reset_index(drop=True)
+    # Volatility and the one-year high read the last 250 sessions up to the row's own close.
+    assert np.isclose(a["vol_250d"].iloc[300], a["ret_1d"].iloc[51:301].std())
+    assert np.isclose(a["high_250d"].iloc[300], a["close"].iloc[300] / a["close"].iloc[51:301].max())
+    assert a["vol_250d"].iloc[:200].isna().all() and a["vol_250d"].iloc[200:].notna().all()
+    assert a["high_250d"].iloc[:199].isna().all() and a["high_250d"].iloc[199:].notna().all()
+    # Beta: about 2, from the joint window of the stock and its market's index.
+    assert a["beta_250d"].iloc[:200].isna().all()
+    assert abs(a["beta_250d"].iloc[-1] - 2.0) < 0.05
+    # Changing later prices leaves earlier values alone.
+    later = table.copy()
+    mask = (later["symbol"] == "A") & (later["date"] > a["date"].iloc[250])
+    later.loc[mask, "ret_1d"] = 0.5
+    again = t.add_beta(later)
+    assert np.allclose(again.loc[(again["symbol"] == "A") & ~mask, "beta_250d"].to_numpy(),
+                       table.loc[(table["symbol"] == "A") & ~mask, "beta_250d"].to_numpy(),
+                       equal_nan=True)
+    # A stock with under 200 sessions gets no input at all; the index gets no beta.
+    b = table[table["symbol"] == "B"]
+    assert b[["vol_250d", "high_250d", "beta_250d"]].isna().all().all()
+    assert table.loc[table["symbol"] == "^GSPC", "beta_250d"].isna().all()
