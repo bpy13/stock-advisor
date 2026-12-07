@@ -1,0 +1,10 @@
+{"cik": 1, "entityName": "Sample Restating Co", "facts": {"us-gaap": {
+  "EarningsPerShareDiluted": {"units": {"USD/shares": [
+    {"start": "2023-01-01", "end": "2023-03-31", "val": 1.10, "accn": "0001-23-000002", "fy": 2023, "fp": "Q1", "form": "10-Q", "filed": "2023-05-04"},
+    {"start": "2023-01-01", "end": "2023-03-31", "val": 1.05, "accn": "0001-24-000002", "fy": 2024, "fp": "Q1", "form": "10-Q", "filed": "2024-05-02"}
+  ]}},
+  "Revenues": {"units": {"USD": [
+    {"start": "2023-01-01", "end": "2023-03-31", "val": 1000, "accn": "0001-24-000002", "fy": 2024, "fp": "Q1", "form": "10-Q", "filed": "2024-05-02"},
+    {"start": "2023-01-01", "end": "2023-03-31", "val": 990, "accn": "0001-23-000002", "fy": 2023, "fp": "Q1", "form": "10-Q", "filed": "2023-05-04"}
+  ]}}
+}}}

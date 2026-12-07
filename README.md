@@ -389,6 +389,7 @@ app.py                  Streamlit interactive app (report + Portfolio tab + News
 scripts/
   backfill_news.py       resumable news history backfill (+ --status)
   link_history.py, label_history.py, load_insider.py   one-time history jobs: links, Haiku labels (batch), Form 4
+  load_fundamentals.py   SEC quarterly diluted EPS and revenue, dated by first filing -> data/cache/fundamentals/
   record_minutes.py      daily 1m and 60m price recorder
   register_*_task.ps1    register the timed tasks; run_watcher.ps1 / run_dashboard.ps1 are the wrappers service.json runs
 docs/                    architecture.md, known-issues.md, decisions.md, open-items.md, plans/
