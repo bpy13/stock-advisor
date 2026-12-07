@@ -5,7 +5,16 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ---
 
-## State (last wake 2026-12-07 06:20 Hong Kong time)
+## State (last wake 2026-12-07, round 5 planned)
+- **Brian, 2026-12-07 (relayed by the Orchestrator): "stock lead should never stop for my
+  answer".** So: an open card never holds a round. My pick is the working default, the card
+  says so and stays open. Still his: trades, spending, publishing, the live record.
+  `docs/decisions.md` is the orchestrator's to write; I asked it to record the words.
+- **Round 5 is live** (`docs/plans/2026-12-07-round-5.md`, 7 tasks): the overfitting check on
+  the best variant against three noise variants (card 1, option a); break-even cost in every
+  gate 3 report (card 2, option a, strict cost kept); 12 slow rows at 20 and 60 sessions
+  (`low_risk`, `near_high`, winners at 60, insider buying). No long-term reversal: today's
+  watchlist holds only survivors.
 - **Waiter:** `repo\.claude\orchestrator\wait-event.ps1 -RuntimeDir C:\Users\brian\.stock-lead
   -Project stock -WakeAt "2026-12-13 19:00"` (requests Task R27; `scripts/lead_wait.ps1` is not
   used). It wakes on every worker event of this project (often twice for one task: the event
@@ -18,13 +27,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   held stocks with no filing for `filing_8k` (99.4% of slots). Fixed (a `Signal.event` flag)
   and L0035 rerun, no new try: it still fails gate 3, Sharpe -1.96 a year after costs
   (deflated 0.000; first run 0.30, the wrong basket). Checked by me in the ledger; report
-  `docs/study-results/2026-12-07-round-4-filing-rerun.md`. **No plan is open now.**
+  `docs/study-results/2026-12-07-round-4-filing-rerun.md`.
 - **Ledger (counted by me 06:00):** 217 rows, 0 passed, 177 failed, 40 skipped.
-- **No round of new signals now.** The candidates wait on Brian or on data: the cost setting (card below),
-  1-hour news (needs Futu OpenD; Brian logs in 8 Dec), index changes (no dated list, removed
-  members missing). A lower-turnover rule for the strong rankers I expect to fail at the bench
-  cost (reversal earns 0.5% a week before costs and would still pay about 1%), so no try.
-- **Open with Brian (inbox, both mine):**
+- **Still waiting on data:** 1-hour news (Futu OpenD; Brian logs in 8 Dec), index changes.
+- **Open with Brian (inbox, both mine, both with my default in use):**
   1. "How should the test bench check that a signal was not picked by luck among its
      versions?" (default: best variant against three noise variants, 5% mark kept). Sent to
      the Orchestrator 04:08.
@@ -48,7 +54,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ## Owed by me
 - Weekly report: say that round 1's one "positive after costs" number was a bench bug.
-- When Brian answers card 1: a plan task to change the check.
+- Weekly report: say both cards run on my defaults since 7 Dec, and what each default is.
+- If Brian answers card 1 with (b) or (c): a plan task; rejudge rows that passed under (a).
 - When Brian answers card 2 with Futu: a round plan that reruns gate 3 for the rows that
   cleared gate 2, as counted new tries, with the hold-out rule as before.
 - When Hong Kong hourly bars are fresh: a round for per-stock news at 1 hour. First build

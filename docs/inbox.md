@@ -34,6 +34,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Why it matters: as it stands, a real signal with two good versions would almost always fail here, and a signal registered with one version skips the check. Nothing is blocked today: no signal has got this far yet (it is the fourth of five gates). Round 2 records a signal that fails only this check as such and keeps its unseen two years closed, so your answer can still be applied to it.
 - Options: **Default:** (a) keep the 5% mark, but run the check on the signal's best version against three versions of pure noise; the old number is still reported, without a pass mark. Or (b) keep the check as it is; signals with several good versions will fail it. Or (c) report the number only, with no pass mark; the other four gates and the rest of gate 4 decide.
 - Checked: the 100-run table above (made-up data, the bench's own code). Inferred: that pure noise fails option (a) about as often as equally good versions fail today (the same symmetry; not run as its own case).
+- In use since 2026-12-07 (stock lead): option (a) is the working default from round 5 on (`docs/plans/2026-12-07-round-5.md`, Task 1.1), after Brian's "stock lead should never stop for my answer". The card stays open; Brian may change it.
 
 **Which broker's fees and which trade size should the signal tests assume?** (stock lead, round 3 Task 2.2, 2026-12-07)
 - What it is: every signal test subtracts the cost of buying and selling. Today the tests assume the dearer of your two brokers' fee tables on the smallest trade you allow, HK$10,000. That is the strictest setting, and it was my default, not your choice. Three rounds now show that this cost, not the signals' ranking power, is what stops every signal that gets that far.
@@ -41,6 +42,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Why it matters: with today's setting, a signal must earn back about 2.2% on every round trip, so only slow signals with a large edge can ever pass; none has. With Futu and HK$50,000, two weekly signals would go on to the last two gates (they may still fail there). Both trade often: one replaces about 88% of its stocks each week, which goes against your "we don't plan to frequently trade due to trade cost". Nothing changes in what the tool shows you either way until a signal passes all five gates.
 - Options: **Default:** (a) keep today's strict setting; the report states for each signal what it would need. Or (b) test with Futu's fees at HK$10,000 a trade. Or (c) test with Futu's fees at HK$50,000 a trade; this means you would place new trades through Futu at about that size. Or (d) give another broker and size.
 - Checked: the fee figures (from the tool's fee tables) and the 12-test table. Inferred: nothing. Not checked: whether the fee tables still match the brokers' current price lists.
+- In use since 2026-12-07 (stock lead): option (a), the strict setting, stays the working default; from round 5 on each report also states the cost at which the signal would break even. The card stays open; Brian may change it.
 
 ## Answered
 
