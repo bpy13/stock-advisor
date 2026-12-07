@@ -30,8 +30,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 14 done (8 Dec):** the audit's wording changes are on main, words only (review:
   no value, rule or alert condition changed). The dashboard and watcher show them only
   after a restart: the Orchestrator asked Brian; never restart them myself.
-- **Round 15 is live (8 Dec 01:15)**, `docs/plans/2026-12-08-round-15.md`, 1 task: the news
-  backtest table's `proven` column and the Report tab's method sentence. No plan after it.
+- **Round 15 done (8 Dec 01:25):** the news backtest column reads "passed news backtest";
+  the method sentence follows `proven.py`. **No plan is open.** Next: the weekly report.
 - Ledger (counted by me 18:30):
   255 rows, 0 passed, 215 failed, 40 skipped (21:40).
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
