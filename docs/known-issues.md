@@ -255,7 +255,7 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - Rebuilding `data/bench/table_1d.parquet` (`python -m stock_advisor.bench.table --interval 1d`) takes about 1 minute; loading it in `bench_round.py` (with `signals.stock_table`) takes about 4 minutes before the first log line.
 
 ## Hourly news study (round 6 Task 1.3, 2026-12-07)
-- **Most NYT story times are not real times of day**: of 20,082 NYT stories marked with a time (three news kinds, before 2024-12-01), 65% sit exactly on the hour and 62% at 05:00 UTC, midnight in New York. The store marks them `exact`. In the hourly study (`bench/news_hourly.py`) they enter at that morning's first bar, the same open a daily test uses. `news_hourly plan --dry` prints the share per source.
+- **Most NYT story times are not real times of day**: of 20,082 NYT stories marked with a time (three news kinds, before 2024-12-01), 65% sit exactly on the hour and 62% at 05:00 UTC, midnight in New York. The store marks them `exact`. Since round 6 Task 2.1a the hourly study (`bench/news_hourly.py`) leaves out every story stamped exactly on the hour. Nearly all such NYT stamps are 1990 to 2008 archive stories, before the hourly bars start, so the rule removed almost no events. `news_hourly plan --dry` prints the share per source.
 - The store holds no hourly bars of ^HSI or ^GSPC (Yahoo's 60m history starts late 2024), so the hourly study's benchmark is the mean of the market's other stocks.
 
 ## Editing files by script (2026-12-07)
