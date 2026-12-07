@@ -465,3 +465,12 @@ def test_round_5_slow_signals_score_stocks_only():
             sign = -1.0 if name == "low_risk" else 1.0
             expected = sign * t.loc[~is_index, variant]
             assert np.allclose(score[~is_index], expected, equal_nan=True)
+
+
+def test_results_surprise_scores_its_table_columns():
+    t = synthetic_table(n_symbols=6, start="2020-01-01", end="2020-06-30", seed=5)
+    t = t.assign(eps_sue=np.arange(len(t), dtype=float), revenue_sue=-np.arange(len(t), dtype=float))
+    signal = REGISTRY["results_surprise"]
+    assert signal.family == "results" and set(signal.variants) == {"eps_sue", "revenue_sue"}
+    for variant, fn in signal.variants.items():
+        assert np.allclose(fn(t, "20d"), t[variant])

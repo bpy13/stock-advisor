@@ -719,3 +719,19 @@ register(Signal(
     variants={v: _peer_lag(10) for v in BAND_EXITS}, exits=dict(BAND_EXITS),
     reason=BANDED_REASON,
 ))
+
+
+# --- Round 7 (plan 2026-12-07 round 7, Task 1.2) ---------------------------------------------
+# The latest quarter's year-on-year change over its own past spread (`table.surprise_columns`),
+# held from the session after the SEC filing for 90 days. US stocks only.
+
+register(Signal(
+    name="results_surprise", family="results",
+    variants={"eps_sue": _stock_column("eps_sue"), "revenue_sue": _stock_column("revenue_sue")},
+    reason="stocks that beat their own year-ago quarter by a wide margin tend to keep drifting up "
+           "for weeks (drift after results; the milestone's backlog); the signal changes once a "
+           "quarter, so it trades rarely; published sources: Bernard and Thomas 1989, "
+           "'Post-earnings-announcement drift: delayed price response or risk premium?', Journal "
+           "of Accounting Research 27 (Supplement); Jegadeesh and Livnat 2006, 'Revenue surprises "
+           "and stock returns', Journal of Accounting and Economics 41(1-2)",
+))

@@ -230,3 +230,79 @@ def test_risk_columns_use_only_the_past_and_need_200_sessions():
     b = table[table["symbol"] == "B"]
     assert b[["vol_250d", "high_250d", "beta_250d"]].isna().all().all()
     assert table.loc[table["symbol"] == "^GSPC", "beta_250d"].isna().all()
+
+
+# --- Results surprise (round 7 Task 1.2) -------------------------------------------------------
+
+def _quarters(n=12, symbol="AAA", eps=None):
+    """`n` quarters ending each quarter end from 2021, filed 30 days after the end."""
+    ends = pd.date_range("2021-03-31", periods=n, freq="QE")
+    eps = np.arange(1.0, n + 1) ** 1.5 if eps is None else np.asarray(eps, float)
+    return pd.DataFrame({"symbol": symbol, "period_start": ends - pd.Timedelta(days=89),
+                         "period_end": ends, "eps_diluted": eps, "eps_filed": ends + pd.Timedelta(days=30),
+                         "eps_derived": False, "revenue": eps * 100, "revenue_filed": ends + pd.Timedelta(days=30),
+                         "revenue_derived": False})
+
+
+def _expected_sue(eps, i):
+    change = np.array([eps[k] - eps[k - 4] if k >= 4 else np.nan for k in range(len(eps))])
+    past = change[max(0, i - 8):i]
+    past = past[~np.isnan(past)]
+    return change[i] / past.std(ddof=1) if len(past) >= 6 else np.nan
+
+
+def test_surprise_is_nan_on_the_filing_day_and_set_on_the_next_session():
+    q = _quarters()
+    # Quarter 12 is filed 15 days after its end (Monday 2024-01-15), while quarter 11's value
+    # (filed 2023-10-30) is still within its 90 days.
+    q.loc[11, "eps_filed"] = q.loc[11, "period_end"] + pd.Timedelta(days=15)
+    eps = q["eps_diluted"].to_numpy()
+    sessions = pd.bdate_range("2021-01-01", "2024-12-31")
+    out = t.surprise_columns(sessions, q)
+    filed = q["eps_filed"].iloc[10]  # quarter 11 has 6 past changes (quarters 5 to 10)
+    nxt = sessions[sessions > filed][0]
+    assert np.isclose(out.loc[nxt, "eps_sue"], _expected_sue(eps, 10))
+    assert np.isclose(out.loc[nxt, "revenue_sue"], _expected_sue(eps, 10))  # same shape x100
+    if filed in sessions:
+        assert np.isnan(out.loc[filed, "eps_sue"])  # quarter 10 has only 5 past changes
+    # Quarter 12's value replaces it from the session after its own filing.
+    last_filed = q["eps_filed"].iloc[11]
+    assert last_filed in sessions  # on its own filing date quarter 12 is not yet public
+    assert np.isclose(out.loc[last_filed, "eps_sue"], _expected_sue(eps, 10))
+    assert not np.isclose(_expected_sue(eps, 10), _expected_sue(eps, 11))
+    assert np.isclose(out.loc[sessions[sessions > last_filed][0], "eps_sue"], _expected_sue(eps, 11))
+    # 90 calendar days after the filing it is still set; from day 91 it is NaN.
+    on_90 = sessions[sessions <= last_filed + pd.Timedelta(days=90)][-1]
+    after = sessions[sessions > last_filed + pd.Timedelta(days=90)][0]
+    assert out.loc[on_90, "eps_sue"] == out.loc[sessions[sessions > last_filed][0], "eps_sue"]
+    assert np.isnan(out.loc[after, "eps_sue"])
+
+
+def test_under_six_past_changes_gives_nan():
+    sue = t.quarter_surprise(_quarters(), "eps_diluted", "eps_filed")
+    # Quarters 5 to 10 have 0 to 5 past year-on-year changes; quarter 11 is the first with 6.
+    assert sue.iloc[:10].isna().all() and sue.iloc[10:].notna().all()
+
+
+def test_a_restated_value_never_replaces_the_first_filed_one():
+    q = _quarters()
+    restated = q.iloc[[11]].assign(eps_diluted=999.0, eps_filed=q["eps_filed"].iloc[11] + pd.Timedelta(days=60))
+    sue = t.quarter_surprise(pd.concat([restated, q]), "eps_diluted", "eps_filed")
+    assert len(sue) == 12 and np.isclose(sue.iloc[11], _expected_sue(q["eps_diluted"].to_numpy(), 11))
+
+
+def test_eps_in_the_wrong_scale_is_dropped():
+    eps = np.arange(1.0, 13) ** 1.5
+    eps[3] = 500_000.0
+    sue = t.quarter_surprise(_quarters(eps=eps), "eps_diluted", "eps_filed")
+    assert len(sue) == 11
+
+
+def test_hong_kong_stocks_and_funds_score_nan(monkeypatch):
+    monkeypatch.setattr(t, "stored_source", lambda sym, iv="1d": "yahoo")
+    monkeypatch.setattr(t.price_store, "read_bars", lambda *a, **k: _bars(n=900))
+    quarters = pd.concat([_quarters(symbol="AAA"), _quarters(symbol="0005.HK")])
+    table, _ = t.build_table([("AAA", "US"), ("0005.HK", "HK"), ("SPY", "US")], None, quarters=quarters)
+    by = table.groupby("symbol")[["eps_sue", "revenue_sue"]].count()
+    assert by.loc["AAA"].gt(0).all()
+    assert by.loc["0005.HK"].eq(0).all() and by.loc["SPY"].eq(0).all()

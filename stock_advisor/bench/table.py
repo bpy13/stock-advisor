@@ -48,6 +48,18 @@ RISK_MIN_SESSIONS = 200
 BETA_INDEX = {"HK": "^HSI", "US": "^GSPC"}
 SUM_DAYS = 20  # window of overnight_20d and intraday_20d
 RETURN_BARS = (1, 7)
+# Results surprise (round 7 Task 1.2): the year-on-year change of a quarter's value over the
+# sample std of the 8 quarters' changes before it (at least 6), public from the first session
+# after the filing date until 90 calendar days after it.
+FUNDAMENTALS_FILE = Path("cache") / "fundamentals" / "quarters.parquet"
+SUE_PAST_CHANGES = 8
+SUE_MIN_CHANGES = 6
+SUE_MAX_AGE_DAYS = 90
+YEAR_AGO_DAYS = (350, 380)  # the same fiscal quarter a year earlier (52/53-week calendars)
+# One company's early filings tag EPS in the wrong scale (500,000; known-issues); no other
+# watchlist company's quarterly EPS exceeds a few hundred dollars.
+EPS_LIMIT = 10_000.0
+SUE_INPUTS = {"eps_sue": ("eps_diluted", "eps_filed"), "revenue_sue": ("revenue", "revenue_filed")}
 _LOCAL_TZ = {"HK": "Asia/Hong_Kong", "US": "America/New_York"}
 
 
@@ -197,6 +209,58 @@ def asof_series(sessions: pd.DatetimeIndex, known: pd.Series, max_age_days: int)
     return pd.Series(value.to_numpy(), index=sessions)
 
 
+def quarter_surprise(quarters: pd.DataFrame, value: str, filed: str) -> pd.Series:
+    """Standardized surprise of each quarter of one company, indexed by its filing date.
+
+    ``quarters``: rows of ``fundamentals.parse_quarters``. A quarter listed twice keeps the
+    first-filed value, so a later restatement never replaces it.
+    """
+    q = quarters.dropna(subset=[value, filed])
+    if value == "eps_diluted":
+        q = q[q[value].abs() <= EPS_LIMIT]
+    q = (q.sort_values(["period_end", filed]).drop_duplicates("period_end", keep="first")
+         .reset_index(drop=True))
+    ends = q["period_end"].to_numpy("datetime64[D]")
+    vals = q[value].to_numpy(float)
+    change = np.full(len(q), np.nan)
+    for i in range(len(q)):
+        gap = (ends[i] - ends[:i]).astype(int)
+        ago = np.flatnonzero((gap >= YEAR_AGO_DAYS[0]) & (gap <= YEAR_AGO_DAYS[1]))
+        if len(ago):
+            change[i] = vals[i] - vals[ago[-1]]
+    sue = np.full(len(q), np.nan)
+    for i in range(len(q)):
+        past = change[max(0, i - SUE_PAST_CHANGES):i]
+        past = past[~np.isnan(past)]
+        if len(past) >= SUE_MIN_CHANGES and past.std(ddof=1) > 0:
+            sue[i] = change[i] / past.std(ddof=1)
+    return pd.Series(sue, index=pd.DatetimeIndex(q[filed]))
+
+
+def surprise_columns(sessions: pd.DatetimeIndex, quarters: pd.DataFrame | None) -> pd.DataFrame:
+    """`eps_sue` and `revenue_sue` of one company on each session: the latest filed quarter's
+    surprise (NaN when that quarter has none), from the session after its filing date."""
+    out = pd.DataFrame(np.nan, index=sessions, columns=list(SUE_INPUTS))
+    if quarters is None or quarters.empty:
+        return out
+    for col, (value, filed) in SUE_INPUTS.items():
+        sue = quarter_surprise(quarters, value, filed)
+        if sue.empty:
+            continue
+        # Public the day after filing (a filing may come after the close); asof_series then
+        # carries it up to 89 days from that day, i.e. 90 days from the filing date. Of two
+        # quarters filed the same day, the later quarter is the latest value.
+        public = pd.Series(sue.to_numpy(), index=sue.index + pd.Timedelta(days=1))
+        out[col] = asof_series(sessions, public, SUE_MAX_AGE_DAYS - 1).to_numpy()
+    return out
+
+
+def load_quarters(root: Path) -> pd.DataFrame | None:
+    """The SEC quarters of `scripts/load_fundamentals.py`, if loaded."""
+    path = root / FUNDAMENTALS_FILE
+    return pd.read_parquet(path) if path.exists() else None
+
+
 def load_issued_shares(root: Path) -> pd.DataFrame | None:
     """Optional ``bench/issued_shares.csv`` (symbol,date,shares): dated issued-share counts."""
     path = root / "bench" / "issued_shares.csv"
@@ -259,9 +323,13 @@ def slow_columns(sessions: pd.DatetimeIndex, symbol: str, conn: sqlite3.Connecti
 
 
 def build_table(symbols: list[tuple[str, str]], conn: sqlite3.Connection | None,
-                issued: pd.DataFrame | None = None, interval: str = "1d"
-                ) -> tuple[pd.DataFrame, list[str]]:
-    """Table for (symbol, market) pairs, plus the symbols with no bars in the store."""
+                issued: pd.DataFrame | None = None, interval: str = "1d",
+                quarters: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list[str]]:
+    """Table for (symbol, market) pairs, plus the symbols with no bars in the store.
+
+    ``quarters``: SEC quarters (`load_quarters`) for the US surprise columns; Hong Kong stocks
+    and funds (no quarters) score NaN.
+    """
     frames, missing = [], []
     for symbol, market in symbols:
         source = stored_source(symbol, interval)
@@ -279,6 +347,9 @@ def build_table(symbols: list[tuple[str, str]], conn: sqlite3.Connection | None,
         else:
             frame = price_columns(bars)
             frame = frame.join(slow_columns(frame.index, symbol, conn, issued))
+            mine = (quarters[quarters["symbol"] == symbol]
+                    if quarters is not None and market == "US" else None)
+            frame = frame.join(surprise_columns(frame.index, mine))
         frame.insert(0, "source", source)
         frame.insert(0, "market", market)
         frame.insert(0, "symbol", symbol)
@@ -324,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"warning: {db} not found; slow-signal columns stay empty")
     watch = load_watchlist(include_holdings=False)
     table, missing = build_table([(w.symbol, w.market) for w in watch], conn,
-                                 load_issued_shares(root), args.interval)
+                                 load_issued_shares(root), args.interval, load_quarters(root))
     out = Path(args.out) if args.out else root / "bench" / f"table_{args.interval}.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(out)
