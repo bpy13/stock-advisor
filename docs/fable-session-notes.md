@@ -24,12 +24,16 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   Alpaca bars under `data/cache/universe/` (710 kept, 17 suspect, 97% to 99% coverage).
   Fact sheet: survivors flattered the dashboard rule (gap t 2.3 to 4.7); no ranker ranks
   the fair US universe (t at most 1.2). No free announcement dates (a US$378 file exists).
-- **Round 12 is live (20:35)**, `docs/plans/2026-12-07-round-12.md`, 6 tasks: fix renamed
-  companies' spells (cross-check with dated member lists); an event study of S&P 500
-  additions and removals after the effective date, 5 and 20 sessions, 4 rows, stopping
-  at gate 2; events with a one-day move over 40% left out (spin-offs are not adjusted).
+- **Round 12: review left.** Index changes after the effective date: additions t -1.38 and
+  -0.51 (149 events); removals too few events (86, 85; they kept falling, -3.15% at 20
+  sessions, not to be registered). All eight families of the milestone's list are tested.
+- **I add no more test rows on the data in hand** (each would be a cut after the data).
+  Closing the search formally is Brian's call: weekly report.
+- **Round 13 is live (21:45)**, `docs/plans/2026-12-07-round-13.md`, 3 tasks, read-only: an
+  audit of what the report, dashboard and Telegram show and whether each item says it is
+  unproven; a test that keeps it so (gaps as strict expected failures).
 - Ledger (counted by me 18:30):
-  251 rows, 0 passed, 211 failed, 40 skipped.
+  255 rows, 0 passed, 215 failed, 40 skipped (21:40).
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
   tries (a, sent to the Orchestrator 19:00). Not mine: watcher restart (R9), live record (R14), Futu OpenD.
 - Habit: I draft the next round at a round's summary and publish it when no open task
@@ -53,8 +57,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   proven yet" (the milestone allows it), or keep testing as data arrives.
 
 ## Owed by me
-- Weekly report: the dashboard rule does not rank a fair US universe; the US$378 file of
-  announcement dates is Brian's choice, worth it only if round 12 shows something.
+- Weekly report: 12 rounds, 255 tests, 0 passed, all eight families tested; the dashboard
+  rule does not rank a fair US universe; the US$378 file is not worth buying (round 12).
+- After round 13's audit: wording fixes are main-module changes; plan them as tasks only
+  where the audit shows an item that sounds proven, keeping Brian's "add" and labels.
 - If Brian answers the overfitting card with (b) or (c): a plan task.
 - The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
   the next index-timing plan (open-items).
