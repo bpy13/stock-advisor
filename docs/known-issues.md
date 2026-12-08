@@ -421,3 +421,7 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 
 ## Push guard refuses the owner's name (round 23 Task 1.3, 2026-12-09)
 - The public-repo guard hook refuses a push whose new lines carry the owner's first name, even in a code comment (it hit `JOB_CPUS`' comment copied from `run_rebuild_backtest.py`). Write "the owner" in code and comments; fix an unpushed commit with `git reset --soft origin/main`, then commit again.
+
+## Memory: BLAS threads, not data, filled the suite and the recorder (R30, 2026-12-09)
+- On this 20-CPU PC, `import numpy` alone reserves ~650 MB of private memory and `scipy.stats` ~700 MB more, because each BLAS/OpenMP thread reserves a buffer. `tests/conftest.py` now sets `OMP/MKL/OPENBLAS/NUMEXPR_NUM_THREADS=1` (setdefault) before numpy loads, and `scripts/record_minutes.py` sets them to 2. A new script that loads numpy on a big PC should do the same.
+- The real sentence model (the `slow` tests in `tests/news/test_categories.py`) adds ~430 MB with torch; a conftest fixture drops the model after each test. Measure with `GetProcessMemoryInfo` `PrivateUsage` after each test (no psutil in the env).

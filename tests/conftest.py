@@ -1,4 +1,12 @@
-import pytest
+import os
+
+# Each BLAS/OpenMP thread reserves tens of MB of private memory when numpy, scipy and torch load
+# (about 1.5 GB with 20 logical CPUs, measured in R30); no test needs the threads. Set before
+# numpy is first imported.
+for _var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
+
+import pytest  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -38,3 +46,17 @@ def _no_real_borrow_rates(monkeypatch, tmp_path):
     monkeypatch.setattr("stock_advisor.bench.borrow_rates.STORE_PATH", tmp_path / "no-borrow-rates.parquet")
     # The reader is on by default (Task 1.5): no test may reach a real OpenD on this PC.
     monkeypatch.setattr("stock_advisor.bench.borrow_rates._port_open", lambda: False)
+
+
+@pytest.fixture(autouse=True)
+def _drop_real_embedder_after_slow_tests(request):
+    """The real sentence model stays in memory once loaded (about 100 MB, plus its torch
+    buffers): drop it after each test that loaded it, so later tests do not carry it (R30)."""
+    yield
+    from stock_advisor.news import scoring
+
+    if scoring._embedder is not None:
+        scoring._embedder = None
+        import gc
+
+        gc.collect()

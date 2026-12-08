@@ -22,6 +22,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+# Each BLAS/OpenMP thread reserves tens of MB of private memory as numpy and scipy load (about
+# 1.5 GB on this PC's 20 logical CPUs, measured in R30); the nightly run does no heavy maths.
+for _var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_var, "2")
+
 import pandas as pd  # noqa: E402
 
 from stock_advisor import market_data, prices_cli  # noqa: E402
