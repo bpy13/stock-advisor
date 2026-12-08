@@ -4,7 +4,8 @@ Each night after the price refresh, one row per symbol goes into ``data/live_rec
 (table ``live_record``): the label shown (BUY, HOLD, SELL from ``classify_signal``), the news
 model's forecast and action (NaN while ``fitted.pkl`` is missing), when it was computed, the
 first moment a trade could have happened, and where the 1-day and 5-day horizons end.
-Milestone 3 needs three months of this record before any alert may use a signal.
+No waiting period applies: a signal that passed the five gates is recommended at once
+(Brian, 2026-12-08), and each recommendation goes into the ``recommendations`` table below.
 
 It has its own database, not ``news.db``, so it never waits on the watcher's writes.
 ``raised_at`` and ``confirmed_at`` stay empty until Task 3.4 joins them from the candidate table.

@@ -68,6 +68,19 @@ def test_proven_recommendation_is_stored_with_time_and_first_tradable_time(tmp_p
     assert stored["first_tradable_price"] is None  # known only once that session opens
 
 
+def test_proven_signal_is_logged_and_shown_as_proven_the_same_day(tmp_path, monkeypatch):
+    # Round 17, Task 1.4: no waiting period. A signal in the proven set is logged and named as
+    # passed on the day of its first recommendation, with no earlier record of it.
+    from stock_advisor import proven
+
+    signal = _proven(monkeypatch)
+    now = datetime.now(timezone.utc)
+    row = live_record.record_recommendation(signal, "AAPL", "US", "BUY", now, tmp_path / "lr.db")
+    assert row["computed_at"] == now.isoformat(timespec="seconds")
+    assert signal in proven.methods_sentence()
+    assert "No method has passed" not in proven.methods_sentence()
+
+
 def test_unproven_signal_is_refused(tmp_path):
     import pytest
 
