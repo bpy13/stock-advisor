@@ -30,10 +30,12 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Rounds 19, 21 done:** the path from a proven signal to a logged recommendation
   (nightly at 22:00, the bench's schedule). What the first proven entry still needs is
   listed in `docs/open-items.md` ("Before the first signal joins the proven set").
-- **Round 20: review left.** 13F fund holdings (dated at the 45-day deadline), rows L0264
-  to L0267: all fail gate 2 (best t 0.87). Ledger: 267 rows, 0 passed.
-- **Round 22 is live**, `docs/plans/2026-12-08-round-22.md`: analyst upgrades and
-  downgrades (US), 4 rows, entry the day after the stamp, stopping at gate 2.
+- **Rounds 20, 22: new data, both fail gate 2.** 13F fund holdings (L0264 to L0267, best
+  t 0.87) and analyst rating changes from the day after the stamp (L0268 to L0271,
+  about 3,700 events, best t 0.18). Ledger: 271 rows, 0 passed. Round 22's review is left.
+- **Next, after round 23:** a round of recorders for data with no history (option-chain
+  summaries nightly; the rating store kept current), so later tests become possible.
+  No more cuts of the rating or fund-holdings data.
 - **Round 23 is live (9 Dec 00:20)**, `docs/plans/2026-12-09-round-23.md`: the nightly
   price refresh times out most nights (Yahoo, Alpaca) and can starve the last steps;
   diagnose, reorder (stock-loan read first), fix.
