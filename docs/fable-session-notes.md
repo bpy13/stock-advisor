@@ -50,10 +50,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   peers, both at one week. They earn about 0.6% a round trip before costs.
 - Costs: Hang Seng Bank 2.2% a round trip at HK$10,000; Futu 0.52% (HK) and 0.31% (US);
   Futu at HK$3,333 a trade 1.16% and 0.92%; at HK$2,000 1.72% and 1.54%.
-- At Futu's fees (round 8): the group of top stocks fails the money gate; baskets of 3 and
-  5 small positions fail on minimum fees; one position of HK$10,000 passed three gates for
-  reversal and then lost on the unseen two years (-0.93% a week against +0.77%); for
-  peer lag it failed in the US. So nothing survives at a small size.
 - News: no drift from the next open or within the hour. Slow signals and results
   surprises do not rank.
 - Question for Brian: close the search as "no signal proven yet", or keep it open for data.
