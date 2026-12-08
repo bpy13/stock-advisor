@@ -532,3 +532,5 @@ def test_inst_holdings_change_scores_its_table_columns():
     assert signal.family == "institutional" and set(signal.variants) == {"manager_count", "share_change"}
     assert np.allclose(signal.variants["manager_count"](t, "5d"), t["inst_funds_chg"])
     assert np.allclose(signal.variants["share_change"](t, "20d"), t["inst_shares_chg"])
+    # The round's money gate: Futu's fees at a HK$50,000 trade, both variants.
+    assert signal.costs == {v: ("futu", 50_000) for v in signal.variants}

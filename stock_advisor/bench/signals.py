@@ -783,6 +783,8 @@ register(Signal(
     name="inst_holdings_change", family="institutional",
     variants={"manager_count": _stock_column("inst_funds_chg"),
               "share_change": _stock_column("inst_shares_chg")},
+    # The round's money gate (plan 2026-12-08 round 20): Futu's fees at a HK$50,000 trade.
+    costs={"manager_count": ("futu", TRADE_50K), "share_change": ("futu", TRADE_50K)},
     reason="stocks that large funds buy have beaten stocks they sell (Chen, Jegadeesh and Wermers "
            "2000, as read in `docs/research/2026-12-08-new-data-candidates.md`); the reports are "
            "public only weeks after the quarter, so the test uses only reports filed by, and dated at, "
