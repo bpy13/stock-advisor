@@ -18,22 +18,24 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Brian, 2026-12-07: Futu fees may be used.** His exact words are in
   `C:\Users\brian\.stock-lead\private-notes.md`; a tracked file says only that, with
   generic trade sizes. Nothing private in this repo, commit messages included.
-- **Rounds 9 to 11 done.** Gate 3 counts distinct signal and variant pairs (card open).
-  Fair US universe built: S&P 500 members on each date from 2016, Alpaca bars under
-  `data/cache/universe/`. Survivors flattered the dashboard rule; no ranker ranks it.
-- **Rounds 1 to 15 done; all eight families tested.** No test rows without new
-  information; closing the search formally is Brian's call (weekly report).
-- **Rounds 13 to 15:** the tool's wording marks what is unproven (words only); live since
-  the Orchestrator's restart of 8 Dec 13:14 on Brian's word. I never restart services.
-- **Round 16 done; no plan is open.** The two weekly rankers at HK$50,000 a trade, 8 rows, all
-  fail gate 3: Futu 0.70 to 0.76 deflated at 110 tries (0.91 to 0.93 even at 15), Hang
-  Seng Bank about 0. No cost setting tested rescues them. Next: the weekly report.
-- **History was rewritten on 8 Dec 13:57** (requests R28, Brian's word). Never push
-  anything based on an older commit; before a commit, `git status -sb` must show main
-  level with or just ahead of origin/main.
-- `news.db-wal` (13 GB): a long read during the 6 to 8 Dec backfill; a 64 MB limit and a
-  checkpoint per watcher cycle are on main; the watcher restart waits on Brian's word.
-  Check the file's size once after that restart (read-only).
+- Built so far: a fair US universe (S&P 500 members on each date from 2016, Alpaca bars
+  under `data/cache/universe/`); gate 3 counts signal and variant pairs (card open).
+- **All eight families tested, none passed.** No test rows without new information.
+- **Rounds 13 to 15:** the tool's wording marks what is unproven; live since 8 Dec. The
+  Orchestrator restarts services; I ask it and never restart one myself.
+- **Brian, 2026-12-08 (decisions.md):** recommend once a signal is legitimate, no
+  three-month record first (gates unchanged; log each recommendation with time and first
+  tradable price); the stock-loan rate is fetched, not assumed. I asked the Orchestrator
+  to edit `docs/milestones.md` and the charter: both are Brian's files, not mine.
+- **Round 17 is live (8 Dec 18:00)**, `docs/plans/2026-12-08-round-17.md`, 4 tasks: where
+  the real stock-loan rate can be read (no live call; no worker touches the account); the
+  long-short gate reads a per-stock rate; the recommendation log check.
+- **Round 16 done:** the weekly rankers at HK$50,000 a trade fail gate 3 (Futu 0.70 to
+  0.76 deflated, Hang Seng Bank about 0). No cost setting tested rescues them.
+- **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
+  main level with or just ahead of origin/main; never push from an older commit.
+- `news.db-wal` was still 13 GB at 17:29 on 8 Dec, after the watcher restart (17:17) with
+  the 64 MB limit. Look again after the 02:00 backfill; if unchanged, plan a task.
 - Ledger (round 16 summary's count): 263 rows, 0 passed.
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
   tries (a, sent to the Orchestrator 19:00). Not mine: watcher restart (R9), live record (R14), Futu OpenD.
@@ -50,7 +52,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   peer lag it failed in the US. So nothing survives at a small size.
 - News: no drift from the next open or within the hour. Slow signals and results
   surprises do not rank.
-- Planned purchase: the rankers add 0.4% to 0.5% in the first week, mostly in Hong Kong.
 - Bench repairs: 8-K basket; overfitting check (twice); results look-ahead; tries count.
 - Question for Brian: close the search as "no signal proven yet", or keep it open for data.
 
