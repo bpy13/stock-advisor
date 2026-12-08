@@ -108,6 +108,11 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 
 ## Running it
 
+- **No user-folder path in `service.json` (round 25 Task 1.2b, 2026-12-09).** The service
+  tool expands only `{root}`, so the two wrapper scripts find the env's python themselves
+  under `$env:USERPROFILE` when `-Python` is not given. Scheduled tasks registered before
+  this still pass the old `-Python` path; that keeps working until `svc.ps1 install` runs again.
+
 - **Task Scheduler restart.** Its "restart on failure" only covers a failed launch, not a crash
   while running. `scripts/run_watcher.ps1` loops and restarts the watcher after 60 s on a
   non-zero exit code. A clean exit (code 0) ends the loop.
@@ -432,6 +437,8 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Reading the step line.** A slow step with high `cpu=` means the work itself (Yahoo price repair); a slow step with low `cpu=` means a slow server. `cpu=` is the whole process's CPU, so a fetch thread left behind by a cut-off adds to the next step's figure.
 - **Not fixed by code:** Yahoo's price repair stays on (`repair=True`); cutting it changes stored data and is the stock lead's call. Server speed and the PC sharing CPUs 4-19 with queue jobs stay outside the code.
 - **The run keeps no console log.** The scheduled task does not redirect output, so per-symbol warnings are lost; the store files' write times are the only per-symbol timeline.
+- **Every step has its own limit (round 27 Task 1.1, 2026-12-09).** The minute bars get `MINUTE_LIMIT_SECONDS` (60 min; longest logged 49 min) and the labels step `LABELS_LIMIT_SECONDS` (15 min; longest logged 3.6 min). A step at its limit logs `minute bars: stopped at the time limit (3600 s)` or `live record: stopped at the time limit (900 s)`, its thread is left behind, and the run goes on. A minute-bar step cut off this way leaves the exit code at 1 unless it finishes later in the run.
+- **A source is stopped after 5 cut-off fetches in a row** (`prices_cli.CUT_OFFS_IN_A_ROW`): each cut-off leaves a thread behind, so a source that is down would pile them up. Its line reads `store <source>: done= ... stopped: 5 fetches in a row were cut off; N fetches left for the next night`, and the next source runs. The labels line names every source that was stopped, skipped, in error, or has `done=0`.
 
 ## Paths in job scripts and copied reports (round 24 Task 1.1, 2026-12-09)
 - **Job scripts build every path from the environment when they run** (`$env:USERPROFILE`, `$env:LOCALAPPDATA`, `$PSScriptRoot`), as `scripts/load_13f_job.ps1` does: this repo is public, and the guard refuses absolute user-folder paths.

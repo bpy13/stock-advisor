@@ -5,9 +5,21 @@
 # Starts and stops go to data\cache\dashboard_log.txt, Streamlit's own output to
 # data\cache\dashboard_server_log.txt (both gitignored).
 param(
-    [Parameter(Mandatory = $true)][string]$Python,
+    # The env's python; found under the user folder when not given.
+    [string]$Python,
     [int]$Port = 8502
 )
+
+# No -Python given: the stock_advisor env's python under the user folder (miniconda3 or
+# anaconda3), found the same way the job queue's prelude finds it. Tasks registered with the
+# old -Python argument keep passing it.
+if (-not $Python) {
+    $Python = foreach ($condaRoot in 'miniconda3', 'anaconda3') {
+        $candidate = Join-Path $env:USERPROFILE "$condaRoot\envs\stock_advisor\python.exe"
+        if (Test-Path $candidate) { $candidate; break }
+    }
+    if (-not $Python) { throw "no stock_advisor env python under $env:USERPROFILE (miniconda3 or anaconda3); pass -Python" }
+}
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $logDir = Join-Path $repoRoot 'data\cache'

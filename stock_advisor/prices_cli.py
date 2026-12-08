@@ -21,6 +21,9 @@ HOURLY_OVERLAP_DAYS = 7  # refetch this much before the last stored hourly bar
 # One fetch that never answers is cut off after this long and the walk goes on. A normal fetch
 # takes 2-4 s; a throttled Yahoo daily fetch with price repair took up to 107 s (round 23).
 FETCH_LIMIT_SECONDS = 180
+# Each cut-off fetch leaves its thread behind; after this many in a row the source is stopped
+# for the night (round 27), and the next night starts with the stocks it did not reach.
+CUT_OFFS_IN_A_ROW = 5
 log = logging.getLogger(__name__)
 # Holdings first, then index funds: Futu's history quota covers a limited number of symbols.
 _KIND_ORDER = {"holding": 0, "index_fund": 1}
@@ -31,7 +34,8 @@ class RefreshResult(NamedTuple):
     failed: int
     cut_off: int  # fetches stopped by FETCH_LIMIT_SECONDS
     added: int  # bars added
-    left: int  # fetches not reached before the deadline
+    left: int  # fetches not reached before the deadline or the stop
+    stopped: bool = False  # stopped after CUT_OFFS_IN_A_ROW cut-off fetches in a row
 
 
 class FetchCutOff(Exception):
@@ -88,7 +92,8 @@ def refresh(source: str, intervals: list[str], limit: int | None = None,
     the fetches stored longest ago, so a walk cut off one night continues with the rest first
     the next. Each symbol is written as soon as it is fetched. At ``deadline`` (a ``_clock()``
     value) the walk stops and counts the fetches left. When Futu's history quota runs out the
-    walk stops, and every symbol not yet fetched counts as failed."""
+    walk stops, and every symbol not yet fetched counts as failed. After CUT_OFFS_IN_A_ROW
+    cut-off fetches in a row the walk stops with ``stopped`` set and counts the fetches left."""
     items = load_watchlist()
     if limit is not None:
         items = items[:limit]
@@ -100,7 +105,7 @@ def refresh(source: str, intervals: list[str], limit: int | None = None,
     # stable, so ties keep the order above.
     jobs.sort(key=lambda job: (_KIND_ORDER.get(job[1].kind, 2),
                                _stored_at(source, job[0], job[1].symbol)))
-    done = failed = cut_off = added = 0
+    done = failed = cut_off = added = cut_offs_in_a_row = 0
     for n, (interval, item) in enumerate(jobs):
         left = None if deadline is None else deadline - _clock()
         if left is not None and left <= 0:
@@ -129,7 +134,14 @@ def refresh(source: str, intervals: list[str], limit: int | None = None,
             break
         except FetchCutOff as exc:
             cut_off += 1
+            cut_offs_in_a_row += 1
             log.warning("%s %s %s", name, interval, exc)
+            if cut_offs_in_a_row >= CUT_OFFS_IN_A_ROW:
+                waiting = len(jobs) - n - 1
+                log.warning("%s: %d fetches in a row cut off; stopped, %d symbol fetches wait",
+                            source, cut_offs_in_a_row, waiting)
+                return RefreshResult(done, failed, cut_off, added, waiting, True)
+            continue  # no pause: the cut-off itself took the fetch limit
         except Exception as exc:  # one bad symbol must not stop the walk
             failed += 1
             log.warning("%s %s failed: %s", name, interval, exc)
@@ -137,6 +149,7 @@ def refresh(source: str, intervals: list[str], limit: int | None = None,
             done += 1
             after = len(price_store.read_bars(item.symbol, interval, adjusted=False, source=source))
             added += after - before
+        cut_offs_in_a_row = 0
         time.sleep(PAUSE_SECONDS)
     return RefreshResult(done, failed, cut_off, added, 0)
 
@@ -173,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         compare()
     elif args.cmd == "refresh":
         intervals = [args.interval] if args.interval else list(price_store.INTERVALS)
-        done, failed, cut_off, added, _ = refresh(args.source, intervals, args.limit)
+        done, failed, cut_off, added, *_ = refresh(args.source, intervals, args.limit)
         print(f"refresh {args.source}: {done} symbols done, {failed} failed, {cut_off} cut off, {added} bars added")
     else:
         table = price_store.status()

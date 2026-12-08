@@ -1,5 +1,5 @@
 # Starts the news watcher and appends its output to data\cache\news\watcher_log.txt.
-# The scheduled task calls this script with the env python's path.
+# The scheduled task (service.json, via svc.ps1) starts this script.
 #
 # Two ways the watcher can stop, both seen (Task 5.2b, 2026-11-17):
 # - dead: the watcher and this wrapper ended on 2026-11-11 without a line. The scheduled task's
@@ -8,10 +8,22 @@
 #   that has not grown for $QuietMinutes means it is stuck. This wrapper then kills it and starts
 #   it again.
 param(
-    [Parameter(Mandatory = $true)][string]$Python,
+    # The env's python; found under the user folder when not given.
+    [string]$Python,
     # Start-up (imports, models, opening the 6 GB store) logs little; leave it room.
     [int]$QuietMinutes = 30
 )
+
+# No -Python given: the stock_advisor env's python under the user folder (miniconda3 or
+# anaconda3), found the same way the job queue's prelude finds it. Tasks registered with the
+# old -Python argument keep passing it.
+if (-not $Python) {
+    $Python = foreach ($condaRoot in 'miniconda3', 'anaconda3') {
+        $candidate = Join-Path $env:USERPROFILE "$condaRoot\envs\stock_advisor\python.exe"
+        if (Test-Path $candidate) { $candidate; break }
+    }
+    if (-not $Python) { throw "no stock_advisor env python under $env:USERPROFILE (miniconda3 or anaconda3); pass -Python" }
+}
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
