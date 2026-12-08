@@ -41,7 +41,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Inbox:** nothing of mine is open (my two cards closed 8 Dec; Brian may change either).
 
 ## For the weekly report (due Sunday 13 Dec, `docs/reports/2026-12-13.md`)
-- Eight rounds: 251 tests, 0 passed; nothing changed in the main module; cost about US$0.001.
 - Only two signals rank stocks: last week's losers (reversal) and stocks lagging their
   peers, both at one week. They earn about 0.6% a round trip before costs.
 - Costs: Hang Seng Bank 2.2% a round trip at HK$10,000; Futu 0.52% (HK) and 0.31% (US);
@@ -54,6 +53,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   surprises do not rank.
 - Question for Brian: close the search as "no signal proven yet", or keep it open for data.
 
+- **Public repo guard since 8 Dec:** new lines and commit messages say "the owner", never
+  his first name, and carry no absolute path under the Windows user folder. Every plan I
+  write says so in its rules.
+
 ## Owed by me
 - **After the 22:00 run of 8 Dec** (the rate read runs last, after midnight): read the
   "stock-loan rates:" line in the recorder log and send the Orchestrator one line. OpenD
@@ -63,16 +66,12 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   rule does not rank a fair US universe; the US$378 file is not worth buying (round 12).
 - Weekly report: round 14's wording is a main-module change (list it); ask Brian whether
   the dormant news step may move a label before the five gates.
-- If Brian answers the overfitting card with (b) or (c): a plan task.
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
   The hold-out of reversal's one-position row (L0245) is spent.
 
 ## Facts worth keeping
-- Round 1: 0 of 156. Round 2: 0 of 61 (winners 12-1 at 20 days t 3.08, not a find).
-  Round 3: `peer_lag` at 5 days t 7.66. Round 5: 0 of 12 (best t 1.94). Round 7: 0 of 4
-  (best t 1.36).
 - Round 8: L0245 reversal, 1 position, Futu HK$10,000: gate 3 0.966 at 15 tries (0.856 at
   100), hold-out opened 2026-12-07 and failed. L0249 peer lag: gate 4 failed (US).
 - Hourly history: Alpaca US from 2016-01-04; Futu HK 2018-11-06 to 2026-11-19.
