@@ -1,0 +1,7 @@
+{
+  "_source": "Futu OpenAPI docs, get_margin_ratio Python example output, https://openapi.futunn.com/futu-api-doc/en/trade/get-margin-ratio.html (copied 2026-12-08; not from a live account). Rates and ratios are percent: 0.89 means 0.89%.",
+  "rows": [
+    {"code": "HK.00700", "is_long_permit": true, "is_short_permit": true, "short_pool_remain": 1826900.0, "short_fee_rate": 0.89, "alert_long_ratio": 33.0, "alert_short_ratio": 56.0, "im_long_ratio": 35.0, "im_short_ratio": 60.0, "mcm_long_ratio": 32.0, "mcm_short_ratio": 53.0, "mm_long_ratio": 25.0, "mm_short_ratio": 40.0},
+    {"code": "HK.09988", "is_long_permit": true, "is_short_permit": true, "short_pool_remain": 1150600.0, "short_fee_rate": 0.95, "alert_long_ratio": 48.0, "alert_short_ratio": 46.0, "im_long_ratio": 50.0, "im_short_ratio": 50.0, "mcm_long_ratio": 47.0, "mcm_short_ratio": 43.0, "mm_long_ratio": 40.0, "mm_short_ratio": 30.0}
+  ]
+}

@@ -12,15 +12,6 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
 - Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
 
-**Should the live record start now, before any signal is proven?** (requests Task R14, 2026-12-05)
-- Card sent 2026-12-05, in the orchestrator chat.
-- Brian (2026-12-08): "what's a live record? I don't understand your logic, it's really simple, establish the strategy, test it in a robust manner, deploy the recommendation when the signal is legitimate". Orchestrator's reading, told to Brian: no separate waiting record; a signal that passes the robust tests is used for recommendations straight away, so milestone 3's rule of three months of live record before any alert goes; the stock lead rewrites that rule and keeps logging what was recommended and at what price from the first recommendation on.
-- What it is: every day after each market closes, the tool would store the label it shows for each stock (buy, hold, sell), any forecast, the time it was computed and the first price it could have traded at. Nothing is sent to you. Milestone 3 requires three months of this record before any alert may use a signal; starting it now starts that clock.
-- Example: on 2026-12-05 the rule says BUY on a stock at 16:00 Hong Kong time. The record stores that, with the 09:30 open of 2026-12-08 as the first tradable price. In March the record shows how often such labels were right.
-- Why it matters: without it the three-month clock starts only after milestone 3 ends, and the delay from signal to tradable price stays an estimate (today's store has no fetched-at time and no alert has ever been sent, so it cannot be measured).
-- Options: **Default:** (a) yes, start it as part of the milestone 3 plan's first phase. Or (b) wait until a signal passes the gates.
-- Checked: `sent_alerts` holds two digest rows and no alert; `items` has no fetched-at column. Inferred: none.
-
 **Will you start Futu OpenD again, or should Hong Kong hourly bars wait?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
 - What it is: Futu OpenD is the program on your PC that serves Hong Kong prices to the tool. The nightly refresh has failed for every Hong Kong symbol since at least 3 Dec (`store futu: done=0 failed=178` on 3, 4 and 5 Dec), and the newest Futu bar in the store is from 19 Nov. Yahoo still serves daily bars, so only the hourly Hong Kong history is stale.
@@ -48,6 +39,16 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Card sent 2026-12-07 (orchestrator chat, as information: the lead's pick (a) is in use; orchestrator's verdict (a), it fits Brian's earlier "strict is fine").
 
 ## Answered
+
+**Should the live record start now, before any signal is proven?** (requests Task R14, 2026-12-05)
+- Card sent 2026-12-05, in the orchestrator chat.
+- Brian (2026-12-08): "what's a live record? I don't understand your logic, it's really simple, establish the strategy, test it in a robust manner, deploy the recommendation when the signal is legitimate". Orchestrator's reading, told to Brian: no separate waiting record; a signal that passes the robust tests is used for recommendations straight away, so milestone 3's rule of three months of live record before any alert goes; the stock lead rewrites that rule and keeps logging what was recommended and at what price from the first recommendation on.
+- What it is: every day after each market closes, the tool would store the label it shows for each stock (buy, hold, sell), any forecast, the time it was computed and the first price it could have traded at. Nothing is sent to you. Milestone 3 requires three months of this record before any alert may use a signal; starting it now starts that clock.
+- Example: on 2026-12-05 the rule says BUY on a stock at 16:00 Hong Kong time. The record stores that, with the 09:30 open of 2026-12-08 as the first tradable price. In March the record shows how often such labels were right.
+- Why it matters: without it the three-month clock starts only after milestone 3 ends, and the delay from signal to tradable price stays an estimate (today's store has no fetched-at time and no alert has ever been sent, so it cannot be measured).
+- Options: **Default:** (a) yes, start it as part of the milestone 3 plan's first phase. Or (b) wait until a signal passes the gates.
+- Checked: `sent_alerts` holds two digest rows and no alert; `items` has no fetched-at column. Inferred: none.
+- Moved to Answered 2026-12-08 (orchestrator housekeeping): answered: Brian 2026-12-08 (no separate live record)
 
 **Which broker's fees and which trade size should the signal tests assume?** (stock lead, round 3 Task 2.2, 2026-12-07)
 - What it is: every signal test subtracts the cost of buying and selling. Today the tests assume the dearer of your two brokers' fee tables on the smallest trade you allow, HK$10,000. That is the strictest setting, and it was my default, not your choice. Three rounds now show that this cost, not the signals' ranking power, is what stops every signal that gets that far.
