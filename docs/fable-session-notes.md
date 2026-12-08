@@ -56,6 +56,9 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   surprises do not rank.
 - Question for Brian: close the search as "no signal proven yet", or keep it open for data.
 
+- **Before a card for the owner:** check `docs/decisions.md` and the inbox's Answered
+  section; if an earlier decision settles it, go on without a card. yfinance for any Yahoo
+  data is settled (9 Dec); never raise Yahoo's terms with him again.
 - **Public repo guard since 8 Dec:** new lines and commit messages say "the owner", never
   his first name, and carry no absolute path under the Windows user folder. Every plan I
   write says so in its rules.
