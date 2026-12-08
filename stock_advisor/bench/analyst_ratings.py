@@ -77,7 +77,8 @@ def merge(store: pd.DataFrame, symbol: str, fresh: pd.DataFrame, today: str) -> 
     fresh_set = set(fresh_keys)
     mine = store["symbol"] == symbol
     absent = pd.Series(False, index=store.index)
-    absent[mine] = [k not in fresh_set for k in _keys(store[mine])]
+    sub = store[mine]
+    absent.loc[sub.index] = pd.Series([k not in fresh_set for k in _keys(sub)], index=sub.index, dtype=bool)
     missing = mine & (store["gone_on"] == "") & absent
     store.loc[missing, "gone_on"] = today
     if len(new):
