@@ -3,7 +3,7 @@
 The store, `data/cache/borrow_rates/rates.parquet`, holds one row per symbol and day (Futu
 keeps no history, so each day's read is kept; round 17 Task 1.5): the yearly rate as a fraction
 (0.0089 = 0.89%), whether the broker lets the account sell it short, the date of the nightly
-run that read it, the exact time read, the shares left to borrow and the source (round 18).
+run that read it, the exact time read (UTC with its zone; an older file's local time is read as Hong Kong time), the shares left to borrow and the source (round 18).
 Nothing else from the answer, and no account field, is stored. A store written before round 18
 has no time or shares column; it loads with both unknown. The only source is
 Futu's `get_margin_ratio` (research note `docs/research/2026-12-08-stock-loan-rate.md`): today's
@@ -29,7 +29,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -55,13 +55,22 @@ SUSPECT = "every stock came back not shortable; likely the wrong account; nothin
 
 # --- The store ---------------------------------------------------------------------------------
 
+def _utc(times: pd.Series) -> pd.Series:
+    """Read times in UTC with their zone. A time with no zone (a round 18 file) was written as
+    Hong Kong time, the PC's clock, and is read as that."""
+    times = pd.to_datetime(times)
+    if times.dt.tz is None:
+        times = times.dt.tz_localize("Asia/Hong_Kong")
+    return times.dt.tz_convert("UTC")
+
+
 def read_store(path: Optional[Path] = None) -> pd.DataFrame:
     path = Path(path or STORE_PATH)
     if not path.exists():
         return pd.DataFrame(columns=COLUMNS)
     frame = pd.read_parquet(path).reindex(columns=COLUMNS)  # an older file: new columns unknown
     frame["read_on"] = pd.to_datetime(frame["read_on"]).dt.date
-    frame["read_at"] = pd.to_datetime(frame["read_at"])
+    frame["read_at"] = _utc(frame["read_at"])
     frame["available"] = frame["available"].astype(float)
     return frame
 
@@ -74,7 +83,7 @@ def write_store(rows: pd.DataFrame, path: Optional[Path] = None) -> pd.DataFrame
     new_keys = set(zip(rows["symbol"], rows["read_on"]))
     kept = old[[key not in new_keys for key in zip(old["symbol"], old["read_on"])]]
     rows = rows.reindex(columns=COLUMNS).astype({"available": float})
-    rows["read_at"] = pd.to_datetime(rows["read_at"])
+    rows["read_at"] = _utc(rows["read_at"])
     merged = pd.concat([kept, rows], ignore_index=True)
     merged = merged.sort_values(["symbol", "read_on"]).reset_index(drop=True)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -190,7 +199,7 @@ def _trade_context(market: str):
 
 
 def _now() -> datetime:
-    return datetime.now().replace(microsecond=0)
+    return datetime.now(timezone.utc).replace(microsecond=0)
 
 
 def _no_numbers(text: str) -> str:
