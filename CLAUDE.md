@@ -1,6 +1,6 @@
 # Stock Advisor – notes for Claude
 
-A personal research tool for one user (Brian). It produces buy/sell/hold signals for HK and US
+A personal research tool for one user (the owner). It produces buy/sell/hold signals for HK and US
 stocks from price history, correlation and the user's own portfolio, via a CLI and a Streamlit
 dashboard.
 
@@ -41,15 +41,15 @@ Read these before substantial changes:
 
 ## Live services and workers (carried over 2026-11-26)
 - The project is registered with the orchestrator; its workers build plan tasks from `docs/plans/`
-  and take Brian's requests from `docs/plans/requests.md`. Questions for Brian go to `docs/inbox.md`.
-- Four Windows scheduled tasks run on Brian's PC: `stock_advisor_news_watcher` and
+  and take the owner's requests from `docs/plans/requests.md`. Questions for the owner go to `docs/inbox.md`.
+- Four Windows scheduled tasks run on the owner's PC: `stock_advisor_news_watcher` and
   `stock_advisor_dashboard` (at login, port 8502), `stock_advisor_news_backfill` (02:00) and
   `stock_advisor_minute_recorder` (22:00). Commands are in README "Scheduled tasks".
 - A running service keeps old code and old `.env` values until it restarts. The one way to restart
-  is `powershell -NoProfile -File C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 restart -Project stock -Service watcher` (or `dashboard`);
+  is `powershell -NoProfile -File $env:USERPROFILE\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 restart -Project stock -Service watcher` (or `dashboard`);
   it waits until ready and watches the log. Services are described in `service.json`; `status` lists them.
 - Futu OpenD must run on this PC (127.0.0.1:11111) for Hong Kong hourly prices. Check it with the
   real client, not `netstat`; see `docs/known-issues.md`.
-- Never ask Brian to paste a token or key into chat; he edits `.env` himself.
+- Never ask the owner to paste a token or key into chat; he edits `.env` himself.
 - Memory: the watcher and dashboard exit above 8 GB and 10 GB (guard in `docs/known-issues.md`).
   A model fit never runs inside them; they load the saved `fitted.pkl`.

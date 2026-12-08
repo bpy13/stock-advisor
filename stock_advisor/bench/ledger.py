@@ -133,7 +133,7 @@ def count_tries(path: Path = LEDGER_PATH) -> int:
     """Tries so far for the deflated Sharpe: distinct (signal, variant) pairs, not counting skipped rows.
 
     One pair tested at several horizons counts once. The stock lead's working default from
-    round 10 (2026-12-07) while Brian's inbox card on the count is open; it was
+    round 10 (2026-12-07) while the owner's inbox card on the count is open; it was
     `count_families()` before.
     """
     return len({(r["signal"], r["variant"]) for r in read_rows(path) if r["status"] != "skipped"})

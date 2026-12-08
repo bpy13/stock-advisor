@@ -7,12 +7,12 @@ run that read it, the exact time read (UTC with its zone; an older file's local 
 Nothing else from the answer, and no account field, is stored. A store written before round 18
 has no time or shares column; it loads with both unknown. The only source is
 Futu's `get_margin_ratio` (research note `docs/research/2026-12-08-stock-loan-rate.md`): today's
-rate for Brian's real securities account, on the trading side of OpenD (Brian, 2026-12-08:
+rate for the owner's real securities account, on the trading side of OpenD (the owner, 2026-12-08:
 read-only). The reader is on unless `FUTU_BORROW_RATES=0` is in `.env`; it opens a trade
 connection and calls `get_margin_ratio` and `close` only, never an unlock, an order or any
 other trading call (a test checks the module's names). The 22:00 recorder calls `read_today`.
 
-The reader never lists or checks accounts (Brian's word covers the rate call only). Futu reads
+The reader never lists or checks accounts (the owner's word covers the rate call only). Futu reads
 with the first account it finds; a cash account answers "not shortable" for every stock, with
 no error. So a market whose every stock comes back not shortable is treated as suspect: logged,
 nothing stored for it (round 18 decision 6). A refusal in one market ends that market only.
@@ -168,7 +168,7 @@ def from_margin_ratio(frame: pd.DataFrame, code_to_symbol: Dict[str, str], read_
 
 
 def enabled() -> bool:
-    """On by default (Brian, 2026-12-08); `FUTU_BORROW_RATES=0` in `.env` switches it off."""
+    """On by default (the owner, 2026-12-08); `FUTU_BORROW_RATES=0` in `.env` switches it off."""
     from stock_advisor.news.settings import get_setting
 
     return get_setting(SETTING) != "0"

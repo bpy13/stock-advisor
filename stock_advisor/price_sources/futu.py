@@ -1,6 +1,6 @@
 """Futu source for Hong Kong bars, read from the local gateway Futu OpenD (127.0.0.1:11111).
 
-OpenD runs on Brian's PC under his own login, so this code holds no credential. History quota:
+OpenD runs on the owner's PC under his own login, so this code holds no credential. History quota:
 the lowest account tier covers a limited number of different stocks per rolling period; the
 quota is checked before each new symbol and the fetch stops when none is left.
 

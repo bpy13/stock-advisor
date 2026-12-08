@@ -22,7 +22,7 @@ jobs:
 
       # The offline tests use fake embedders and scorers, so the heavy model packages
       # (torch, transformers, sentence-transformers) are left out to keep the job fast.
-      # tg-bot lives in the private repo bpy13/claude-workflow. On Brian's PC it installs from a
+      # tg-bot lives in the private repo bpy13/claude-workflow. On the owner's PC it installs from a
       # local path; here the line is rewritten to https and git gets a read-only token (secret
       # FRAMEWORK_TOKEN) for github.com. The token never goes into a file.
       - name: Install dependencies

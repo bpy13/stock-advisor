@@ -193,7 +193,7 @@ def test_paid_idea_goes_to_the_inbox_and_cannot_run(tmp_path, inbox):
     folder, printed = tmp_path / "ideas", []
     doc = tmp_path / "inbox.md"
     doc.write_text("# Inbox\n\n## Open\n\n## Answered\n\nold answer\n", encoding="utf-8")
-    # The model priced a runnable test above the US$5 ceiling: it becomes a question for Brian.
+    # The model priced a runnable test above the US$5 ceiling: it becomes a question for the owner.
     answer = _answer(dict(VOTE_PLAN, cost_usd=40.0, data="An LLM call per day"))
     ideas_cli.main(["draft", "--items", "20", "--no-send"], client=FakeClient([answer]),
                    folder=folder, inbox=inbox, out=printed.append, inbox_doc=doc)

@@ -3,7 +3,7 @@
     python scripts/build_aliases.py            # append drafted rows for new watchlist symbols
     python scripts/build_aliases.py --dry-run  # print them, write nothing
 
-Brian and Claude edit the names file by hand (Chinese names, short names, `weak` marks, driver
+The owner and Claude edit the names file by hand (Chinese names, short names, `weak` marks, driver
 keywords), so this script never rewrites or removes a row: it only appends rows for symbols
 that have none. Drafts are the watchlist name, a short name without "Holdings", "Inc." and so
 on, and ticker forms ("0700.HK", "700 HK", "00700"). Read the drafts after a run: a short name

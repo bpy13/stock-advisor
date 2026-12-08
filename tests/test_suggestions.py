@@ -1,4 +1,4 @@
-"""Brian's stock shares as bench suggestions (Task R22); the Claude API is faked."""
+"""The owner's stock shares as bench suggestions (Task R22); the Claude API is faked."""
 
 import json
 from pathlib import Path

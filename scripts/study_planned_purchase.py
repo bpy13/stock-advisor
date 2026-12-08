@@ -1,6 +1,6 @@
 """Picking a planned purchase by the rankers (round 7, Task 1.3).
 
-The question: on a day Brian buys one watchlist stock with new cash and then holds it, does
+The question: on a day the owner buys one watchlist stock with new cash and then holds it, does
 choosing from the top group of a ranker beat choosing any stock of the same market? For each
 session and market, the mean return of the top 10% by score minus the mean return of every
 stock of that market the ranker scored, from the next open over 5, 20, 60 and 250 sessions.

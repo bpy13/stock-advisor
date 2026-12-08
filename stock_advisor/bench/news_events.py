@@ -10,9 +10,9 @@ one kind that start on the same index bar count once.
 Event kinds, one dimension at a time: each event category (``news.categories``, the plan's
 "FinBERT category"), the tone sign (mean member tone above or below 0) and the source count (1, 2 to 4, 5 or more).
 
-Rules (orchestrator's calls, 2026-12-06; Brian may change them):
+Rules (orchestrator's calls, 2026-12-06; the owner may change them):
 - An event starts at the first bar open after it was published, for every horizon: the first
-  price Brian could have traded at.
+  price the owner could have traded at.
 - Daily rows use bars and events before ``HOLDOUT_START`` only; the hold-out stays closed.
 - Hourly rows use Yahoo's 60m index bars, which reach back about two years, so they fall after
   ``HOLDOUT_START``. They are exploratory: they cannot pass, promote nothing, and do not count
@@ -68,7 +68,7 @@ KINDS: List[str] = ([f"category={c}" for c in CATEGORIES] + ["tone=positive", "t
 
 _REASONS = {
     "category": "news of this category may move the whole market (research file "
-                "section 2f; Brian 2026-11-10: capture news-induced swings)",
+                "section 2f; the owner 2026-11-10: capture news-induced swings)",
     "tone": "the tone of the day's news may set the market's direction",
     "sources": "a story carried by more sources may be bigger news and move the market more",
 }
@@ -294,7 +294,7 @@ RARE_KINDS = {
 }
 RARE_HORIZONS = ("1d", "5d")
 RARE_REASON = ("a rare, severe, new macro or regulation story is live information that may move "
-               "the whole market (Brian 2026-11-10: capture news-induced swings); round 1's kinds "
+               "the whole market (the owner 2026-11-10: capture news-induced swings); round 1's kinds "
                "were too common to test")
 STOCK_NEWS_SIGNALS = ("news_severe", "news_results", "news_deal_rating")
 STOCK_INDEX = {"HK": "^HSI", "US": "^GSPC"}  # each stock's market model runs on its own index
