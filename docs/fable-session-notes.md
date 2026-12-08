@@ -40,7 +40,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 23 done:** the nightly price steps timed out because Windows throttles the
   headless run 3 to 6 times and Yahoo's price repair is CPU work; the run now opts out,
   reads stock-loan rates first, and its steps cannot starve each other. Check the log
-  after the next 22:00 run. Round 27 (live, one task) closes three loose ends.
+  after the next 22:00 run. Round 27 done 9 Dec 04:27 (step limits; live from the next 22:00 run).
 - **Round 26 (the watcher's memory):** Task 1.1 done 9 Dec 04:26 (cause and fix are
   requests R29's: per-CPU maths buffers, event model kept; fix live since 02:40). Task
   1.2 owes the memory line, the test and the 2-hour reading. Workers run again.
