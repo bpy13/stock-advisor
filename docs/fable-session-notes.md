@@ -27,13 +27,14 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   each recommendation logged); the stock-loan rate is fetched; the code may make the
   read-only rate call on his Futu trading connection, nothing else there (decisions.md).
 - **Rounds 17, 18:** stock-loan rate store and nightly read (22:00 run, read-only call).
-- **Round 19 done:** `proven_recommendations.recommend()` and a "Proven signals" section;
-  research ranked new data (13F, analyst ratings, option prices, page views).
-- **Round 20 is live (8 Dec 21:45)**, `docs/plans/2026-12-08-round-20.md`: 13F changes in
-  fund holdings, 4 rows at 5 and 20 sessions; a probe of analyst rating data.
-- **Round 21 is live (8 Dec 22:05)**, `docs/plans/2026-12-08-round-21.md`: the
-  recommendation path follows the bench's schedule, runs nightly, reads the log.
-- **Round 16 done:** the weekly rankers at HK$50,000 a trade fail gate 3 at both brokers.
+- **Rounds 19, 21 done:** the path from a proven signal to a logged recommendation
+  (nightly at 22:00, the bench's schedule). What the first proven entry still needs is
+  listed in `docs/open-items.md` ("Before the first signal joins the proven set").
+- **Round 20: job, report, summary, review left.** 13F fund holdings, dated at the
+  45-day filing deadline (my first rule, the median date, was wrong), rows L0264 to L0267.
+- **Round 22 is live (8 Dec 23:20)**, `docs/plans/2026-12-08-round-22.md`: analyst
+  upgrades and downgrades (Yahoo, US, about 2,200 and 2,000 events), 4 rows at 5 and 20
+  sessions, entry the day after the stamp, stopping at gate 2.
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
   main level with or just ahead of origin/main; never push from an older commit.
 - `news.db-wal` is 64 MB since 8 Dec evening: the size limit works (checked 21:18).
