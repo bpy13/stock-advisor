@@ -23,13 +23,12 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **All eight families tested, none passed.** No test rows without new information.
 - **Rounds 13 to 15:** the tool's wording marks what is unproven; live since 8 Dec. The
   Orchestrator restarts services; I ask it and never restart one myself.
-- **Brian, 2026-12-08 (decisions.md):** recommend once a signal is legitimate, no
-  three-month record first (gates unchanged; log each recommendation with time and first
-  tradable price); the stock-loan rate is fetched, not assumed. I asked the Orchestrator
-  to edit `docs/milestones.md` and the charter: both are Brian's files, not mine.
-- **Round 17 is live (8 Dec 18:00)**, `docs/plans/2026-12-08-round-17.md`, 4 tasks: where
+- **Brian, 2026-12-08:** recommend once a signal passes the five gates, no three-month
+  wait (charter and milestones changed by the Orchestrator, 895e9fb; gates unchanged;
+  each recommendation logged); the stock-loan rate is fetched, not assumed.
+- **Round 17 is live (8 Dec 18:00)**, `docs/plans/2026-12-08-round-17.md`, 5 tasks: where
   the real stock-loan rate can be read (no live call; no worker touches the account); the
-  long-short gate reads a per-stock rate; the recommendation log check.
+  long-short gate reads a per-stock rate; the recommendation log; the wait leaves the code.
 - **Round 16 done:** the weekly rankers at HK$50,000 a trade fail gate 3 (Futu 0.70 to
   0.76 deflated, Hang Seng Bank about 0). No cost setting tested rescues them.
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
