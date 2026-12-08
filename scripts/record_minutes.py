@@ -27,6 +27,7 @@ import pandas as pd  # noqa: E402
 from stock_advisor import market_data, prices_cli  # noqa: E402
 from stock_advisor.bench import borrow_rates  # noqa: E402
 from stock_advisor.config import news_targets  # noqa: E402
+from stock_advisor.job_process import run_unthrottled_on_job_cpus  # noqa: E402
 from stock_advisor.price_sources import SOURCES  # noqa: E402
 from stock_advisor.price_store import INTERVALS as STORE_INTERVALS  # noqa: E402
 from stock_advisor.report import resolve_symbols_and_portfolio  # noqa: E402
@@ -41,6 +42,10 @@ RATES_LIMIT_SECONDS = 10 * 60  # the Futu trade SDK has no deadline of its own
 # (seconds to a few minutes in the log, 2026-12) always run before the watchdog (round 23).
 TAIL_RESERVE_SECONDS = 30 * 60
 BUDGET_USED_UP = "skipped: the run's time budget is used up"
+STOPPED_AT_LIMIT = "stopped at the time limit"
+# The walk stops itself at its limit; the thread is abandoned only if it is still busy this
+# long after (one fetch is cut off by prices_cli.FETCH_LIMIT_SECONDS).
+BACKSTOP_SECONDS = 5 * 60
 
 
 def _cached_rows(symbol: str, interval: str) -> int:
@@ -97,17 +102,26 @@ def write_log(line: str) -> None:
 
 
 def _refresh_with_limit(source: str, limit_seconds: float) -> str:
-    """Run one source's refresh in a daemon thread; give up on it after ``limit_seconds``.
+    """Run one source's refresh in a daemon thread; the walk stops itself after ``limit_seconds``.
 
-    Some network calls (yfinance, the Futu SDK) have no hard deadline of their own. A source
-    that never answers is left running in its daemon thread and dies when the process exits.
+    The walk checks its deadline before each fetch and cuts off any one fetch that hangs, so it
+    ends near the limit with its counts (round 23). If the thread is still busy
+    BACKSTOP_SECONDS later, it is left running in its daemon thread and dies with the process.
+    The line gives wall and process CPU seconds: low CPU on a slow step points to a slow server,
+    high CPU to the work itself (round 23 Task 1.1).
     """
     result: dict[str, str] = {}
+    began, cpu_began = time.monotonic(), time.process_time()
 
     def work() -> None:
         try:
-            done, failed, added = prices_cli.refresh(source, list(STORE_INTERVALS))
-            result["line"] = f"store {source}: done={done} failed={failed} bars_added={added}"
+            deadline = prices_cli._clock() + limit_seconds
+            r = prices_cli.refresh(source, list(STORE_INTERVALS), deadline=deadline)
+            line = (f"store {source}: done={r.done} failed={r.failed} cut_off={r.cut_off} "
+                    f"bars_added={r.added}")
+            if r.left:
+                line += f" {STOPPED_AT_LIMIT}; {r.left} fetches left for the next night"
+            result["line"] = line
         except Exception as exc:
             result["line"] = f"store {source}: ERROR {type(exc).__name__}: {exc}"
         finally:
@@ -120,10 +134,10 @@ def _refresh_with_limit(source: str, limit_seconds: float) -> str:
 
     thread = threading.Thread(target=work, name=f"refresh-{source}", daemon=True)
     thread.start()
-    thread.join(limit_seconds)
-    if thread.is_alive():
-        return f"store {source}: ERROR timeout after {limit_seconds:.0f} s"
-    return result["line"]
+    thread.join(limit_seconds + BACKSTOP_SECONDS)
+    line = result.get("line", f"store {source}: ERROR timeout after {limit_seconds:.0f} s")
+    return (f"{line} wall={time.monotonic() - began:.0f}s "
+            f"cpu={time.process_time() - cpu_began:.0f}s")
 
 
 def _clock() -> float:
@@ -156,8 +170,9 @@ def refresh_store(deadline: float | None = None) -> list[str]:
 
 
 def _not_refreshed(lines: list[str]) -> list[str]:
-    """The sources whose store line is not a finished refresh (error, timeout or skipped)."""
-    return [source for source, line in zip(SOURCES, lines) if " done=" not in line]
+    """The sources whose store line is not a finished refresh (error, stopped or skipped)."""
+    return [source for source, line in zip(SOURCES, lines)
+            if " done=" not in line or STOPPED_AT_LIMIT in line]
 
 
 def record_live(stale_sources: list[str] | tuple[str, ...] = ()) -> None:
@@ -264,6 +279,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # The 22:00 task runs headless; Windows throttling made its price steps 3-6 times slower
+    # (round 23 Task 1.1). Here, not in main(), so the tests never pin their own process.
+    run_unthrottled_on_job_cpus()
     code = main()
     sys.stdout.flush()
     sys.stderr.flush()
