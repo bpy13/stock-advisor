@@ -1,7 +1,7 @@
 """The stock-loan rate store and its Futu reader (round 17 Task 1.2). No network, no OpenD."""
 
 import json
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -20,8 +20,12 @@ def sample_frame() -> pd.DataFrame:
     return pd.DataFrame(json.loads(SAMPLE.read_text(encoding="utf-8"))["rows"])
 
 
+OLD_COLUMNS = ["symbol", "rate", "shortable", "read_on", "source"]  # the store before round 18
+
+
 def store(rows) -> pd.DataFrame:
-    return pd.DataFrame(rows, columns=br.COLUMNS)
+    """Rows in the old five-column shape; the store fills the newer columns as unknown."""
+    return pd.DataFrame(rows, columns=OLD_COLUMNS)
 
 
 def test_recorded_sample_becomes_store_rows_in_yearly_fractions():
@@ -159,10 +163,80 @@ def test_a_refused_call_is_logged_once_and_returns(fake_futu, monkeypatch, tmp_p
     symbols = [f"{n:04d}.HK" for n in range(1, 151)] + ["AAPL"]  # two HK requests and a US one
     with caplog.at_level("INFO", logger=br.log.name):
         line = br.read_today(symbols, TODAY, tmp_path / "r.parquet", pause=0)
-    assert len(fake_futu.made) == 1  # the first refusal ends the read
+    assert fake_futu.made == [symbols_hk_first_request(), ["US.AAPL"]]  # a refusal ends that market only
     assert line.startswith("OpenD refused the rate read") and caplog.text.count("refused") == 1
+    assert "HK: " in line and "US: " in line
     assert "1234567890123" not in caplog.text and "1234567890123" not in line  # no account number
     assert not (tmp_path / "r.parquet").exists()
+
+
+def symbols_hk_first_request():
+    return [f"HK.{n:05d}" for n in range(1, 101)]
+
+
+def answer_for(permit=lambda code: True, pool=1000.0, refuse=lambda code: False):
+    """A fake `get_margin_ratio` answer with one row per code asked for, in Futu's shape."""
+    def answer(codes):
+        if any(refuse(c) for c in codes):
+            return -1, "this market is refused"
+        return 0, pd.DataFrame([{"code": c, "is_short_permit": permit(c), "short_pool_remain": pool,
+                                 "short_fee_rate": 1.5} for c in codes])
+    return staticmethod(answer)
+
+
+def test_a_market_whose_every_stock_is_not_shortable_stores_nothing_for_it(fake_futu, monkeypatch, tmp_path, caplog):
+    # A cash account answers "not shortable" for every stock, with no error (round 18 decision 6).
+    monkeypatch.setattr(fake_futu, "answer", answer_for(permit=lambda c: c == "US.AAPL"))
+    with caplog.at_level("INFO", logger=br.log.name):
+        line = br.read_today(["0700.HK", "9988.HK", "AAPL", "MSFT"], TODAY, tmp_path / "r.parquet", pause=0)
+    rows = br.read_store(tmp_path / "r.parquet").set_index("symbol")
+    assert sorted(rows.index) == ["AAPL", "MSFT"]  # the mixed market is stored as answered
+    assert rows.loc["AAPL", "shortable"] and not rows.loc["MSFT", "shortable"]
+    note = "every stock came back not shortable; likely the wrong account; nothing stored for HK"
+    assert note in line and note in caplog.text
+
+
+def test_a_refusal_in_one_market_still_reads_and_stores_the_other(fake_futu, monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(fake_futu, "answer", answer_for(refuse=lambda c: c.startswith("HK.")))
+    with caplog.at_level("INFO", logger=br.log.name):
+        line = br.read_today(["0700.HK", "AAPL", "MSFT"], TODAY, tmp_path / "r.parquet", pause=0)
+    assert fake_futu.made == [["HK.00700"], ["US.AAPL", "US.MSFT"]]
+    assert br.read_store(tmp_path / "r.parquet")["symbol"].tolist() == ["AAPL", "MSFT"]
+    assert "OpenD refused the rate read (HK: this market is refused)" in caplog.text
+    assert "read 2 rates for 3 stocks" in line
+
+
+def test_a_read_after_midnight_keeps_the_runs_date_and_stores_the_exact_time(fake_futu, monkeypatch, tmp_path):
+    # The 22:00 run began on 8 Dec; its rate read starts at 00:15 on 9 Dec (round 18 decision 5).
+    monkeypatch.setattr(br, "_now", lambda: datetime(2026, 12, 9, 0, 15, 7))
+    br.read_today(["0700.HK"], TODAY, tmp_path / "r.parquet", pause=0)
+    row = br.read_store(tmp_path / "r.parquet").iloc[0]
+    assert row["read_on"] == TODAY
+    assert row["read_at"] == pd.Timestamp(2026, 12, 9, 0, 15, 7)
+
+
+def test_shares_left_to_borrow_are_stored_and_survive_a_second_read_the_same_day(fake_futu, monkeypatch, tmp_path):
+    path = tmp_path / "r.parquet"
+    monkeypatch.setattr(fake_futu, "answer", answer_for(pool=500.0))
+    br.read_today(["AAPL"], YESTERDAY, path, pause=0)
+    br.read_today(["AAPL"], TODAY, path, pause=0)
+    monkeypatch.setattr(fake_futu, "answer", answer_for(pool=700.0))
+    br.read_today(["AAPL"], TODAY, path, pause=0)  # a second read today
+    got = br.read_store(path).set_index("read_on")["available"].to_dict()
+    assert got == {YESTERDAY: 500.0, TODAY: 700.0}
+
+
+def test_an_older_store_without_the_new_columns_still_loads_and_takes_new_rows(fake_futu, tmp_path):
+    path = tmp_path / "r.parquet"
+    old = store([["AAPL", 0.01, True, YESTERDAY, br.SOURCE]])
+    old.assign(read_on=pd.to_datetime(old["read_on"])).to_parquet(path, index=False)
+    got = br.read_store(path)
+    assert list(got.columns) == br.COLUMNS and got["read_on"].tolist() == [YESTERDAY]
+    assert pd.isna(got.loc[0, "available"]) and pd.isna(got.loc[0, "read_at"])
+    br.read_today(["0700.HK"], TODAY, path, pause=0)
+    rows = br.read_store(path).set_index("symbol")
+    assert rows.loc["AAPL", "rate"] == 0.01 and rows.loc["0700.HK", "available"] == 1826900.0
+    assert br.rates_for(np.array(["AAPL"]), br.read_store(path), TODAY).rate.tolist() == [0.01]
 
 
 def test_two_days_of_reads_leave_two_days_of_rows_and_the_gate_uses_the_newer(fake_futu, monkeypatch, tmp_path):

@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import threading
 import time
+from datetime import date, datetime
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "record_minutes.py"
@@ -93,7 +94,7 @@ def test_the_nightly_run_reads_stock_loan_rates_after_its_own_work(monkeypatch, 
     monkeypatch.setattr(rm, "record", lambda symbols: (order.append("record"), ({"AAPL": 1}, []))[1])
     monkeypatch.setattr(rm, "refresh_store", lambda: order.append("store"))
     monkeypatch.setattr(rm, "record_live", lambda: order.append("live"))
-    monkeypatch.setattr(rm.borrow_rates, "read_today", lambda: order.append("rates") or "read 0 rates")
+    monkeypatch.setattr(rm.borrow_rates, "read_today", lambda **kw: order.append("rates") or "read 0 rates")
     assert rm.main() == 0
     assert order == ["record", "store", "live", "rates"]
     assert "stock-loan rates: read 0 rates" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
@@ -108,7 +109,7 @@ def test_a_failing_rate_read_never_fails_the_nightly_run(monkeypatch, tmp_path):
     monkeypatch.setattr(rm, "refresh_store", lambda: [])
     monkeypatch.setattr(rm, "record_live", lambda: None)
 
-    def boom():
+    def boom(**kw):
         raise RuntimeError("SDK exploded")
 
     monkeypatch.setattr(rm.borrow_rates, "read_today", boom)
@@ -119,10 +120,10 @@ def test_a_failing_rate_read_never_fails_the_nightly_run(monkeypatch, tmp_path):
 def test_a_rate_read_that_hangs_ends_with_an_error_line_inside_its_limit(monkeypatch, tmp_path):
     rm = _load_with_log(monkeypatch, tmp_path)
     never = threading.Event()
-    monkeypatch.setattr(rm.borrow_rates, "read_today", lambda: never.wait() and "")
+    monkeypatch.setattr(rm.borrow_rates, "read_today", lambda **kw: never.wait() and "")
     monkeypatch.setattr(rm, "RATES_LIMIT_SECONDS", 0.3)
     began = time.monotonic()
-    rm.record_borrow_rates()
+    rm.record_borrow_rates(date(2026, 12, 8))
     assert time.monotonic() - began < 2
     assert "stock-loan rates: ERROR timeout" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
     never.set()
@@ -139,3 +140,40 @@ def test_the_first_price_fill_line_reaches_the_recorder_log(monkeypatch, tmp_pat
     log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
     assert "live record: 3 rows" in log
     assert "recommendations: fill ERROR KeyError" in log
+
+
+class _OneAnswerContext:
+    """A fake Futu trade connection: get_margin_ratio and close only."""
+
+    def __init__(self, market=None):
+        pass
+
+    def get_margin_ratio(self, codes):
+        import pandas as pd
+
+        return 0, pd.DataFrame([{"code": c, "is_short_permit": True, "short_pool_remain": 900.0,
+                                 "short_fee_rate": 1.2} for c in codes])
+
+    def close(self):
+        pass
+
+
+def test_a_rate_read_after_midnight_is_dated_the_day_the_2200_run_began(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    br = rm.borrow_rates
+    monkeypatch.setattr(rm, "_start_watchdog", lambda limit: None)
+    monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL"])
+    monkeypatch.setattr(rm, "_holdings", lambda: [])
+    monkeypatch.setattr(rm, "record", lambda symbols: ({"AAPL": 1}, []))
+    monkeypatch.setattr(rm, "refresh_store", lambda: [])
+    monkeypatch.setattr(rm, "record_live", lambda: None)
+    monkeypatch.setattr(rm, "_now", lambda: datetime(2026, 12, 8, 22, 0))  # the run begins
+    monkeypatch.setattr(br, "_now", lambda: datetime(2026, 12, 9, 0, 15))  # the rate read begins
+    monkeypatch.setattr(br, "enabled", lambda: True)
+    monkeypatch.setattr(br, "_port_open", lambda: True)
+    monkeypatch.setattr(br, "_trade_context", _OneAnswerContext)
+    monkeypatch.setattr(br, "watchlist_symbols", lambda: ["AAPL"])
+    assert rm.main() == 0
+    row = br.read_store().iloc[0]  # the test's own store (conftest)
+    assert row["read_on"] == date(2026, 12, 8) and str(row["read_at"]) == "2026-12-09 00:15:00"
+    assert "stock-loan rates: read 1 rates for 1 stocks" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")

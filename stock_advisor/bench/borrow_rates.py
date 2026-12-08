@@ -2,13 +2,20 @@
 
 The store, `data/cache/borrow_rates/rates.parquet`, holds one row per symbol and day (Futu
 keeps no history, so each day's read is kept; round 17 Task 1.5): the yearly rate as a fraction
-(0.0089 = 0.89%), whether the broker lets the account sell it short, the date read and the
-source. Nothing else from the answer, and no account field, is stored. The only source is
+(0.0089 = 0.89%), whether the broker lets the account sell it short, the date of the nightly
+run that read it, the exact time read, the shares left to borrow and the source (round 18).
+Nothing else from the answer, and no account field, is stored. A store written before round 18
+has no time or shares column; it loads with both unknown. The only source is
 Futu's `get_margin_ratio` (research note `docs/research/2026-12-08-stock-loan-rate.md`): today's
 rate for Brian's real securities account, on the trading side of OpenD (Brian, 2026-12-08:
 read-only). The reader is on unless `FUTU_BORROW_RATES=0` is in `.env`; it opens a trade
 connection and calls `get_margin_ratio` and `close` only, never an unlock, an order or any
 other trading call (a test checks the module's names). The 22:00 recorder calls `read_today`.
+
+The reader never lists or checks accounts (Brian's word covers the rate call only). Futu reads
+with the first account it finds; a cash account answers "not shortable" for every stock, with
+no error. So a market whose every stock comes back not shortable is treated as suspect: logged,
+nothing stored for it (round 18 decision 6). A refusal in one market ends that market only.
 
 A rate read today is today's rate: the gate applies each stock's newest row to the whole
 history and says so. A stock with no row, no rate (`'N/A'`) or a newest row older than
@@ -22,9 +29,9 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
-from typing import Dict, Iterable, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -35,13 +42,15 @@ log = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 STORE_PATH = _REPO_ROOT / "data" / "cache" / "borrow_rates" / "rates.parquet"
-COLUMNS = ["symbol", "rate", "shortable", "read_on", "source"]
+# read_at and available came in round 18; an older store lacks them (read_store fills them).
+COLUMNS = ["symbol", "rate", "shortable", "read_on", "source", "read_at", "available"]
 SOURCE = "futu get_margin_ratio"
 SETTING = "FUTU_BORROW_RATES"
 MAX_AGE_DAYS = 30
 CODES_PER_REQUEST = 100  # Futu: at most 100 stocks per request, 10 requests per 30 seconds
 REQUEST_PAUSE = 3.1  # seconds between requests, so 10 never fall within 30 seconds
 NOT_ANSWERING = "OpenD is not answering; no rate read today"
+SUSPECT = "every stock came back not shortable; likely the wrong account; nothing stored for {market}"
 
 
 # --- The store ---------------------------------------------------------------------------------
@@ -50,9 +59,11 @@ def read_store(path: Optional[Path] = None) -> pd.DataFrame:
     path = Path(path or STORE_PATH)
     if not path.exists():
         return pd.DataFrame(columns=COLUMNS)
-    frame = pd.read_parquet(path)
+    frame = pd.read_parquet(path).reindex(columns=COLUMNS)  # an older file: new columns unknown
     frame["read_on"] = pd.to_datetime(frame["read_on"]).dt.date
-    return frame[COLUMNS]
+    frame["read_at"] = pd.to_datetime(frame["read_at"])
+    frame["available"] = frame["available"].astype(float)
+    return frame
 
 
 def write_store(rows: pd.DataFrame, path: Optional[Path] = None) -> pd.DataFrame:
@@ -62,7 +73,9 @@ def write_store(rows: pd.DataFrame, path: Optional[Path] = None) -> pd.DataFrame
     old = read_store(path)
     new_keys = set(zip(rows["symbol"], rows["read_on"]))
     kept = old[[key not in new_keys for key in zip(old["symbol"], old["read_on"])]]
-    merged = pd.concat([kept, rows[COLUMNS]], ignore_index=True)
+    rows = rows.reindex(columns=COLUMNS).astype({"available": float})
+    rows["read_at"] = pd.to_datetime(rows["read_at"])
+    merged = pd.concat([kept, rows], ignore_index=True)
     merged = merged.sort_values(["symbol", "read_on"]).reset_index(drop=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     # Futu keeps no history, so this file is the only copy: write a temporary file and rename
@@ -78,7 +91,7 @@ class Rates:
     rate: np.ndarray  # yearly fraction per symbol
     fetched: np.ndarray  # True where the rate came from the store
     shortable: np.ndarray  # False only where a fresh row says the stock may not be sold short
-    read_on: Optional[date]  # the newest date among the rates used, None if none was
+    read_on: Optional[date]  # the newest date among the stored answers used, None if none was
 
 
 def rates_for(symbols: np.ndarray, store: pd.DataFrame, today: date,
@@ -97,9 +110,9 @@ def rates_for(symbols: np.ndarray, store: pd.DataFrame, today: date,
             continue
         row = by_symbol.loc[symbol]
         shortable[i] = bool(row["shortable"])
+        used.append(row["read_on"])  # its permit is used even when it has no rate
         if pd.notna(row["rate"]):
             rate[i], fetched[i] = float(row["rate"]), True
-            used.append(row["read_on"])
     return Rates(rate, fetched, shortable, max(used) if used else None)
 
 
@@ -123,13 +136,16 @@ def _number(value) -> float:
         return float("nan")
 
 
-def from_margin_ratio(frame: pd.DataFrame, code_to_symbol: Dict[str, str], read_on: date) -> pd.DataFrame:
+def from_margin_ratio(frame: pd.DataFrame, code_to_symbol: Dict[str, str], read_on: date,
+                      read_at: Optional[datetime] = None) -> pd.DataFrame:
     """Store rows from a `get_margin_ratio` answer. `short_fee_rate` is in percent (0.89 =
-    0.89%) and taken as yearly; only an explicit False in `is_short_permit` blocks a short."""
+    0.89%) and taken as yearly; only an explicit False in `is_short_permit` blocks a short;
+    `short_pool_remain` is the shares left to borrow."""
     rows = [{"symbol": code_to_symbol[r["code"]],
              "rate": _number(r["short_fee_rate"]) / 100,
              "shortable": str(r["is_short_permit"]).strip().lower() not in ("false", "0"),
-             "read_on": read_on, "source": SOURCE}
+             "read_on": read_on, "source": SOURCE, "read_at": read_at,
+             "available": _number(r.get("short_pool_remain"))}
             for r in frame.to_dict("records") if r["code"] in code_to_symbol]
     return pd.DataFrame(rows, columns=COLUMNS)
 
@@ -165,22 +181,31 @@ def _trade_context(market: str):
     return futu.OpenSecTradeContext(filter_trdmarket=getattr(futu.TrdMarket, market), host=HOST, port=PORT)
 
 
+def _now() -> datetime:
+    return datetime.now().replace(microsecond=0)
+
+
 def _no_numbers(text: str) -> str:
     """Hide any long digit run (an account number) in a broker message before it is logged."""
     return re.sub(r"\d{6,}", "<number>", text)
 
 
-def fetch(symbols: Iterable[str], read_on: date, pause: float = REQUEST_PAUSE) -> Tuple[pd.DataFrame, Optional[str]]:
-    """Today's rates for `symbols`, one connection per market, 100 codes a request.
+def fetch(symbols: Iterable[str], read_on: date,
+          pause: float = REQUEST_PAUSE) -> Tuple[pd.DataFrame, List[str], List[str]]:
+    """Today's rates for `symbols`, one connection per market, 100 codes a request. `read_on`
+    is the date the rows carry (the nightly run's start date); each row also gets the time its
+    market's read began.
 
-    Returns (rows read, None) or, at the first refused request or SDK error, (rows read before
-    it, the reason): a refusal (not logged in, no margin account) ends the read."""
+    Returns (rows to store, refusals, suspect notes). A refused request or SDK error (not
+    logged in, no margin account) ends that market's read and keeps what it read before; the
+    other market is still read. A market whose every stock came back not shortable is dropped
+    with a suspect note (see the module note)."""
     by_market: Dict[str, Dict[str, str]] = {}
     for symbol in symbols:
         by_market.setdefault("HK" if symbol.upper().endswith(".HK") else "US", {})[to_futu_code(symbol)] = symbol
-    frames, refused, first = [], None, True
+    frames, refusals, suspects, first = [], [], [], True
     for market, codes in by_market.items():
-        listed = list(codes)
+        listed, read, read_at = list(codes), [], _now()
         try:
             ctx = _trade_context(market)
             try:
@@ -190,23 +215,28 @@ def fetch(symbols: Iterable[str], read_on: date, pause: float = REQUEST_PAUSE) -
                     first = False
                     ret, data = ctx.get_margin_ratio(listed[offset:offset + CODES_PER_REQUEST])
                     if ret != 0:
-                        refused = f"{market}: {data}"
+                        refusals.append(_no_numbers(f"{market}: {data}"))
                         break
-                    frames.append(from_margin_ratio(data, codes, read_on))
+                    read.append(from_margin_ratio(data, codes, read_on, read_at))
             finally:
                 ctx.close()
         except Exception as exc:
-            refused = f"{market}: {type(exc).__name__}: {exc}"
-        if refused:
-            break
+            refusals.append(_no_numbers(f"{market}: {type(exc).__name__}: {exc}"))
+        market_rows = pd.concat(read, ignore_index=True) if read else None
+        if market_rows is not None and len(market_rows) and not market_rows["shortable"].astype(bool).any():
+            suspects.append(SUSPECT.format(market=market))
+        elif market_rows is not None:
+            frames.append(market_rows)
     rows = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=COLUMNS)
-    return rows, refused and _no_numbers(refused)
+    return rows, refusals, suspects
 
 
-def read_today(symbols: Optional[Iterable[str]] = None, today: Optional[date] = None,
+def read_today(symbols: Optional[Iterable[str]] = None, run_date: Optional[date] = None,
                path: Optional[Path] = None, pause: float = REQUEST_PAUSE) -> str:
     """Read today's rates for `symbols` (default: the watchlist) into the store; return one
-    log line. Never raises for an expected failure: off, OpenD not answering, or refused."""
+    log line. `run_date` is the date the rows carry: the 22:00 recorder passes the day its run
+    began, since the read often starts after midnight (default: today). Never raises for an
+    expected failure: off, OpenD not answering, refused, or a suspect answer."""
     if not enabled():
         line = f"off ({SETTING}=0 in .env); no rate read today"
         log.info(line)
@@ -215,11 +245,13 @@ def read_today(symbols: Optional[Iterable[str]] = None, today: Optional[date] = 
         log.info(NOT_ANSWERING)
         return NOT_ANSWERING
     symbols = list(watchlist_symbols() if symbols is None else symbols)
-    rows, refused = fetch(symbols, today or date.today(), pause)
+    rows, refusals, suspects = fetch(symbols, run_date or date.today(), pause)
     if len(rows):
         write_store(rows, path)
     summary = (f"read {len(rows)} rates for {len(symbols)} stocks ({int(rows['rate'].notna().sum())} "
                f"with a rate, {int((~rows['shortable'].astype(bool)).sum())} not shortable)")
-    line = f"OpenD refused the rate read ({refused}); {summary}" if refused else summary
+    line = "; ".join([summary, *suspects])
+    if refusals:
+        line = f"OpenD refused the rate read ({'; '.join(refusals)}); {line}"
     log.info(line)
     return line

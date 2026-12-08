@@ -330,7 +330,8 @@ def test_pairs_signal_reports_long_short_apart_with_borrow_interest(table, led, 
 
 def rate_store(tmp_path, rows):
     path = tmp_path / "rates.parquet"
-    pd.DataFrame(rows, columns=borrow_rates.COLUMNS).to_parquet(path)
+    # The five columns of the store before round 18: an older file must still load.
+    pd.DataFrame(rows, columns=["symbol", "rate", "shortable", "read_on", "source"]).to_parquet(path)
     return path
 
 
@@ -346,6 +347,7 @@ def test_empty_rate_store_keeps_todays_long_short_numbers(table, led, tmp_path):
     assert result.details["sharpe_long_short"] == pytest.approx(2.4684120864460968, abs=1e-12)
     check = long_short_row(result).check
     assert "0 short positions at a fetched rate" in check and "3.0%/yr assumed" in check
+    assert long_short_row(result).value.startswith("no stored rates; ")
 
 
 def test_stored_rate_is_charged_on_that_stocks_short_leg(table, tmp_path):
@@ -367,7 +369,13 @@ def test_stock_with_a_stored_rate_is_counted_and_dated_in_the_report(table, led,
     result = run(sig, led, table, tmp_path, borrow_store=store, now=datetime(2026, 12, 8, 18, 0))
     check = long_short_row(result).check
     assert "0 short positions at a fetched rate" not in check and "rates read 2026-12-08" in check
-    assert "today's rate applied to the whole history" in check
+    assert "today's rate is applied to the whole history" in check
+    assert "today's list of stocks that may be sold short is applied to the whole history" in check
+    assert long_short_row(result).value.startswith("rates of 2026-12-08; ")
+    report = result.report_path.read_text(encoding="utf-8")
+    assert "rates read 2026-12-08" in report and "today's list of stocks that may be sold short" in report
+    kept = ledger.read_rows(led)[0]["result"]  # the text the ledger keeps for this test
+    assert "deflated Sharpe, long-short: rates of 2026-12-08; " in kept
     assert result.details["sharpe_long_short"] < 2.4684120864460968  # 20% costs more than 3%
 
 

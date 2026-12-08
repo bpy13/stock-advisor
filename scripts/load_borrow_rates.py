@@ -4,8 +4,9 @@
 
 The 22:00 recorder (scripts/record_minutes.py) runs the same read every night; this script is
 for a read by hand. On by default; FUTU_BORROW_RATES=0 in .env switches it off. It checks that
-OpenD's port answers first, and a refused read (not logged in, no margin account) is reported,
-not raised. It calls Futu's get_margin_ratio only; it never unlocks trading or places an order.
+OpenD's port answers first. A refused read (not logged in, no margin account) is reported, not
+raised, and ends that market only; a market whose every stock comes back not shortable (likely
+the wrong account) is reported and nothing is stored for it. Rows carry today's date. It calls Futu's get_margin_ratio only; it never unlocks trading or places an order.
 Rows (one per stock and day) go to data/cache/borrow_rates/rates.parquet, which the long-short
 gate reads (stock_advisor/bench/borrow_rates.py).
 """

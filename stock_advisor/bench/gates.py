@@ -24,7 +24,10 @@ Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file
   pairs signal passes gate 3 if either version meets the mark. The interest is each stock's
   rate from the stock-loan store (`borrow_rates`), today's rate applied to the whole history;
   a stock with no fresh rate gets `fees.MOOMOO_STOCK_LOAN_RATE`, and a stock the broker says
-  may not be sold short never enters the short group (round 17 Task 1.2).
+  may not be sold short never enters the short group (round 17 Task 1.2); today's list of
+  such stocks is so applied to the whole history too. The report says both, and the result
+  the ledger keeps names the date of the rates used, since a rerun on another day can differ
+  (round 18).
 - **Banded holding.** A variant with an exit mark (`Signal.exits`) keeps a stock it holds until
   its rank leaves that top fraction (never below the fitted one); the group's size then varies
   and its return is the equal-weight mean of the names held. Gates 3 to 5 use the same rule;
@@ -601,14 +604,20 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
                                   shortable=shortable)
         dsr_ls, sr_ls, n_ls = deflated_sharpe(fit_ls.oos, n_tries)
         held = short_positions(panel, fit_ls.fraction, signal.event, shortable)
-        fetched = f", rates read {rates.read_on}, today's rate applied to the whole history" if rates.read_on else ""
         barred = int((~shortable).sum())
+        # The store holds today's answers only, so both caveats hold whenever it is used
+        # (round 18 decisions 1 and 2); the date goes into the value, which the ledger keeps.
+        caveats = (f"; rates read {rates.read_on}; today's rate is applied to the whole history; "
+                   "today's list of stocks that may be sold short is applied to the whole history"
+                   if rates.read_on else "")
+        dated = f"rates of {rates.read_on}" if rates.read_on else "no stored rates"
         rows.append(GateRow(
             3, f"deflated Sharpe, long-short (reported apart; top and bottom {fit_ls.fraction:.0%}, "
-               f"moomoo stock loan: {held[rates.fetched].sum()} short positions at a fetched rate{fetched}, "
+               f"moomoo stock loan: {held[rates.fetched].sum()} short positions at a fetched rate, "
                f"{held[~rates.fetched].sum()} at {fees.MOOMOO_STOCK_LOAN_RATE:.1%}/yr assumed"
-               + (f"; {barred} stock{'s' if barred != 1 else ''} not shortable left out" if barred else "") + ")",
-            f"{_fmt(dsr_ls)} (Sharpe {_fmt(sr_ls, 3)}/period)", f">= {GATE_DEFLATED_SHARPE}",
+               + (f"; {barred} stock{'s' if barred != 1 else ''} not shortable left out" if barred else "")
+               + caveats + ")",
+            f"{dated}; {_fmt(dsr_ls)} (Sharpe {_fmt(sr_ls, 3)}/period)", f">= {GATE_DEFLATED_SHARPE}",
             dsr_ls >= GATE_DEFLATED_SHARPE))
         result.details.update(sharpe_long_short=sr_ls, dsr_long_short=dsr_ls)
         # Upper bound: the same at Futu's cash margin rates, in case a signal only pays at 3%.

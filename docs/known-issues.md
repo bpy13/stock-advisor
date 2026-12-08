@@ -334,12 +334,23 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - Since round 17 Task 1.5 the reader is on by default (`FUTU_BORROW_RATES=0` switches it off)
   and the 22:00 recorder calls it after its own work, in a thread with a 10-minute limit. Its
   line in `recorder_log.txt` starts `stock-loan rates:`. OpenD closed gives "OpenD is not
-  answering; no rate read today"; a refusal gives "OpenD refused the rate read (...)". The first
-  refusal ends that night's read; rows read before it are kept.
-- The store keeps one row per stock and day; the gate uses each stock's newest row.
+  answering; no rate read today"; a refusal gives "OpenD refused the rate read (HK: ...)". Since
+  round 18 a refusal ends that market's read only; the other market is still read and stored.
+- **A wrong account looks like "nothing may be sold short".** The reader never lists accounts
+  (Brian's word covers the rate call only), so Futu reads with the first account it finds. A
+  cash account answers "not shortable" for every stock, with no error. Since round 18 a market
+  whose every stock comes back not shortable stores nothing, and the line ends "every stock
+  came back not shortable; likely the wrong account; nothing stored for HK" (or US). A market
+  with a mix is stored as answered.
+- The store keeps one row per stock and day; the gate uses each stock's newest row. Since round
+  18 a row also carries `read_at` (the exact time read) and `available` (shares left to borrow,
+  Futu's `short_pool_remain`). `read_on` is the day the 22:00 run began, even when the read
+  starts after midnight. A store written before round 18 loads with both new columns unknown.
+- The gate's long-short value starts "rates of <date>" (or "no stored rates"), so the ledger
+  keeps the date: a rerun on another day can read other rates and give other numbers.
 - It has never run against OpenD: untested there are the default `security_firm`, the
-  `US.<symbol>` codes (a code Futu does not know may fail the whole request, which now ends the
-  read for that night) and whether a cash account answers at all.
+  `US.<symbol>` codes (a code Futu does not know may fail the whole request, which ends that
+  market's read for the night) and whether a cash account answers at all.
 - Tests never read the real store or reach OpenD: `tests/conftest.py` points
   `borrow_rates.STORE_PATH` at a missing file and makes `_port_open` answer False.
 - A test fails if `borrow_rates.py` names any Futu trade call other than `get_margin_ratio` and

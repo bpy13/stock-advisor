@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import sys
 import threading
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -155,15 +155,21 @@ def record_live() -> None:
     write_log(line)
 
 
-def record_borrow_rates() -> None:
+def _now() -> datetime:
+    return datetime.now()
+
+
+def record_borrow_rates(run_date: date) -> None:
     """Read today's stock-loan rates (round 17 Task 1.5) in a daemon thread with its own limit.
 
-    Any failure or a hang gives one ERROR line in the log; it never fails the nightly run."""
+    The rows carry `run_date`, the day the 22:00 run began: the read itself often starts after
+    midnight (round 18 decision 5). Any failure or a hang gives one ERROR line in the log; it
+    never fails the nightly run."""
     result: dict[str, str] = {}
 
     def work() -> None:
         try:
-            result["line"] = f"stock-loan rates: {borrow_rates.read_today()}"
+            result["line"] = f"stock-loan rates: {borrow_rates.read_today(run_date=run_date)}"
         except Exception as exc:
             result["line"] = f"stock-loan rates: ERROR {type(exc).__name__}: {exc}"
 
@@ -191,6 +197,7 @@ def _start_watchdog(limit_seconds: float) -> threading.Timer:
 
 
 def main() -> int:
+    run_date = _now().date()  # before any work: the rate read is dated by the run's start
     _start_watchdog(RUN_LIMIT_SECONDS)
     symbols = news_targets(_holdings())
     added, failed = record(symbols)
@@ -204,7 +211,7 @@ def main() -> int:
     write_log(summary)
     refresh_store()
     record_live()
-    record_borrow_rates()
+    record_borrow_rates(run_date)
     return 1 if symbols and not added else 0
 
 
