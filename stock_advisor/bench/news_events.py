@@ -645,7 +645,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         span = f"events {start or 'all'} to {end or HOLDOUT_START}"
         header = [
             f"Run {pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC; {span}; store "
-            f"{os.environ.get('STOCK_DATA_ROOT') or 'checkout data'}.",
+            f"{'STOCK_DATA_ROOT' if os.environ.get('STOCK_DATA_ROOT') else 'checkout data'}.",
             f"Daily bars, events and stock sessions before {HOLDOUT_START} only (hold-out "
             "closed). Each abnormal return runs open to open: from the first open after the event "
             "to the open 1, 5 or 20 sessions later, times the direction fixed before the run.",
@@ -700,7 +700,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if len(events) else "none")
     header = [
         f"Run {pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC; events {len(events):,} "
-        f"({span}); store {os.environ.get('STOCK_DATA_ROOT') or 'checkout data'}.",
+        f"({span}); store {'STOCK_DATA_ROOT' if os.environ.get('STOCK_DATA_ROOT') else 'checkout data'}.",
         f"Daily bars and events before {HOLDOUT_START} only (hold-out closed). Each event starts "
         "at the first bar open after it was published. Index on its own: constant-mean model, "
         "250-bar estimation window; all events of a kind on one bar count once.",

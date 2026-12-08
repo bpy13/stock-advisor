@@ -426,7 +426,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                       for m, (_, i) in panels.items())
     header = [
         f"Run {pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC; stories {args.start or 'all'} to "
-        f"{args.end or HOLDOUT_START}; store {os.environ.get('STOCK_DATA_ROOT') or 'checkout data'}.",
+        f"{args.end or HOLDOUT_START}; store {'STOCK_DATA_ROOT' if os.environ.get('STOCK_DATA_ROOT') else 'checkout data'}.",
         f"Hourly bars (US: Alpaca, Hong Kong: Futu) before {HOLDOUT_START} only (hold-out "
         "closed). Entry: the first bar of the stock's session opening at least 15 minutes after "
         "the story; 1h exits at the next bar's open, 1d at the open one session later at the same "
