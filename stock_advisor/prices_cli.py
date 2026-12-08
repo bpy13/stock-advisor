@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import argparse
 import logging
+import threading
 import time
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
 import pandas as pd
 
@@ -16,9 +18,28 @@ from stock_advisor.watchlist import load_watchlist
 
 PAUSE_SECONDS = 0.5
 HOURLY_OVERLAP_DAYS = 7  # refetch this much before the last stored hourly bar
+# One fetch that never answers is cut off after this long and the walk goes on. A normal fetch
+# takes 2-4 s; a throttled Yahoo daily fetch with price repair took up to 107 s (round 23).
+FETCH_LIMIT_SECONDS = 180
 log = logging.getLogger(__name__)
 # Holdings first, then index funds: Futu's history quota covers a limited number of symbols.
 _KIND_ORDER = {"holding": 0, "index_fund": 1}
+
+
+class RefreshResult(NamedTuple):
+    done: int
+    failed: int
+    cut_off: int  # fetches stopped by FETCH_LIMIT_SECONDS
+    added: int  # bars added
+    left: int  # fetches not reached before the deadline
+
+
+class FetchCutOff(Exception):
+    """A fetch did not answer within its limit; its thread is left to finish on its own."""
+
+
+def _clock() -> float:
+    return time.monotonic()
 
 
 def _serves(module, item) -> bool:
@@ -28,20 +49,61 @@ def _serves(module, item) -> bool:
     return (market is None or item.market == market) and (kinds is None or item.kind in kinds)
 
 
-def refresh(source: str, intervals: list[str], limit: int | None = None) -> tuple[int, int, int]:
-    """Fetch every watchlist symbol into the store. Returns (done, failed, bars added).
+def _fetch_with_limit(module, symbol: str, interval: str, start, limit_seconds: float):
+    """``module.fetch`` in a daemon thread; raise FetchCutOff if it has not answered in time.
 
-    Symbols the source does not serve are skipped and not counted. When Futu's history quota
-    runs out the walk stops, and every symbol not yet fetched counts as failed."""
+    yfinance and the Futu SDK have no hard deadline of their own. A late answer is dropped:
+    only this walk writes to the store."""
+    result: dict = {}
+
+    def work() -> None:
+        try:
+            result["bars"] = module.fetch(symbol, interval, start, None)
+        except BaseException as exc:  # handed to the walk, which decides what it means
+            result["error"] = exc
+
+    thread = threading.Thread(target=work, name=f"fetch-{symbol}-{interval}", daemon=True)
+    thread.start()
+    thread.join(limit_seconds)
+    if thread.is_alive():
+        raise FetchCutOff(f"cut off after {limit_seconds:.0f} s")
+    if "error" in result:
+        raise result["error"]
+    return result["bars"]
+
+
+def _stored_at(source: str, interval: str, symbol: str) -> float:
+    """When this source last wrote the symbol's raw file; 0 if never."""
+    try:
+        return price_store._path(source, interval, "raw", symbol).stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def refresh(source: str, intervals: list[str], limit: int | None = None,
+            deadline: float | None = None) -> RefreshResult:
+    """Fetch every watchlist symbol into the store.
+
+    Symbols the source does not serve are skipped and not counted. Holdings come first, then
+    the fetches stored longest ago, so a walk cut off one night continues with the rest first
+    the next. Each symbol is written as soon as it is fetched. At ``deadline`` (a ``_clock()``
+    value) the walk stops and counts the fetches left. When Futu's history quota runs out the
+    walk stops, and every symbol not yet fetched counts as failed."""
     items = load_watchlist()
     if limit is not None:
         items = items[:limit]
     module = SOURCES[source]
     items = sorted((i for i in items if _serves(module, i)), key=lambda i: _KIND_ORDER.get(i.kind, 2))
-    done = failed = added = 0
     jobs = [(interval, item) for interval in intervals for item in items
             if not (interval == "60m" and item.market == "OTHER")]
+    # Holdings, then oldest stored first; the sort is stable, so ties keep the order above.
+    jobs.sort(key=lambda job: (job[1].kind != "holding", _stored_at(source, job[0], job[1].symbol)))
+    done = failed = cut_off = added = 0
     for n, (interval, item) in enumerate(jobs):
+        left = None if deadline is None else deadline - _clock()
+        if left is not None and left <= 0:
+            log.warning("%s: time limit reached; %d symbol fetches wait", source, len(jobs) - n)
+            return RefreshResult(done, failed, cut_off, added, len(jobs) - n)
         stored = price_store.read_bars(item.symbol, interval, adjusted=False, source=source)
         before = len(stored)
         # Hourly bars have no adjusted form, so only recent bars need fetching; a full
@@ -50,8 +112,11 @@ def refresh(source: str, intervals: list[str], limit: int | None = None) -> tupl
         start = None
         if interval == "60m" and before:
             start = stored.index.max() - pd.Timedelta(days=HOURLY_OVERLAP_DAYS)
+        # Never log a holding's symbol: the console and logs are not private.
+        name = "a holding" if item.kind == "holding" else item.symbol
         try:
-            raw, adjusted = module.fetch(item.symbol, interval, start, None)
+            fetch_limit = FETCH_LIMIT_SECONDS if left is None else min(FETCH_LIMIT_SECONDS, left)
+            raw, adjusted = _fetch_with_limit(module, item.symbol, interval, start, fetch_limit)
             if raw.empty:
                 raise ValueError("no bars returned")
             price_store.write_bars(source, interval, item.symbol, raw, adjusted)
@@ -60,17 +125,18 @@ def refresh(source: str, intervals: list[str], limit: int | None = None) -> tupl
             failed += waiting
             log.warning("%s: history quota used up; %d symbol fetches wait", source, waiting)
             break
+        except FetchCutOff as exc:
+            cut_off += 1
+            log.warning("%s %s %s", name, interval, exc)
         except Exception as exc:  # one bad symbol must not stop the walk
             failed += 1
-            # Never log a holding's symbol: the console and logs are not private.
-            name = "a holding" if item.kind == "holding" else item.symbol
             log.warning("%s %s failed: %s", name, interval, exc)
         else:
             done += 1
             after = len(price_store.read_bars(item.symbol, interval, adjusted=False, source=source))
             added += after - before
         time.sleep(PAUSE_SECONDS)
-    return done, failed, added
+    return RefreshResult(done, failed, cut_off, added, 0)
 
 
 def compare(report_dir: Path | None = None) -> Path:
@@ -105,8 +171,8 @@ def main(argv: list[str] | None = None) -> int:
         compare()
     elif args.cmd == "refresh":
         intervals = [args.interval] if args.interval else list(price_store.INTERVALS)
-        done, failed, added = refresh(args.source, intervals, args.limit)
-        print(f"refresh {args.source}: {done} symbols done, {failed} failed, {added} bars added")
+        done, failed, cut_off, added, _ = refresh(args.source, intervals, args.limit)
+        print(f"refresh {args.source}: {done} symbols done, {failed} failed, {cut_off} cut off, {added} bars added")
     else:
         table = price_store.status()
         print(table.to_string(index=False) if not table.empty else "store is empty")

@@ -33,9 +33,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Rounds 20, 22: new data, both fail gate 2.** 13F fund holdings (L0264 to L0267, best
   t 0.87) and analyst rating changes from the day after the stamp (L0268 to L0271,
   about 3,700 events, best t 0.18). Ledger: 271 rows, 0 passed. Round 22's review is left.
-- **Next, after round 23:** a round of recorders for data with no history (option-chain
-  summaries nightly; the rating store kept current), so later tests become possible.
-  No more cuts of the rating or fund-holdings data.
+- **Yahoo's terms forbid scripts** (round 22 review). Inbox card open since 9 Dec; my
+  default in use: prices only from Yahoo, no rating loads, no option-price recorder.
+  My mistake: I let the rating load run on "same terms as prices" without asking.
+- First stock-loan rate read worked: 9 Dec 00:47, 206 rates, 2 stocks not shortable.
 - **Round 23 is live (9 Dec 00:20)**, `docs/plans/2026-12-09-round-23.md`: the nightly
   price refresh times out most nights (Yahoo, Alpaca) and can starve the last steps;
   diagnose, reorder (stock-loan read first), fix.
@@ -59,9 +60,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   write says so in its rules.
 
 ## Owed by me
-- **After the 22:00 run of 8 Dec** (the rate read runs last, after midnight): read the
-  "stock-loan rates:" line in the recorder log and send the Orchestrator one line. OpenD
-  is logged in since 8 Dec 21:22; Brian knows Futu's library reads his account list.
 - Weekly report: 16 rounds, 263 tests, 0 passed, all eight families tested; at HK$50,000
   a trade the rankers still fail at Futu's fees and earn nothing at Hang Seng Bank's; the dashboard
   rule does not rank a fair US universe; the US$378 file is not worth buying (round 12).

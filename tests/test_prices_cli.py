@@ -1,3 +1,7 @@
+import os
+import threading
+import time
+
 import pandas as pd
 
 from stock_advisor import price_store, prices_cli
@@ -25,19 +29,19 @@ def _setup(monkeypatch, tmp_path):
 
 def test_refresh_continues_after_failure_and_counts(monkeypatch, tmp_path):
     _setup(monkeypatch, tmp_path)
-    assert prices_cli.refresh("yahoo", ["1d"]) == (2, 1, 4)
-    assert prices_cli.refresh("yahoo", ["1d"]) == (2, 1, 0)  # second run adds nothing
+    assert prices_cli.refresh("yahoo", ["1d"]) == (2, 1, 0, 4, 0)
+    assert prices_cli.refresh("yahoo", ["1d"]) == (2, 1, 0, 0, 0)  # second run adds nothing
 
 
 def test_limit(monkeypatch, tmp_path):
     _setup(monkeypatch, tmp_path)
-    assert prices_cli.refresh("yahoo", ["1d"], limit=1) == (1, 0, 2)
+    assert prices_cli.refresh("yahoo", ["1d"], limit=1) == (1, 0, 0, 2, 0)
 
 
 def test_main_prints_summary_and_status_without_symbols(monkeypatch, tmp_path, capsys):
     _setup(monkeypatch, tmp_path)
     prices_cli.main(["refresh", "--interval", "1d"])
-    assert "2 symbols done, 1 failed, 4 bars added" in capsys.readouterr().out
+    assert "2 symbols done, 1 failed, 0 cut off, 4 bars added" in capsys.readouterr().out
     prices_cli.main(["status"])
     out = capsys.readouterr().out
     assert "US" in out and "HK" in out and "AAPL" not in out
@@ -99,7 +103,7 @@ def _one_market(monkeypatch, tmp_path, source):
 def test_unserved_symbols_skipped_holdings_first_and_holding_names_not_logged(monkeypatch, tmp_path, caplog):
     source = OneMarketSource()
     _one_market(monkeypatch, tmp_path, source)
-    assert prices_cli.refresh("futu", ["1d"]) == (2, 1, 2)  # AAPL and the index are skipped, not failed
+    assert prices_cli.refresh("futu", ["1d"]) == (2, 1, 0, 2, 0)  # AAPL and the index are skipped, not failed
     assert source.asked == ["0002.HK", "2800.HK", "0700.HK"]
     assert "0002.HK" not in caplog.text and "a holding 1d failed" in caplog.text
 
@@ -107,5 +111,84 @@ def test_unserved_symbols_skipped_holdings_first_and_holding_names_not_logged(mo
 def test_quota_exhausted_stops_the_walk(monkeypatch, tmp_path, caplog):
     source = OneMarketSource(quota=1)
     _one_market(monkeypatch, tmp_path, source)
-    assert prices_cli.refresh("futu", ["1d", "60m"]) == (0, 6, 0)  # 1 failed + 5 waiting
+    assert prices_cli.refresh("futu", ["1d", "60m"]) == (0, 6, 0, 0, 0)  # 1 failed + 5 waiting
     assert len(source.asked) == 1 and "5 symbol fetches wait" in caplog.text
+
+
+# Round 23 Task 1.3: a walk cut off by its deadline keeps its work and resumes with the rest
+# first; one fetch that never answers is cut off by its own limit and the walk goes on.
+
+
+class _ClockSource:
+    """Each fetch takes one second on a fake clock; records the order of the symbols asked."""
+
+    def __init__(self, clock, hang=()):
+        self.clock, self.hang, self.asked = clock, set(hang), []
+        self.release = threading.Event()
+
+    def fetch(self, symbol, interval, start, end):
+        self.asked.append(symbol)
+        if symbol in self.hang:
+            self.release.wait()  # never answers until the test releases it
+        self.clock[0] += 1
+        idx = pd.to_datetime(["2005-03-03", "2005-03-04"])
+        raw = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 10}, index=idx)
+        return raw, raw
+
+
+def _clocked(monkeypatch, tmp_path, hang=()):
+    clock = [0.0]
+    source = _ClockSource(clock, hang)
+    monkeypatch.setattr(price_store, "STORE_ROOT", tmp_path)
+    monkeypatch.setattr(prices_cli, "SOURCES", {"yahoo": source})
+    monkeypatch.setattr(prices_cli, "PAUSE_SECONDS", 0)
+    monkeypatch.setattr(prices_cli, "_clock", lambda: clock[0])
+    items = [WatchItem(s, "US", "stock", s) for s in ("A", "B", "C", "D")]
+    monkeypatch.setattr(prices_cli, "load_watchlist", lambda: items)
+    return source
+
+
+def test_a_walk_cut_off_by_its_deadline_keeps_its_work_and_resumes_with_the_rest_first(monkeypatch, tmp_path):
+    source = _clocked(monkeypatch, tmp_path)
+    assert prices_cli.refresh("yahoo", ["1d"]) == (4, 0, 0, 8, 0)
+    for n, symbol in enumerate("ABCD"):  # an earlier night wrote them in watchlist order
+        os.utime(price_store._path("yahoo", "1d", "raw", symbol), (1000 + n, 1000 + n))
+    source.asked.clear()
+    deadline = prices_cli._clock() + 2
+    result = prices_cli.refresh("yahoo", ["1d"], deadline=deadline)
+    assert result == (2, 0, 0, 0, 2) and result.left == 2  # two fetched, two not reached
+    assert source.asked == ["A", "B"]
+    assert all(price_store._path("yahoo", "1d", "raw", s).stat().st_mtime > 2000 for s in "AB")
+    source.asked.clear()
+    prices_cli.refresh("yahoo", ["1d"])  # the next night
+    assert source.asked == ["C", "D", "A", "B"]  # the unfinished ones first
+
+
+def test_holdings_stay_first_whatever_their_age(monkeypatch, tmp_path):
+    source = _clocked(monkeypatch, tmp_path)
+    items = [WatchItem("A", "US", "stock", "A"), WatchItem("H", "US", "holding", "H")]
+    monkeypatch.setattr(prices_cli, "load_watchlist", lambda: items)
+    prices_cli.refresh("yahoo", ["1d"])
+    os.utime(price_store._path("yahoo", "1d", "raw", "A"), (1000, 1000))
+    source.asked.clear()
+    prices_cli.refresh("yahoo", ["1d"])
+    assert source.asked == ["H", "A"]
+
+
+def test_a_fetch_that_never_answers_is_cut_off_and_counted_and_the_walk_goes_on(monkeypatch, tmp_path, caplog):
+    source = _clocked(monkeypatch, tmp_path, hang=("B",))
+    monkeypatch.setattr(prices_cli, "FETCH_LIMIT_SECONDS", 0.3)
+    began = time.monotonic()
+    result = prices_cli.refresh("yahoo", ["1d"])
+    assert time.monotonic() - began < 5
+    assert result == (3, 0, 1, 6, 0) and result.cut_off == 1
+    assert source.asked == ["A", "B", "C", "D"]
+    assert "B 1d cut off after 0 s" in caplog.text
+    assert not price_store._path("yahoo", "1d", "raw", "B").exists()
+    source.release.set()  # release the left-behind thread
+
+
+def test_a_quota_stop_inside_the_limited_fetch_still_stops_the_walk(monkeypatch, tmp_path):
+    source = OneMarketSource(quota=0)
+    _one_market(monkeypatch, tmp_path, source)
+    assert prices_cli.refresh("futu", ["1d"]) == (0, 3, 0, 0, 0)

@@ -27,11 +27,11 @@ def test_one_source_raising_does_not_stop_the_others(monkeypatch, tmp_path):
     rm = _load_with_log(monkeypatch, tmp_path)
     calls = []
 
-    def fake_refresh(source, intervals, limit=None):
+    def fake_refresh(source, intervals, limit=None, deadline=None):
         calls.append((source, intervals))
         if source == "futu":
             raise RuntimeError("Futu OpenD is not running")
-        return 3, 1, 10
+        return rm.prices_cli.RefreshResult(3, 1, 0, 10, 0)
 
     monkeypatch.setattr(rm.prices_cli, "refresh", fake_refresh)
     lines = rm.refresh_store()
@@ -39,24 +39,25 @@ def test_one_source_raising_does_not_stop_the_others(monkeypatch, tmp_path):
     assert all(c[1] == ["1d", "60m"] for c in calls)
     assert len(lines) == len(rm.SOURCES)
     assert any("futu: ERROR RuntimeError" in line for line in lines)
-    assert any("yahoo: done=3 failed=1 bars_added=10" in line for line in lines)
+    assert any("yahoo: done=3 failed=1 cut_off=0 bars_added=10" in line for line in lines)
 
 
 def test_a_source_that_never_answers_ends_with_an_error_line_inside_the_limit(monkeypatch, tmp_path):
     rm = _load_with_log(monkeypatch, tmp_path)
     never = threading.Event()  # never set: the fake source blocks for good
 
-    def fake_refresh(source, intervals, limit=None):
+    def fake_refresh(source, intervals, limit=None, deadline=None):
         if source == "alpaca":
             never.wait()
-        return 1, 0, 2
+        return rm.prices_cli.RefreshResult(1, 0, 0, 2, 0)
 
     monkeypatch.setattr(rm.prices_cli, "refresh", fake_refresh)
     monkeypatch.setattr(rm, "SOURCE_LIMIT_SECONDS", 0.3)
+    monkeypatch.setattr(rm, "BACKSTOP_SECONDS", 0)  # the fake ignores its deadline
     began = time.monotonic()
     lines = rm.refresh_store()
     assert time.monotonic() - began < 0.3 * len(rm.SOURCES) + 2
-    assert "store alpaca: ERROR timeout after 0 s" in lines
+    assert any(line.startswith("store alpaca: ERROR timeout after 0 s wall=") for line in lines)
     assert sum("done=1" in line for line in lines) == len(rm.SOURCES) - 1
     never.set()  # release the left-behind thread
 
@@ -66,9 +67,9 @@ def test_each_source_line_reaches_the_log_as_it_ends(monkeypatch, tmp_path):
     log = tmp_path / "recorder_log.txt"
     seen = []
 
-    def fake_refresh(source, intervals, limit=None):
+    def fake_refresh(source, intervals, limit=None, deadline=None):
         seen.append(log.read_text(encoding="utf-8").count("\n") if log.exists() else 0)
-        return 1, 0, 2
+        return rm.prices_cli.RefreshResult(1, 0, 0, 2, 0)
 
     monkeypatch.setattr(rm.prices_cli, "refresh", fake_refresh)
     rm.refresh_store()
@@ -79,7 +80,7 @@ def test_each_source_line_reaches_the_log_as_it_ends(monkeypatch, tmp_path):
 def test_each_source_is_closed_after_its_refresh(monkeypatch, tmp_path):
     rm = _load_with_log(monkeypatch, tmp_path)
     closed = []
-    monkeypatch.setattr(rm.prices_cli, "refresh", lambda source, intervals, limit=None: (0, 0, 0))
+    monkeypatch.setattr(rm.prices_cli, "refresh", lambda source, intervals, limit=None, deadline=None: rm.prices_cli.RefreshResult(0, 0, 0, 0, 0))
     monkeypatch.setattr(rm.SOURCES["futu"], "close", lambda: closed.append("futu"))
     rm.refresh_store()
     assert closed == ["futu"]
@@ -328,3 +329,27 @@ def test_the_labels_line_names_the_sources_not_refreshed_tonight(monkeypatch, tm
         "live record: 3 rows (from prices not refreshed tonight: yahoo, alpaca)"
     )
     assert lines[2].endswith("live record: 3 rows")
+
+
+# Round 23 Task 1.3: the walk itself stops at the step's limit, and its line keeps the counts.
+
+
+def test_a_step_stopped_at_its_limit_logs_its_counts_and_counts_as_not_refreshed(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    deadlines = []
+
+    def fake_refresh(source, intervals, limit=None, deadline=None):
+        deadlines.append(deadline - rm.prices_cli._clock())
+        if source == "yahoo":
+            return rm.prices_cli.RefreshResult(150, 3, 2, 900, 271)
+        return rm.prices_cli.RefreshResult(1, 0, 0, 2, 0)
+
+    monkeypatch.setattr(rm.prices_cli, "refresh", fake_refresh)
+    lines = rm.refresh_store()
+    assert all(0 < d <= rm.SOURCE_LIMIT_SECONDS for d in deadlines)  # the walk gets the step's limit
+    yahoo = next(line for line in lines if line.startswith("store yahoo:"))
+    assert "done=150 failed=3 cut_off=2 bars_added=900" in yahoo
+    assert "stopped at the time limit; 271 fetches left for the next night" in yahoo
+    assert " wall=" in yahoo and " cpu=" in yahoo  # CPU seconds tell throttling from a slow server
+    assert rm._not_refreshed(lines) == ["yahoo"]
+    assert "cut_off=2" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
