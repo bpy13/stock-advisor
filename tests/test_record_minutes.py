@@ -4,7 +4,7 @@ from __future__ import annotations
 import importlib.util
 import threading
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "record_minutes.py"
@@ -168,12 +168,12 @@ def test_a_rate_read_after_midnight_is_dated_the_day_the_2200_run_began(monkeypa
     monkeypatch.setattr(rm, "refresh_store", lambda: [])
     monkeypatch.setattr(rm, "record_live", lambda: None)
     monkeypatch.setattr(rm, "_now", lambda: datetime(2026, 12, 8, 22, 0))  # the run begins
-    monkeypatch.setattr(br, "_now", lambda: datetime(2026, 12, 9, 0, 15))  # the rate read begins
+    monkeypatch.setattr(br, "_now", lambda: datetime(2026, 12, 8, 16, 15, tzinfo=timezone.utc))  # the rate read begins: 00:15 in Hong Kong
     monkeypatch.setattr(br, "enabled", lambda: True)
     monkeypatch.setattr(br, "_port_open", lambda: True)
     monkeypatch.setattr(br, "_trade_context", _OneAnswerContext)
     monkeypatch.setattr(br, "watchlist_symbols", lambda: ["AAPL"])
     assert rm.main() == 0
     row = br.read_store().iloc[0]  # the test's own store (conftest)
-    assert row["read_on"] == date(2026, 12, 8) and str(row["read_at"]) == "2026-12-09 00:15:00"
+    assert row["read_on"] == date(2026, 12, 8) and str(row["read_at"]) == "2026-12-08 16:15:00+00:00"
     assert "stock-loan rates: read 1 rates for 1 stocks" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")

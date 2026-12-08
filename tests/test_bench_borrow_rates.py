@@ -1,7 +1,7 @@
 """The stock-loan rate store and its Futu reader (round 17 Task 1.2). No network, no OpenD."""
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -208,11 +208,24 @@ def test_a_refusal_in_one_market_still_reads_and_stores_the_other(fake_futu, mon
 
 def test_a_read_after_midnight_keeps_the_runs_date_and_stores_the_exact_time(fake_futu, monkeypatch, tmp_path):
     # The 22:00 run began on 8 Dec; its rate read starts at 00:15 on 9 Dec (round 18 decision 5).
-    monkeypatch.setattr(br, "_now", lambda: datetime(2026, 12, 9, 0, 15, 7))
+    # 00:15:07 in Hong Kong is 16:15:07 UTC the day before; the time is stored in UTC with its zone.
+    monkeypatch.setattr(br, "_now", lambda: datetime(2026, 12, 8, 16, 15, 7, tzinfo=timezone.utc))
     br.read_today(["0700.HK"], TODAY, tmp_path / "r.parquet", pause=0)
     row = br.read_store(tmp_path / "r.parquet").iloc[0]
     assert row["read_on"] == TODAY
-    assert row["read_at"] == pd.Timestamp(2026, 12, 9, 0, 15, 7)
+    assert row["read_at"] == pd.Timestamp(2026, 12, 8, 16, 15, 7, tz="UTC")
+    assert str(pd.read_parquet(tmp_path / "r.parquet")["read_at"].dt.tz) == "UTC"
+
+
+def test_an_older_store_with_a_local_read_time_loads_as_hong_kong_time(tmp_path):
+    path = tmp_path / "r.parquet"
+    old = store([["AAPL", 0.01, True, TODAY, br.SOURCE]])
+    old["read_at"] = pd.Timestamp(2026, 12, 9, 0, 15, 7)  # naive, as round 18 wrote it
+    old["available"] = 5.0
+    old.assign(read_on=pd.to_datetime(old["read_on"])).to_parquet(path, index=False)
+    got = br.read_store(path)
+    assert got.loc[0, "read_at"] == pd.Timestamp(2026, 12, 8, 16, 15, 7, tz="UTC")
+    assert got.loc[0, "read_on"] == TODAY
 
 
 def test_shares_left_to_borrow_are_stored_and_survive_a_second_read_the_same_day(fake_futu, monkeypatch, tmp_path):
