@@ -28,9 +28,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   read-only rate call on his Futu trading connection, nothing else there (decisions.md).
 - **Rounds 17, 18 done:** per-stock stock-loan rate store; nightly read at 22:00, on by
   default, waits for OpenD, refuses doubtful answers; the `recommendations` log.
-- **Round 19 is live (8 Dec 21:40)**, `docs/plans/2026-12-08-round-19.md`, 4 tasks: the
-  path from a proven signal to a logged recommendation (set stays empty, nothing sent);
-  research on new data to test (round 20 picks from it); read time in UTC.
+- **Round 19: review left.** Built: `proven_recommendations.recommend()` (logs each BUY,
+  HOLD, SELL before returning it; set empty, nothing sent); a "Proven signals" section.
+  Research ranked new data: 13F fund holdings, analyst ratings, option prices (no
+  history), page views, fails-to-deliver; FRED and HKEX ruled out on terms.
+- **Round 20 is live (8 Dec 21:45)**, `docs/plans/2026-12-08-round-20.md`, 7 tasks: 13F
+  changes in fund holdings, 4 rows at 5 and 20 sessions (US, dated by filing; money gate
+  at Futu, HK$50,000); a probe of analyst rating data.
 - **Round 16 done:** the weekly rankers at HK$50,000 a trade fail gate 3 at both brokers.
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
   main level with or just ahead of origin/main; never push from an older commit.
