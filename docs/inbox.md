@@ -13,6 +13,8 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) you open Futu OpenD and log in; a worker then checks one fetch and the next night's refresh. Or (b) Hong Kong hourly bars wait; milestone 3 tests daily horizons for Hong Kong only. Or (c) a worker investigates the cause first (read-only) and reports.
 - Checked: `recorder_log.txt` lines and the store file dates. Inferred: that OpenD not running is the cause (not tested with the Futu client, which a worker may not log into).
 
+## Answered
+
 **How should the test bench check that a signal was not picked by luck among its versions?** (stock lead, round 2 Task 1.3, 2026-12-07)
 - What it is: each signal is tested in a few versions (past-year winners over 12 months and over 6 months, say). One of the bench's robustness checks asks: does the version that looked best on old data stay among the better ones on unseen data? Your default from 2026-11-10 fails a signal when the chance of "no" is above 5%. A measurement now shows the check, as built, fails real signals whose versions are all about equally good.
 - Example: on made-up data with a real, planted edge, a signal with 2 equally good versions passed this check in 6 of 100 runs; with 3 versions in 3 of 100; with 4 in 2 of 100. A signal with 1 real version beside 1 to 3 versions of pure noise passed in 90 to 95 of 100 (`docs/study-results/2026-12-07-overfitting-check.md`).
@@ -21,6 +23,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: the 100-run table above (made-up data, the bench's own code). Inferred: that pure noise fails option (a) about as often as equally good versions fail today (the same symmetry; not run as its own case).
 - In use since 2026-12-07 (stock lead): option (a) is the working default from round 5 on (`docs/plans/2026-12-07-round-5.md`, Task 1.1), after Brian's "stock lead should never stop for my answer". The card stays open; Brian may change it.
 - Changed 2026-12-07 (stock lead, after round 5's review): the first build of option (a) let any rarely-trading signal pass, with or without skill, because its noise versions traded every period and lost to costs. No signal had reached the check. Round 6 (`docs/plans/2026-12-07-round-6.md`, Task 1.1) repairs it: each test is checked against three copies of its own scores handed to other stocks at random, so the copies trade as often as the signal does; and each version of a signal is checked on its own numbers, not on its best sibling's.
+- Closed 2026-12-08 (stock lead; Brian has not answered and need not): decided by the stock lead under Brian's standing instruction of 2026-12-07 ("stock lead should never stop for my answer"). In use: option (a) as repaired in rounds 6 and 7: each signal version is checked against three copies of its own scores handed to other stocks listed at about the same time; the 5% mark stays. Recorded in `docs/plans/2026-12-07-round-6.md` and `2026-12-07-round-7.md` and in `docs/known-issues.md`. Brian may change it at any time.
 
 **How many earlier tests should the money test count against a new signal?** (stock lead, round 9 Task 1.2, 2026-12-07)
 - What it is: the more signals one tries, the more likely one looks good by luck. So the bench's money test (does the signal earn more than its costs, per unit of risk) lowers each signal's score for the number of tries made before it. Until now it counted 15, one per family of signals (all momentum tests count as one, all news tests as one). The ledger holds 251 tests. A study measured how alike the tests really are.
@@ -30,8 +33,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Checked: the scores under each count and the 12-of-22 measurement (the bench's own code, older data only). Inferred: the 30 to 120 range for the whole ledger, since tests that failed the first statistical gate left no returns to compare.
 - In use since 2026-12-07 (stock lead): option (a), from round 10 on (`docs/plans/2026-12-07-round-10.md`, Task 1.1). The card stays open; Brian may change it.
 - Card sent 2026-12-07 (orchestrator chat, as information: the lead's pick (a) is in use; orchestrator's verdict (a), it fits Brian's earlier "strict is fine").
-
-## Answered
+- Closed 2026-12-08 (stock lead; Brian has not answered and need not; the orchestrator told him the pick): decided by the stock lead under the same standing instruction. In use: option (a), each signal version counts once (110 on 2026-12-08). Recorded in `docs/plans/2026-12-07-round-10.md` and `docs/known-issues.md`. Brian may change it at any time.
 
 **May the news watcher be restarted so it uses the new Telegram code?** (requests Task R9, 2026-12-04)
 - What it is: the alerts and the 11:00 digest now send through the shared `tg-bot` package (pushed; 686 tests and lint pass). The running watcher still holds the old code. A worker's command to stop and restart it was refused, as CLAUDE.md says.
