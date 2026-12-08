@@ -5,6 +5,8 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 
 ## Open
 
+## Answered
+
 **Yahoo's terms forbid reading its site by script. May the tool keep reading Yahoo, and may it read more than prices there?** (stock lead, round 22 review, 2026-12-09)
 - What it is: the project's rule is to skip any source whose terms forbid scripts; you dropped the Hong Kong exchange's files and FINRA's for that reason. Yahoo's terms forbid it too (item 9 of its terms, as read by the round 20 probe, `docs/research/2026-12-08-analyst-ratings-probe.md`). The tool has read Yahoo's prices by script since milestone 1, as one of its three price sources. On 2026-12-08 the stock lead also loaded Yahoo's history of analyst rating changes for a test, on the probe's line "the terms risk is the same one Yahoo prices already carry". That line means the same breach, not a permission. The stock lead should have stopped and asked first.
 - Example: each night the 22:00 run asks Yahoo for the day's prices of about 420 symbols. On 2026-12-08 one extra load asked for the rating history of 101 US stocks, once. Round 19's research also proposed a nightly read of option prices from Yahoo; that is not built.
@@ -12,8 +14,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Options: **Default:** (a) keep reading Yahoo's prices as today, read nothing else from Yahoo: no further rating loads, no option prices; the stored rating history stays on disk, unused. Or (b) stop reading Yahoo altogether: prices come from Futu and Alpaca only, and the stored rating history is deleted. Or (c) allow Yahoo for prices and for other data too (ratings kept current, option prices recorded nightly), accepting the terms risk for all of it.
 - Checked: the probe's reading of the terms (its section 1); the one rating load (round 22 Task 1.1's board file); the nightly price read (the recorder log). Inferred: that Yahoo could block the address; no block has happened.
 - In use since 2026-12-09 (stock lead): option (a). No task of the stock lead reads anything but prices from Yahoo until you answer. The card stays open.
-
-## Answered
+- The owner (2026-12-09, relayed by the orchestrator, after it explained that yfinance is the program that reads Yahoo): "I don't get it, what's the issue here if it is already yf, just use it". Earlier the same day: "what are you reading Yahoo for? I thought we already have yf". The orchestrator's reading: option (c): yfinance may be used for Yahoo data in general (prices, news headlines, and other kinds such as analyst ratings), not only prices. This is about Yahoo through yfinance only; the skip rule stays for the Hong Kong exchange and FINRA. The stock lead's default (a) ends here.
 
 **Will you start Futu OpenD again, or should Hong Kong hourly bars wait?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.

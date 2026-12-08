@@ -33,9 +33,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Rounds 20, 22: new data, both fail gate 2.** 13F fund holdings (L0264 to L0267, best
   t 0.87) and analyst rating changes from the day after the stamp (L0268 to L0271,
   about 3,700 events, best t 0.18). Ledger: 271 rows, 0 passed. Round 22's review is left.
-- **Yahoo's terms forbid scripts** (round 22 review). Inbox card open since 9 Dec; my
-  default in use: prices only from Yahoo, no rating loads, no option-price recorder.
-  My mistake: I let the rating load run on "same terms as prices" without asking.
+- **Yahoo through yfinance is allowed for data in general** (the owner, 9 Dec, inbox
+  Answered; the orchestrator's reading: option c). Not changed: the skip rule for
+  HKEX and FINRA. Next, after round 23's review: a round of recorders (option-chain
+  summaries nightly; the rating store kept current).
 - First stock-loan rate read worked: 9 Dec 00:47, 206 rates, 2 stocks not shortable.
 - **Round 23 is live (9 Dec 00:20)**, `docs/plans/2026-12-09-round-23.md`: the nightly
   price refresh times out most nights (Yahoo, Alpaca) and can starve the last steps;
