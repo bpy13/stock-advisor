@@ -108,6 +108,11 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 
 ## Running it
 
+- **No user-folder path in `service.json` (round 25 Task 1.2b, 2026-12-09).** The service
+  tool expands only `{root}`, so the two wrapper scripts find the env's python themselves
+  under `$env:USERPROFILE` when `-Python` is not given. Scheduled tasks registered before
+  this still pass the old `-Python` path; that keeps working until `svc.ps1 install` runs again.
+
 - **Task Scheduler restart.** Its "restart on failure" only covers a failed launch, not a crash
   while running. `scripts/run_watcher.ps1` loops and restarts the watcher after 60 s on a
   non-zero exit code. A clean exit (code 0) ends the loop.

@@ -3,7 +3,7 @@
     {
       "name": "watcher",
       "task": "stock_advisor_news_watcher",
-      "command": ["powershell.exe", "-NoProfile", "-File", "{root}\\scripts\\run_watcher.ps1", "-Python", "C:\\Users\\brian\\miniconda3\\envs\\stock_advisor\\python.exe"],
+      "command": ["powershell.exe", "-NoProfile", "-File", "{root}\\scripts\\run_watcher.ps1"],
       "log": "data\\cache\\news\\watcher_log.txt",
       "startedPattern": "cycle:",
       "errorPattern": "Traceback",
@@ -14,7 +14,7 @@
     {
       "name": "dashboard",
       "task": "stock_advisor_dashboard",
-      "command": ["powershell.exe", "-NoProfile", "-File", "{root}\\scripts\\run_dashboard.ps1", "-Python", "C:\\Users\\brian\\miniconda3\\envs\\stock_advisor\\python.exe", "-Port", "8502"],
+      "command": ["powershell.exe", "-NoProfile", "-File", "{root}\\scripts\\run_dashboard.ps1", "-Port", "8502"],
       "port": 8502,
       "log": "data\\cache\\dashboard_log.txt",
       "errorPattern": "Traceback",

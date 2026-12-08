@@ -342,6 +342,8 @@ of `streamlit run app.py`.
 
 The watcher and dashboard tasks come from `service.json` through the shared service script (`install`, `restart`, `status`: `$env:USERPROFILE\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 <action> -Project stock [-Service watcher|dashboard]`). Two scripts register the timed tasks; each replaces its task if you run it again.
 All run headless (`conhost.exe --headless`, no window) and need no administrator rights.
+`scripts\run_watcher.ps1` and `scripts\run_dashboard.ps1` find the `stock_advisor` env's python
+under `$env:USERPROFILE` (miniconda3, then anaconda3); pass `-Python <path>` to use another one.
 
 | Script | Task name | When |
 |---|---|---|
