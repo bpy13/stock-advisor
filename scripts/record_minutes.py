@@ -2,9 +2,10 @@
 
 Yahoo keeps 1m bars for only about 30 days, so a daily run builds our own history.
 Run: python scripts/record_minutes.py
-Then it refreshes the price store from every source (daily, then hourly), stores today's
-labels, reads today's stock-loan rates from Futu OpenD (read-only; never fails the run) and,
-last, logs the proven signals' recommendations (one line while the proven set is empty).
+Then it reads today's stock-loan rates from Futu OpenD (read-only; needs no prices), refreshes
+the price store from every source (daily, then hourly) within one shared time budget, stores
+today's labels and, last, logs the proven signals' recommendations (one line while the proven
+set is empty). The labels and proven steps run whatever the price steps did (round 23).
 Writes a one-line summary, plus one line per store source, to data/cache/prices_intraday/recorder_log.txt.
 """
 
@@ -13,6 +14,7 @@ from __future__ import annotations
 import os
 import sys
 import threading
+import time
 from datetime import date, datetime
 from pathlib import Path
 
@@ -35,6 +37,10 @@ INTERVALS = ("1m", "60m")
 SOURCE_LIMIT_SECONDS = 60 * 60
 RUN_LIMIT_SECONDS = 3 * 60 * 60
 RATES_LIMIT_SECONDS = 10 * 60  # the Futu trade SDK has no deadline of its own
+# The price steps stop this long before RUN_LIMIT_SECONDS, so the labels and proven steps
+# (seconds to a few minutes in the log, 2026-12) always run before the watchdog (round 23).
+TAIL_RESERVE_SECONDS = 30 * 60
+BUDGET_USED_UP = "skipped: the run's time budget is used up"
 
 
 def _cached_rows(symbol: str, interval: str) -> int:
@@ -120,28 +126,50 @@ def _refresh_with_limit(source: str, limit_seconds: float) -> str:
     return result["line"]
 
 
-def refresh_store() -> list[str]:
+def _clock() -> float:
+    return time.monotonic()
+
+
+def refresh_store(deadline: float | None = None) -> list[str]:
     """Refresh the price store from every source, daily then hourly; one log line per source.
 
     Each source has its own try block and time limit, so a failure or a hang (Futu OpenD
-    closed, no Alpaca key, a call that never returns) does not stop the others. Each line
-    goes to the log as soon as its source ends.
+    closed, no Alpaca key, a call that never returns) does not stop the others. The sources
+    share one budget ending at ``deadline`` (a ``_clock()`` value): a source gets at most what
+    is left, and once nothing is left the rest are skipped. Each line goes to the log as soon
+    as its source ends.
     """
     lines = []
     for source in SOURCES:
-        line = _refresh_with_limit(source, SOURCE_LIMIT_SECONDS)
+        left = SOURCE_LIMIT_SECONDS if deadline is None else deadline - _clock()
+        if left <= 0:
+            line = f"store {source}: {BUDGET_USED_UP}"
+        else:
+            try:
+                line = _refresh_with_limit(source, min(SOURCE_LIMIT_SECONDS, left))
+            except Exception as exc:
+                line = f"store {source}: ERROR {type(exc).__name__}: {exc}"
         print(line)
         write_log(line)
         lines.append(line)
     return lines
 
 
-def record_live() -> None:
-    """Store today's shown labels (live record); a failure is logged and never fails the run."""
+def _not_refreshed(lines: list[str]) -> list[str]:
+    """The sources whose store line is not a finished refresh (error, timeout or skipped)."""
+    return [source for source, line in zip(SOURCES, lines) if " done=" not in line]
+
+
+def record_live(stale_sources: list[str] | tuple[str, ...] = ()) -> None:
+    """Store today's shown labels (live record); a failure is logged and never fails the run.
+
+    ``stale_sources`` are the price sources not refreshed tonight; the line names them."""
     try:
         from stock_advisor import live_record
 
         line = f"live record: {live_record.record()} rows"
+        if stale_sources:
+            line += f" (from prices not refreshed tonight: {', '.join(stale_sources)})"
     except Exception as exc:
         line = f"live record: ERROR {type(exc).__name__}: {exc}"
     print(line)
@@ -214,6 +242,7 @@ def _start_watchdog(limit_seconds: float) -> threading.Timer:
 
 def main() -> int:
     run_date = _now().date()  # before any work: the rate read is dated by the run's start
+    price_deadline = _clock() + RUN_LIMIT_SECONDS - TAIL_RESERVE_SECONDS
     _start_watchdog(RUN_LIMIT_SECONDS)
     symbols = news_targets(_holdings())
     added, failed = record(symbols)
@@ -225,9 +254,11 @@ def main() -> int:
         summary += f" failed={','.join(failed)}"
     print(summary)
     write_log(summary)
-    refresh_store()
-    record_live()
+    # Short steps never wait behind the price steps (round 23): the rate read needs no prices,
+    # and labels and proven run after the price budget, whatever the price steps did.
     record_borrow_rates(run_date)
+    store_lines = refresh_store(price_deadline)
+    record_live(_not_refreshed(store_lines))
     record_proven()
     return 1 if symbols and not added else 0
 
