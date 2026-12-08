@@ -18,8 +18,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Brian, 2026-12-07: Futu fees may be used.** His exact words are in
   `C:\Users\brian\.stock-lead\private-notes.md`; a tracked file says only that, with
   generic trade sizes. Nothing private in this repo, commit messages included.
-- Built so far: a fair US universe (S&P 500 members on each date from 2016, Alpaca bars
-  under `data/cache/universe/`); gate 3 counts signal and variant pairs (card open).
+- Built: a fair US universe (`data/cache/universe/`); gate 3 counts signal-variant pairs.
 - **All eight families tested, none passed.** No test rows without new information.
 - **Rounds 13 to 15:** the tool's wording marks what is unproven; live since 8 Dec. The
   Orchestrator restarts services; I ask it and never restart one myself.
@@ -27,11 +26,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   wait (charter and milestones changed by the Orchestrator, 895e9fb; gates unchanged;
   each recommendation logged); the stock-loan rate is fetched; the code may make the
   read-only rate call on his Futu trading connection, nothing else there (decisions.md).
-- **Round 17 is live (8 Dec 18:00)**, `docs/plans/2026-12-08-round-17.md`, 5 tasks: where
-  the real stock-loan rate can be read (no live call; no worker touches the account); the
-  long-short gate reads a per-stock rate; the recommendation log; the wait leaves the code.
-- **Round 16 done:** the weekly rankers at HK$50,000 a trade fail gate 3 (Futu 0.70 to
-  0.76 deflated, Hang Seng Bank about 0). No cost setting tested rescues them.
+- **Round 17 done** (review: the reader reaches only open, close and the rate call; 7
+  plain bugs fixed). Built: per-stock rate store, nightly read at 22:00 (waits for OpenD),
+  the `recommendations` log; no code waited three months.
+- **Round 18 is live (8 Dec 20:10)**, `docs/plans/2026-12-08-round-18.md`, 2 tasks: the
+  rate read refuses doubtful answers (wrong account, one market refused, date after
+  midnight); caveats in the long-short report. No listing of accounts, ever.
+- **Round 16 done:** the weekly rankers at HK$50,000 a trade fail gate 3 at both brokers.
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
   main level with or just ahead of origin/main; never push from an older commit.
 - `news.db-wal` was still 13 GB at 17:29 on 8 Dec, after the watcher restart (17:17) with
