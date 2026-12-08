@@ -83,10 +83,25 @@ def ftd_links(page_html: str, first_year: int = 2013) -> List[str]:
     return [SEC_HOST + found[k] for k in chosen]
 
 
+class MissingMember(Exception):
+    """A data-set archive lacks a file the loader needs."""
+
+
+def _member(z: zipfile.ZipFile, name: str) -> zipfile.ZipInfo:
+    """The member whose base name is `name`, ignoring folders and letter case.
+
+    Some SEC data sets keep their files in a sub-folder (01jun2025-31aug2025: "01JUN2025-31AUG2025_form13f/").
+    """
+    for info in z.infolist():
+        if not info.is_dir() and info.filename.rsplit("/", 1)[-1].lower() == name.lower():
+            return info
+    raise MissingMember(f"no {name} in the archive")
+
+
 def read_ftd(path: Path, seen_on: date) -> pd.DataFrame:
     """CUSIP, symbol and description of every row of one fails-to-deliver zip."""
     with zipfile.ZipFile(path) as z:
-        with z.open(z.namelist()[0]) as f:
+        with z.open(next(i for i in z.infolist() if not i.is_dir())) as f:
             frame = pd.read_csv(f, sep="|", dtype=str, usecols=[1, 2, 4], encoding="latin-1",
                                 on_bad_lines="skip", keep_default_na=False)
     frame.columns = ["cusip", "symbol", "description"]
@@ -168,12 +183,12 @@ def parse_dataset(zip_path: Path, cusip_symbol: Dict[str, str]) -> Tuple[pd.Data
     holdings: shares per report and watchlist ticker (share rows only, puts and calls left out).
     """
     with zipfile.ZipFile(zip_path) as z:
-        sub = pd.read_csv(z.open("SUBMISSION.tsv"), sep="\t", dtype=str, keep_default_na=False)
-        cover = pd.read_csv(z.open("COVERPAGE.tsv"), sep="\t", dtype=str, keep_default_na=False,
+        sub = pd.read_csv(z.open(_member(z, "SUBMISSION.tsv")), sep="\t", dtype=str, keep_default_na=False)
+        cover = pd.read_csv(z.open(_member(z, "COVERPAGE.tsv")), sep="\t", dtype=str, keep_default_na=False,
                             usecols=["ACCESSION_NUMBER", "ISAMENDMENT", "AMENDMENTTYPE"])
         entries: Dict[str, int] = defaultdict(int)
         parts = []
-        with z.open("INFOTABLE.tsv") as f:
+        with z.open(_member(z, "INFOTABLE.tsv")) as f:
             for chunk in pd.read_csv(f, sep="\t", dtype=str, keep_default_na=False, chunksize=CHUNK_ROWS,
                                      usecols=["ACCESSION_NUMBER", "CUSIP", "SSHPRNAMT", "SSHPRNAMTTYPE",
                                               "PUTCALL"], quoting=3):
@@ -264,11 +279,12 @@ def load_sets(links: Iterable[str], out_dir: Path, download, cusip_symbol: Dict[
     """Parse each data set not yet stored into `out_dir/sets/<stem>.{reports,holdings}.parquet`.
 
     `download(url, path)` writes the zip to `path`; the zip is deleted once read. A stored data
-    set is skipped, so a stopped run resumes where it stopped. Returns counts for the status file.
+    set is skipped, so a stopped run resumes where it stopped. A set missing a needed file is
+    skipped and named in "failed" (one bad set must not end the run). Returns counts for the status file.
     """
     sets = out_dir / "sets"
     sets.mkdir(parents=True, exist_ok=True)
-    done, skipped, peak = [], [], 0
+    done, skipped, failed, peak = [], [], {}, 0
     for url in links:
         name = stem(url)
         rep, hold = sets / f"{name}.reports.parquet", sets / f"{name}.holdings.parquet"
@@ -278,13 +294,19 @@ def load_sets(links: Iterable[str], out_dir: Path, download, cusip_symbol: Dict[
         zip_path = out_dir / f"{name}.zip"
         download(url, zip_path)
         peak = max(peak, zip_path.stat().st_size)
-        reports, holdings = parse_dataset(zip_path, cusip_symbol)
+        try:
+            reports, holdings = parse_dataset(zip_path, cusip_symbol)
+        except MissingMember as e:
+            failed[name] = str(e)
+            zip_path.unlink()
+            log.warning("data set %s skipped: %s", name, e)
+            continue
         holdings.to_parquet(hold, index=False)
         reports.to_parquet(rep, index=False)  # written last: its presence marks the set done
         zip_path.unlink()
         done.append(name)
         log.info("data set %s: %d reports, %d holding rows", name, len(reports), len(holdings))
-    return {"loaded": done, "skipped": skipped, "largest_zip_bytes": peak}
+    return {"loaded": done, "skipped": skipped, "failed": failed, "largest_zip_bytes": peak}
 
 
 def read_sets(out_dir: Path) -> Tuple[pd.DataFrame, pd.DataFrame]:

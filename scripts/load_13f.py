@@ -7,6 +7,7 @@ Steps, each resumable (status.json in the output folder says where it is):
    1 MB each); each file's rows go to ftd/<name>.parquet and the zip is deleted.
 2. Each 13F data set (about 54 zips of 36 to 100 MB, one at a time): parsed into
    sets/<name>.reports.parquet and .holdings.parquet, then the zip is deleted. Stored sets are skipped.
+   A set missing a needed file is skipped and named in status.json "sets_failed"; a rerun tries it again.
 3. quarters.parquet: one row per stock, quarter and date its numbers changed
    (`holdings_13f.quarter_versions`).
 Needs SEC_CONTACT_EMAIL (the SEC's fair-access rule) from .env or --env-file. Logs counts, no holdings.
@@ -102,7 +103,10 @@ def main() -> int:
     todo = links if args.limit is None else links[:args.limit]
     for url in todo:
         result = h.load_sets([url], out, download, match.cusip_symbol)
-        save(step="data sets", sets_on_page=len(links),
+        failed = {**status.get("sets_failed", {}), **result["failed"]}
+        for name in result["loaded"]:
+            failed.pop(name, None)
+        save(step="data sets", sets_on_page=len(links), sets_failed=failed,
              sets_stored=len(list((out / "sets").glob("*.reports.parquet"))),
              largest_zip_bytes=max(status.get("largest_zip_bytes", 0), result["largest_zip_bytes"]))
 

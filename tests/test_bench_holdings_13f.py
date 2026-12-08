@@ -15,14 +15,22 @@ AAA, BBB, OTHER = "000000AA1", "000000BB2", "999999ZZ9"
 CUSIPS = {AAA: "AAA", BBB: "BBB"}
 
 
-def make_zip(path, submissions, covers, infos):
-    """submissions: (acc, filed, form, cik, period); covers: (acc, isamend, type); infos: (acc, cusip, shares, type, putcall)."""
+def make_zip(path, submissions, covers, infos, name=lambda member: member, leave_out=()):
+    """submissions: (acc, filed, form, cik, period); covers: (acc, isamend, type); infos: (acc, cusip, shares, type, putcall).
+
+    `name` maps each member's usual name to the one stored (a sub-folder, other letter case);
+    members in `leave_out` are not written.
+    """
+    members = {
+        "SUBMISSION.tsv": "\n".join([SUB_HEAD] + ["\t".join(r) for r in submissions]) + "\n",
+        "COVERPAGE.tsv": "\n".join([COVER_HEAD] + [f"{a}\t30-JUN-2020\t{i}\t\t{t}" for a, i, t in covers]) + "\n",
+        "INFOTABLE.tsv": "\n".join(
+            [INFO_HEAD] + [f"{a}\t1\tX\tCOM\t{c}\t\t1\t{s}\t{t}\t{p}" for a, c, s, t, p in infos]) + "\n",
+    }
     with zipfile.ZipFile(path, "w") as z:
-        z.writestr("SUBMISSION.tsv", "\n".join([SUB_HEAD] + ["\t".join(r) for r in submissions]) + "\n")
-        z.writestr("COVERPAGE.tsv", "\n".join(
-            [COVER_HEAD] + [f"{a}\t30-JUN-2020\t{i}\t\t{t}" for a, i, t in covers]) + "\n")
-        z.writestr("INFOTABLE.tsv", "\n".join(
-            [INFO_HEAD] + [f"{a}\t1\tX\tCOM\t{c}\t\t1\t{s}\t{t}\t{p}" for a, c, s, t, p in infos]) + "\n")
+        for member, text in members.items():
+            if member not in leave_out:
+                z.writestr(name(member), text)
     return path
 
 
@@ -134,12 +142,36 @@ def test_resume_skips_stored_sets(tmp_path):
     first = h.load_sets(links[:1], tmp_path, download, CUSIPS)
     second = h.load_sets(links, tmp_path, download, CUSIPS)
     assert first["loaded"] == ["2020q3_form13f"]
-    assert second == {"loaded": ["01jun2024-31aug2024_form13f"], "skipped": ["2020q3_form13f"],
+    assert second == {"loaded": ["01jun2024-31aug2024_form13f"], "skipped": ["2020q3_form13f"], "failed": {},
                       "largest_zip_bytes": second["largest_zip_bytes"]}
     assert calls == links
     assert not list(tmp_path.glob("*.zip"))  # each download deleted once read
     reports, _ = h.read_sets(tmp_path)
     assert len(reports) == 2
+
+
+ONE_FILING = ([("a1", "10-AUG-2020", "13F-HR", "001", "30-JUN-2020")], [("a1", "", "")],
+              [("a1", AAA, 5, "SH", "")])
+
+
+def test_members_in_a_sub_folder_with_other_letter_case_load(tmp_path):
+    # The SEC's 01jun2025-31aug2025 set keeps its files under "01JUN2025-31AUG2025_form13f/".
+    path = make_zip(tmp_path / "s.zip", *ONE_FILING, name=lambda m: f"01JUN2025-31AUG2025_form13f/{m.lower()}")
+    reports, holdings = h.parse_dataset(path, CUSIPS)
+    assert list(reports.accession) == ["a1"]
+    assert holdings.to_dict("records") == [{"accession": "a1", "symbol": "AAA", "shares": 5.0}]
+
+
+def test_set_without_a_needed_member_is_skipped_and_counted(tmp_path):
+    def download(url, path):
+        make_zip(path, *ONE_FILING, leave_out=("SUBMISSION.tsv",) if "bad" in url else ())
+
+    links = ["https://x/bad_form13f.zip", "https://x/2020q3_form13f.zip"]
+    result = h.load_sets(links, tmp_path, download, CUSIPS)
+    assert result["loaded"] == ["2020q3_form13f"]
+    assert result["failed"] == {"bad_form13f": "no SUBMISSION.tsv in the archive"}
+    assert not list(tmp_path.glob("*.zip"))
+    assert not (tmp_path / "sets" / "bad_form13f.reports.parquet").exists()
 
 
 def test_links_and_windows():
