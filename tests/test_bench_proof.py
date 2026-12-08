@@ -285,7 +285,7 @@ def write_proof(path: Path) -> None:
         f"smallest real trade). Each stock has a fixed daily drift (spread {DRIFT_SD:.2%}) on top of a "
         f"market factor and {NOISE_SD:.1%} daily noise.", "",
         "The planted edge is persistent: the signal is the drift plus noise drawn once per stock, so "
-        "the top group hardly turns over (orchestrator's call, 2026-12-06; Brian may change it). "
+        "the top group hardly turns over (orchestrator's call, 2026-12-06; the owner may change it). "
         "A forward-return-plus-fresh-noise signal at IC 0.05 fails gate 3 at this cost: its top group "
         "changes almost fully each period, and each change pays about 2.2% a round trip.", "",
         "| Case | Expected | Result |", "|---|---|---|",

@@ -118,6 +118,17 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
   event library grows with it (measured 2026-10-29 on ~467k events: ~2.7 GB after a refresh,
   peak 3.3 GB during one, 4.4 GB after analyzing 10 events). A guard exit loses work in
   progress, so repeated code-86 restarts mean a real leak or limits that are too low.
+- **Where the watcher's memory went (Task R29, 2026-12-09).** It held 4.7 GB with no leak.
+  OpenBLAS (numpy's and scipy's copies) and torch's OpenMP set aside buffers per logical CPU:
+  1.1 GB on this 20-CPU PC. `run_watcher.ps1` now sets 4 threads: imports and both scoring
+  models then take 1.2 GB instead of 2.3 GB. The event model (1.84M events, reactions, daily
+  prices) adds about 2.5 GB at its peak. Dropping it frees every Python object, yet Windows
+  keeps about 1.3 GB committed. So the watcher now analyzes new severe events in a child
+  process (`NewsAnalyzer.analyze_in_child`), about 30 s per batch; the child gives it all back.
+  A watcher started by hand without the wrapper still gets the 20-thread buffers.
+  `service.json` restarts the watcher's process tree above `restartAboveGB` (6). The tree
+  includes the analysis child, so for about 30 s it reaches up to about 5 GB; a limit of 4
+  would kill it mid-analysis and lose that alert.
 - **reactions.parquet is now compact; an old one is converted on the next backtest run.** The
   old file held a row for every event, target and horizon (119M rows on 2026-10-29, ~0.1% with
   a return). Now `reactions.parquet` keeps only rows with a return, and the sidecar
@@ -400,16 +411,18 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **One budget for the price steps.** They must end `TAIL_RESERVE_SECONDS` (30 minutes) before
   the run's 3-hour limit, counted from the run's start. Each gets at most 60 minutes or what is
   left; once nothing is left the rest log `store <source>: skipped: the run's time budget is
-  used up`. Labels and proven then run whatever the price steps did.
+  used up`. Labels and proven then run whatever the price steps did. A step that ignores its
+  limit is abandoned after a further `BACKSTOP_SECONDS` (5 minutes), so the true worst case
+  leaves labels and proven 25 minutes, not 30 (round 23 review).
 - **Stale labels are named.** When a price source did not finish tonight (error, timeout,
   skipped), the labels line ends `(from prices not refreshed tonight: yahoo, alpaca)`.
 - **Not covered:** the minute-bar step has no limit of its own. If it ran near 2 h 30 min, every
   price step would be skipped; only the watchdog bounds it.
-- `tests/test_record_minutes.py` took about 3 minutes in round 23 Task 1.2 (real thread limits and imports); about 5 s in Task 1.3 on a warm PC.
+- `tests/test_record_minutes.py` once took about 3 minutes on a busy PC (round 23 Task 1.2); with `tests/test_prices_cli.py` it took 44 s in the round 23 review.
 
 ## Nightly price refresh is slow when throttled (round 23 Task 1.1, 2026-12-09)
 - **Windows throttles the headless 22:00 run.** It starts with no window, so Windows power throttling gives it a few percent of a core; the same Yahoo daily fetch took 8.5 to 11.9 s throttled and 1.7 to 3.5 s opted out. Yahoo's `repair=True` (yfinance `_fix_bad_div_adjust`) makes that fetch CPU-bound, so the Yahoo and Alpaca steps hit their 3,600 s limit on slow nights. Details: `docs/research/2026-12-09-nightly-refresh-timeouts.md`.
-- **A timed-out source kept running (fixed in Task 1.3).** `_refresh_with_limit` stops waiting for the thread but does not stop it; the old walk keeps writing beside the next source until the process ends. Work done before the limit is kept (one atomic file per symbol); only the log line's counts are lost.
+- **A timed-out source can keep running (made rare in Task 1.3, not removed).** `_refresh_with_limit` stops waiting for the thread but does not stop it. Since Task 1.3 the walk stops itself at its deadline, so this happens only when one fetch overruns the 5-minute backstop; the old walk then keeps writing beside the next source until the process ends. Fetch threads cut off at 180 s are always left running, but their late answers are never written. Work done before the limit is kept (one atomic file per symbol).
 - **Fixed in Task 1.3 (2026-12-09).** `record_minutes.py` opts out of throttling and pins to CPUs 4-19 at start (`stock_advisor/job_process.py`, shared with `run_rebuild_backtest.py`). `prices_cli.refresh` takes a `deadline`: the walk stops before the next fetch once it is reached, and the line reads `store <source>: done= failed= cut_off= bars_added= stopped at the time limit; N fetches left for the next night wall=Ns cpu=Ns`. One fetch that has not answered in `FETCH_LIMIT_SECONDS` (180 s) is cut off, counted in `cut_off=`, and the walk goes on; its thread is left behind and its late answer is dropped. The walk asks holdings first, then the files stored longest ago, so a walk cut off one night starts with the rest the next.
 - **Reading the step line.** A slow step with high `cpu=` means the work itself (Yahoo price repair); a slow step with low `cpu=` means a slow server. `cpu=` is the whole process's CPU, so a fetch thread left behind by a cut-off adds to the next step's figure.
 - **Not fixed by code:** Yahoo's price repair stays on (`repair=True`); cutting it changes stored data and is the stock lead's call. Server speed and the PC sharing CPUs 4-19 with queue jobs stay outside the code.

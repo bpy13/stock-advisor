@@ -96,8 +96,10 @@ def refresh(source: str, intervals: list[str], limit: int | None = None,
     items = sorted((i for i in items if _serves(module, i)), key=lambda i: _KIND_ORDER.get(i.kind, 2))
     jobs = [(interval, item) for interval in intervals for item in items
             if not (interval == "60m" and item.market == "OTHER")]
-    # Holdings, then oldest stored first; the sort is stable, so ties keep the order above.
-    jobs.sort(key=lambda job: (job[1].kind != "holding", _stored_at(source, job[0], job[1].symbol)))
+    # Holdings, then index funds, then the rest; within each, oldest stored first. The sort is
+    # stable, so ties keep the order above.
+    jobs.sort(key=lambda job: (_KIND_ORDER.get(job[1].kind, 2),
+                               _stored_at(source, job[0], job[1].symbol)))
     done = failed = cut_off = added = 0
     for n, (interval, item) in enumerate(jobs):
         left = None if deadline is None else deadline - _clock()

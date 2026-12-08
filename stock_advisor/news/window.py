@@ -1,6 +1,6 @@
 """Profitable window: how long a suggested action usually stays profitable (plan Task 4.5).
 
-Decision 2026-10-27 (Brian): each suggested action also estimates how long it stays
+Decision 2026-10-27 (the owner): each suggested action also estimates how long it stays
 profitable, from when similar past events' price paths usually peaked and reversed.
 
 How a window is estimated, for one event, target and predicted direction

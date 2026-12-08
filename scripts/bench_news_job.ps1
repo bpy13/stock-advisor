@@ -9,11 +9,11 @@
 # -Rerun (jobq -ScriptArgs "-Rerun") re-tests rows that already hold a result: a bug-fix rerun,
 # which counts no new try.
 param([switch]$Rerun)
-.'C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1'
+. "$env:USERPROFILE\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1"
 foreach ($v in 'OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMEXPR_NUM_THREADS') {
     Set-Item "env:$v" "$HkqThreads"
 }
-$env:STOCK_DATA_ROOT = 'C:\Users\brian\OneDrive\Documents\workspace\repo\stock_advisor\data'
+$env:STOCK_DATA_ROOT = "$env:USERPROFILE\OneDrive\Documents\workspace\repo\stock_advisor\data"
 $py = Resolve-HkqPython 'stock_advisor'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $extra = @(if ($Rerun) { '--rerun' })

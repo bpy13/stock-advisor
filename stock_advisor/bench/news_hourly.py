@@ -58,7 +58,7 @@ VARIANT = "tone_hourly"
 HOURLY_HORIZONS = ("1h", "1d")
 ASKED_BY = "plan 2026-12-07 round 6, Task 1.3"
 REASON = ("a story's effect may be over by the next day's open, where rounds 2 and 3 found no "
-          "drift; the first hourly bar after the story is the first price Brian could trade at")
+          "drift; the first hourly bar after the story is the first price the owner could trade at")
 CLEARED = "cleared gate 2; gates 3 to 5 not built for hourly events"
 ENTRY_DELAY = pd.Timedelta(minutes=15)
 MAX_WAIT = pd.Timedelta(days=7)

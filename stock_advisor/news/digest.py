@@ -1,6 +1,6 @@
 """Morning news digest for Telegram (plan requests.md, Task R8).
 
-One plain-text message a day at 11:00 Hong Kong time: first stories on Brian's holdings and
+One plain-text message a day at 11:00 Hong Kong time: first stories on the owner's holdings and
 watchlist, then the main market news (severe events: a story labelled relevant, severity 3). Only a few highlights (at most
 `MAX_LINES`), no section titles and no left-out count (Task R8b). Each highlight is ticker, the
 headline as its one sentence, and the link; no item summary (Guardian terms). No LLM is used, so
@@ -29,7 +29,7 @@ SEND_AT = dtime(11, 0)
 MAX_LINES = 5  # highlights per message (Task R8b)
 RECENT_DIGESTS = 3  # a symbol in the last 3 digests is moved down (Task R11)
 FIRST_WINDOW = timedelta(hours=24)  # when no digest was ever sent
-SKIP_SOURCES = ("research_inbox",)  # Brian's own shares are never sent to Telegram (Task 9.2)
+SKIP_SOURCES = ("research_inbox",)  # the owner's own shares are never sent to Telegram (Task 9.2)
 
 
 def digest_id(day) -> str:

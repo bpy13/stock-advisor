@@ -57,7 +57,7 @@ PRICE_RULE_NOTE = (
 NEWS_LOOKBACK_HOURS = 24
 
 # A proven news action moves the price-based action one step; an unproven one never does.
-# Never toward SELL: the news model gives no sell advice (Brian, decision 2026-12-05).
+# Never toward SELL: the news model gives no sell advice (the owner, decision 2026-12-05).
 _PROVEN_STEP = {
     "add": {"SELL": "HOLD", "HOLD": "BUY"},
 }

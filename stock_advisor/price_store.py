@@ -21,7 +21,7 @@ OHLCV = ["open", "high", "low", "close", "volume"]
 FLAGS = list(quality.FLAG_COLUMNS)
 COLUMNS = OHLCV + FLAGS
 # First source in the tuple that holds the symbol wins, per (market, interval). Set from the
-# comparison of 2026-11-12 (Task 2.9) and Brian's answer of 2026-11-16 (Task 2.10): Yahoo is
+# comparison of 2026-11-12 (Task 2.9) and the owner's answer of 2026-11-16 (Task 2.10): Yahoo is
 # cleaner for HK daily (and reaches back to 2000), Futu for HK hourly (Yahoo's HK hourly bars miss
 # the canonical grid), Alpaca for US. A history is never mixed across sources.
 PREFERRED_SOURCES = {

@@ -235,6 +235,7 @@ def watch(
     daily_job: Optional[Callable[[], object]] = None,
     labeller=None,
     searcher=None,
+    isolate: bool = False,
 ) -> int:
     """Poll until Ctrl+C (or `max_cycles`). Prints only severe events not seen before.
 
@@ -242,7 +243,8 @@ def watch(
     analyzed, printed and passed to `on_new_events(analyses)` (errors in the hook are logged).
     `daily_job()` runs once per cycle (the 11:00 morning digest decides itself whether it is due).
     `labeller.run(store)` runs after each slow poll, on the slow thread (Claude labels, Task 7.1),
-    then `searcher.run(store)` (triggered web search, Task 3.6).
+    then `searcher.run(store)` (triggered web search, Task 3.6). `isolate` analyzes new severe
+    events in a child process, so the model's 2.5 GB never stays in the watcher (Task R29).
     """
     seen = {e.id for e in analyzer.recent_events(hours, severe_only=True)}
     out(f"Watching (Ctrl+C to stop). {len(seen)} severe events already known; "
@@ -258,7 +260,7 @@ def watch(
                 next_slow = began + slow_interval
             try:
                 _cycle(store, analyzer, list(sources.fast), seen, on_new_events, hours, finbert,
-                       embedder, out)
+                       embedder, out, isolate)
             except Exception as exc:  # a failed cycle (locked file, network) must not end the watcher
                 logger.warning("watch cycle failed (%s: %s); trying again next cycle",
                                type(exc).__name__, exc)
@@ -307,7 +309,8 @@ def _raise_candidates(store, since: datetime) -> None:
                     ", ".join(f"{n} {k}" for k, n in sorted(checked.items())) or "none changed")
 
 
-def _cycle(store, analyzer, group, seen, on_new_events, hours, finbert, embedder, out) -> None:
+def _cycle(store, analyzer, group, seen, on_new_events, hours, finbert, embedder, out,
+           isolate=False) -> None:
     began = datetime.now(timezone.utc)
     results = A.collect_group(store, group, skip_gdelt=A.gdelt_busy())
     for r in results:
@@ -321,11 +324,14 @@ def _cycle(store, analyzer, group, seen, on_new_events, hours, finbert, embedder
     new = [e for e in analyzer.recent_events(hours, severe_only=True) if e.id not in seen]
     if not new:
         return
-    stale = (analyzer.refreshed_at is None
-             or analyzer.clock() - analyzer.refreshed_at > MODEL_REFRESH)
-    if stale:
-        analyzer.refresh()
-    analyses = analyzer.analyze_events(sorted(new, key=lambda e: (e.started_at, e.id)))
+    new.sort(key=lambda e: (e.started_at, e.id))
+    if isolate:
+        analyses = analyzer.analyze_in_child(new)
+    else:
+        if (analyzer.refreshed_at is None
+                or analyzer.clock() - analyzer.refreshed_at > MODEL_REFRESH):
+            analyzer.refresh()
+        analyses = analyzer.analyze_events(new)
     seen.update(e.id for e in new)
     for analysis in analyses:
         out("")
@@ -410,6 +416,7 @@ def main(
 
         holdings = holdings_symbols()
         targets = A.alert_targets(holdings)
+    injected_loader = price_loader
     if price_loader is None:
         from stock_advisor.news.reactions import default_price_loader
 
@@ -438,6 +445,9 @@ def main(
                 from stock_advisor.news.label import LiveLabeller
 
                 watch_options["labeller"] = LiveLabeller()
+            # The real watcher (no injected data) keeps the model out of its own memory.
+            watch_options.setdefault("isolate", all(
+                x is None for x in (results, reactions, fitted, injected_loader)))
             if "searcher" not in watch_options and not args.no_alerts:
                 from stock_advisor.news.search import LiveSearcher
 

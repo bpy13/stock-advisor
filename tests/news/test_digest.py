@@ -40,7 +40,7 @@ def make_store(tmp_path):
     add(store, "Tencent beats estimates", ["0700.HK"], 1)
     add(store, "Apple launches phone", ["AAPL"], 2)
     add(store, "Random other company", ["ZZZ"], 2)
-    add(store, "Shared by Brian", ["0700.HK"], 2, source="research_inbox")
+    add(store, "Shared by the owner", ["0700.HK"], 2, source="research_inbox")
     war = add(store, "Oil jumps on war news", [], 2, source="guardian")
     store.upsert_event(Event(id="e1", started_at=war.published_at, category="war",
                              title="Oil jumps on war news", n_items=1, n_sources=1))
@@ -63,7 +63,7 @@ def test_message_has_holdings_first_then_watchlist_then_market(tmp_path):
     assert text.index("0700.HK: Tencent") < text.index("AAPL: Apple") < text.index("Market: Oil jumps")
     assert "https://x/Tencent-beats-estimates" in text
     assert "Random other company" not in text
-    assert "Shared by Brian" not in text
+    assert "Shared by the owner" not in text
 
 
 def test_message_holds_at_most_five_highlights_each_with_a_link(tmp_path):

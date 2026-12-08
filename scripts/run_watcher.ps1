@@ -31,6 +31,12 @@ function Get-LogLength {
 }
 
 Set-Location $repoRoot
+# OpenBLAS (numpy's, and scipy's own copy) and torch's OpenMP set aside buffers for every logical
+# CPU: on this 20-CPU PC that was 1.1 GB of the watcher's memory before any work (Task R29,
+# 2026-12-09: 2,285 MB with the defaults, 1,208 MB with 4 threads, scoring models loaded).
+$env:OPENBLAS_NUM_THREADS = '4'
+$env:OMP_NUM_THREADS = '4'
+$env:MKL_NUM_THREADS = '4'
 # Task Scheduler's restart-on-failure only covers a failed launch, not a crash mid-run, so this
 # loop restarts the watcher itself after a non-zero exit. A clean exit (code 0) ends the loop.
 while ($true) {

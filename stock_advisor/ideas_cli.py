@@ -7,7 +7,7 @@
     python -m stock_advisor.ideas_cli suggest
 
 `draft` makes one Claude call (about US$0.003-0.01) per inbox item not drafted yet (`--redo`
-drafts the `--items` again) and sends each draft to Brian's Telegram chat. A draft that needs
+drafts the `--items` again) and sends each draft to the owner's Telegram chat. A draft that needs
 paid data adds a question to `docs/inbox.md`. `approve` runs a light test at once and sends the
 verdict with its picture; a heavy test goes to the job queue, whose job calls `run`. `status`
 lists every idea with its state, queue job and cost. `suggest` adds each new share to the

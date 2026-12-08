@@ -54,7 +54,7 @@ BACKFILL_STATUS_PATH = NEWS_CACHE_DIR / "backfill_status.json"
 REACTION_COLUMNS = ["event_id", "target", "horizon", "raw", "adjusted", "start_ts",
                     "start_source"]
 
-# No "reduce": the news model never advises selling (Brian, decision 2026-12-05).
+# No "reduce": the news model never advises selling (the owner, decision 2026-12-05).
 ADD, HOLD = "add", "hold"
 NO_SELL_WINDOW = "none (news gives no sell advice)"  # window text for a predicted drop
 
@@ -406,6 +406,24 @@ class NewsAnalyzer:
             out.append(self._analyze(event, record))
         return out
 
+    def analyze_in_child(self, events: Sequence[Event]) -> List[EventAnalysis]:
+        """`analyze_events` in a fresh process that exits afterwards (the news watcher, Task R29).
+
+        The model takes about 2.5 GB (1.8M-event library, reactions, daily prices). Dropping it
+        in this process frees every Python object, yet Windows keeps about 1.3 GB committed
+        (measured 2026-12-09), so a long-running watcher stayed at 4-5 GB after its first severe
+        event. A child process gives all of it back when it ends. It uses the default reaction,
+        fitted and price files, so tests that inject their own call `analyze_events`.
+        """
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+
+        if not events:
+            return []
+        with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+            return pool.submit(_analyze_events_child, str(self.store.path), self.targets,
+                               list(events)).result()
+
     def _analyze(self, event: Event, record) -> EventAnalysis:
         from stock_advisor.news.events import source_key
 
@@ -475,6 +493,18 @@ class NewsAnalyzer:
         return outlook
 
 
+def _analyze_events_child(store_path: str, targets: List[str],
+                          events: List[Event]) -> List[EventAnalysis]:
+    """The child side of `NewsAnalyzer.analyze_in_child` (top level, so spawn can pickle it)."""
+    from stock_advisor.news.reactions import default_price_loader
+
+    store = open_store(store_path)
+    try:
+        return NewsAnalyzer(store, targets, price_loader=default_price_loader).analyze_events(events)
+    finally:
+        store.close()
+
+
 def _headlines(items: Sequence[NewsItem], lead_title: str) -> List[Headline]:
     """Distinct headlines, the event's lead headline first. Title, link and outlet only."""
     from stock_advisor.news.events import source_key
@@ -508,7 +538,7 @@ def _recent_unscored(store, since: datetime, limit: int) -> List[NewsItem]:
     rows = store._conn.execute(
         "SELECT i.* FROM items i LEFT JOIN scores s ON s.item_id = i.id "
         "WHERE i.published_at >= ? AND (s.item_id IS NULL OR s.tone IS NULL) "
-        "AND i.source <> 'research_inbox' "  # Brian's shares are never scored or clustered
+        "AND i.source <> 'research_inbox' "  # the owner's shares are never scored or clustered
         "ORDER BY i.published_at, i.id LIMIT ?",
         (_to_text(since), limit),
     ).fetchall()
