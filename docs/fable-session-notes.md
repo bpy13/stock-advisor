@@ -5,7 +5,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ---
 
-## State (last wake 2026-12-07 18:35 Hong Kong time)
+## State (last wake 2026-12-08 13:40 Hong Kong time)
 - **Waiter:** `repo\.claude\orchestrator\wait-event.ps1 -RuntimeDir C:\Users\brian\.stock-lead
   -Project stock -WakeAt "2026-12-13 19:00"`, in the background. It wakes on every worker
   event of this project (often twice for one task), health events, this repo's queue jobs
@@ -21,23 +21,20 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Rounds 9 to 11 done.** Gate 3 counts distinct signal and variant pairs (card open).
   Fair US universe built: S&P 500 members on each date from 2016, Alpaca bars under
   `data/cache/universe/`. Survivors flattered the dashboard rule; no ranker ranks it.
-- **Round 12 done.** Index additions after the effective date t -1.38 and -0.51; removals
-  too few events (86, 85). All eight families of the milestone's list are tested.
-- **I add no more test rows on the data in hand** (each would be a cut after the data).
-  Closing the search formally is Brian's call: weekly report.
-- **Round 13 done.** Audit: 26 items shown, 9 sounded proven but were not (the BUY, HOLD,
-  SELL labels first); `tests/test_honest_labels.py` and `proven.py` (empty) guard it.
-- **Round 14 done (8 Dec):** the audit's wording changes are on main, words only (review:
-  no value, rule or alert condition changed). The dashboard and watcher show them only
-  after a restart: the Orchestrator asked Brian; never restart them myself.
-- **Round 15 done (8 Dec 01:25):** the news backtest column reads "passed news backtest";
-  the method sentence follows `proven.py`. **No plan is open.** Next: the weekly report.
-- Ledger (counted by me 18:30):
-  255 rows, 0 passed, 215 failed, 40 skipped (21:40).
+- **Rounds 1 to 15 done; all eight families tested.** No test rows without new
+  information; closing the search formally is Brian's call (weekly report).
+- **Rounds 13 to 15:** the tool's wording marks what is unproven (words only); live since
+  the Orchestrator's restart of 8 Dec 13:14 on Brian's word. I never restart services.
+- **Round 16 is live (8 Dec 13:40)**, `docs/plans/2026-12-08-round-16.md`, 6 tasks: the two
+  weekly rankers at HK$50,000 a trade (the cost table's main case; private reason in the
+  private notes), top group and 5 positions, Futu and Hang Seng Bank, 8 counted rows; a
+  diagnosis of the 13 GB `news.db-wal`.
+- **A force-push to main is coming** (the Orchestrator's requests task rewrites history).
+  After it: fetch, check the checkout equals origin/main before any commit; never
+  `pull --rebase` an old local history (it would replay the old commits).
+- Ledger (7 Dec 21:40): 255 rows, 0 passed, 215 failed, 40 skipped.
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
   tries (a, sent to the Orchestrator 19:00). Not mine: watcher restart (R9), live record (R14), Futu OpenD.
-- Habit: I draft the next round at a round's summary and publish it when no open task
-  shares its files. Report workers find job ids in the queue task's board file.
 
 ## For the weekly report (due Sunday 13 Dec, `docs/reports/2026-12-13.md`)
 - Eight rounds: 251 tests, 0 passed; nothing changed in the main module; cost about US$0.001.
