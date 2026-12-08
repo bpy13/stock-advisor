@@ -25,17 +25,16 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   information; closing the search formally is Brian's call (weekly report).
 - **Rounds 13 to 15:** the tool's wording marks what is unproven (words only); live since
   the Orchestrator's restart of 8 Dec 13:14 on Brian's word. I never restart services.
-- **Round 16 is live (8 Dec 13:40)**, `docs/plans/2026-12-08-round-16.md`, 6 tasks: the two
-  weekly rankers at HK$50,000 a trade (the cost table's main case; private reason in the
-  private notes), top group and 5 positions, Futu and Hang Seng Bank, 8 counted rows; a
-  diagnosis of the 13 GB `news.db-wal`.
+- **Round 16: review left.** The two weekly rankers at HK$50,000 a trade, 8 rows, all
+  fail gate 3: Futu 0.70 to 0.76 deflated at 110 tries (0.91 to 0.93 even at 15), Hang
+  Seng Bank about 0. Trade size was the last cost lever. No plan after it.
 - **History was rewritten on 8 Dec 13:57** (requests R28, Brian's word). Never push
   anything based on an older commit; before a commit, `git status -sb` must show main
   level with or just ahead of origin/main.
-- Round 16 so far: job 1185, all 8 rows fail gate 3 (Futu 0.70 to 0.76 deflated, Hang
-  Seng Bank about 0). `news.db-wal`: a long read during the 6 to 8 Dec backfill; a size
-  limit is on main; the watcher restart for it waits on Brian's word (Orchestrator).
-- Ledger (7 Dec 21:40): 255 rows, 0 passed, 215 failed, 40 skipped.
+- `news.db-wal` (13 GB): a long read during the 6 to 8 Dec backfill; a 64 MB limit and a
+  checkpoint per watcher cycle are on main; the watcher restart waits on Brian's word.
+  Check the file's size once after that restart (read-only).
+- Ledger (round 16 summary's count): 263 rows, 0 passed.
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
   tries (a, sent to the Orchestrator 19:00). Not mine: watcher restart (R9), live record (R14), Futu OpenD.
 
@@ -56,7 +55,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Question for Brian: close the search as "no signal proven yet", or keep it open for data.
 
 ## Owed by me
-- Weekly report: 12 rounds, 255 tests, 0 passed, all eight families tested; the dashboard
+- Weekly report: 16 rounds, 263 tests, 0 passed, all eight families tested; at HK$50,000
+  a trade the rankers still fail at Futu's fees and earn nothing at Hang Seng Bank's; the dashboard
   rule does not rank a fair US universe; the US$378 file is not worth buying (round 12).
 - Weekly report: round 14's wording is a main-module change (list it); ask Brian whether
   the dormant news step may move a label before the five gates.
