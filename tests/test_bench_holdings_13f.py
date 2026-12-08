@@ -143,11 +143,22 @@ def test_resume_skips_stored_sets(tmp_path):
     second = h.load_sets(links, tmp_path, download, CUSIPS)
     assert first["loaded"] == ["2020q3_form13f"]
     assert second == {"loaded": ["01jun2024-31aug2024_form13f"], "skipped": ["2020q3_form13f"], "failed": {},
-                      "largest_zip_bytes": second["largest_zip_bytes"]}
+                      "largest_zip_bytes": second["largest_zip_bytes"], "missing_cusips": []}
     assert calls == links
     assert not list(tmp_path.glob("*.zip"))  # each download deleted once read
     reports, _ = h.read_sets(tmp_path)
     assert len(reports) == 2
+
+
+def test_a_cusip_matched_after_the_sets_were_stored_is_named(tmp_path):
+    def download(url, path):
+        make_zip(path, *ONE_FILING)
+
+    h.load_sets(["https://x/2020q3_form13f.zip"], tmp_path, download, {AAA: "AAA"})
+    # A stock added to the watchlist later: its CUSIP has no rows in the stored set.
+    rerun = h.load_sets(["https://x/2020q3_form13f.zip"], tmp_path, download, CUSIPS)
+    assert rerun["skipped"] == ["2020q3_form13f"]
+    assert rerun["missing_cusips"] == [BBB]
 
 
 ONE_FILING = ([("a1", "10-AUG-2020", "13F-HR", "001", "30-JUN-2020")], [("a1", "", "")],
