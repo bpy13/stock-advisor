@@ -95,8 +95,9 @@ def test_the_nightly_run_reads_stock_loan_rates_after_its_own_work(monkeypatch, 
     monkeypatch.setattr(rm, "refresh_store", lambda: order.append("store"))
     monkeypatch.setattr(rm, "record_live", lambda: order.append("live"))
     monkeypatch.setattr(rm.borrow_rates, "read_today", lambda **kw: order.append("rates") or "read 0 rates")
+    monkeypatch.setattr(rm, "record_proven", lambda: order.append("proven"))
     assert rm.main() == 0
-    assert order == ["record", "store", "live", "rates"]
+    assert order == ["record", "store", "live", "rates", "proven"]
     assert "stock-loan rates: read 0 rates" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
 
 
@@ -140,6 +141,38 @@ def test_the_first_price_fill_line_reaches_the_recorder_log(monkeypatch, tmp_pat
     log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
     assert "live record: 3 rows" in log
     assert "recommendations: fill ERROR KeyError" in log
+
+
+def test_the_proven_step_logs_one_line_with_the_empty_set(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    rm.record_proven()
+    log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8").splitlines()
+    assert len(log) == 1
+    assert log[0].endswith(" proven recommendations: the proven set is empty; nothing computed")
+
+
+def test_an_error_in_the_proven_step_leaves_the_nightly_run_done(monkeypatch, tmp_path):
+    # (c) The step runs last; its error is one log line and the run still returns 0.
+    from stock_advisor import proven_recommendations
+
+    rm = _load_with_log(monkeypatch, tmp_path)
+    order = []
+    monkeypatch.setattr(rm, "_start_watchdog", lambda limit: None)
+    monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL"])
+    monkeypatch.setattr(rm, "_holdings", lambda: [])
+    monkeypatch.setattr(rm, "record", lambda symbols: (order.append("record"), ({"AAPL": 1}, []))[1])
+    monkeypatch.setattr(rm, "refresh_store", lambda: order.append("store"))
+    monkeypatch.setattr(rm, "record_live", lambda: order.append("live"))
+    monkeypatch.setattr(rm, "record_borrow_rates", lambda run_date: order.append("rates"))
+
+    def boom():
+        raise RuntimeError("table unreadable")
+
+    monkeypatch.setattr(proven_recommendations, "nightly_lines", boom)
+    assert rm.main() == 0
+    assert order == ["record", "store", "live", "rates"]
+    log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+    assert "proven recommendations: ERROR RuntimeError: table unreadable" in log
 
 
 class _OneAnswerContext:

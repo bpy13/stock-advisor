@@ -324,6 +324,22 @@ def test_cli_prints_the_proven_section_above_the_report(report_data, capsys, mon
     assert out.endswith(report + "\n")
 
 
+def test_cli_prints_the_report_when_the_proven_section_fails_to_import(report_data, capsys, monkeypatch):
+    # Round 21 (g): one error line, then the report's table as usual.
+    import sys
+
+    from stock_advisor import cli
+
+    monkeypatch.setitem(sys.modules, "stock_advisor.proven_recommendations", None)
+    monkeypatch.setattr("sys.argv", ["cli", "AAPL", "MSFT", "--no-news"])
+    cli.main()
+    out = capsys.readouterr().out
+    first, rest = out.split("\n", 1)
+    assert first.startswith("Proven signals: error ModuleNotFoundError")
+    report = report_module.format_report(report_module.generate_report(["AAPL", "MSFT"], include_news=False))
+    assert rest == "\n" + report + "\n"
+
+
 def test_methods_sentence_follows_the_proven_set(dashboard, monkeypatch):
     # Round 15: the "Compare methods" sentence is written from the proven set, so it cannot
     # go stale when a signal passes the five gates.

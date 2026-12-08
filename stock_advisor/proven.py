@@ -12,6 +12,7 @@ horizon and holding rule the bench proved (round 19, Task 1.1).
 """
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Optional
 
 
@@ -22,12 +23,16 @@ class ProvenEntry:
 
     The holding rule is either `top_fraction` (gate 3's fitted top group) or `positions` (a
     basket of that many stocks), with the variant's exit mark, broker and trade size (HK$) as
-    `bench.signals.Signal` names them (None where the variant has none)."""
+    `bench.signals.Signal` names them (None where the variant has none).
+
+    `start` is the day the entry joined the set: its basket changes every `horizon` sessions
+    counted from there, and log rows from before it are not its holdings (round 21)."""
 
     signal: str
     variant: str
     horizon: str
     ledger_id: str
+    start: date
     top_fraction: Optional[float] = None
     positions: Optional[int] = None
     exit_mark: Optional[float] = None
