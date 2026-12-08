@@ -200,13 +200,14 @@ def generate_report(
 
 def format_proven_section() -> str:
     """The "Proven signals" section, shown above the labels by the command line and the
-    dashboard. A failure shows as one line under the title, so the labels still show."""
-    from .proven_recommendations import SECTION_TITLE, section_lines
-
+    dashboard. It reads the recommendation log only. A failure, a failed import included,
+    shows as one line, so the labels still show."""
     try:
+        from .proven_recommendations import section_lines
+
         return "\n".join(section_lines())
     except Exception as exc:
-        return f"{SECTION_TITLE}\nError: {type(exc).__name__}: {exc}"
+        return f"Proven signals: error {type(exc).__name__}: {exc}"
 
 
 def format_report(report: pd.DataFrame) -> str:

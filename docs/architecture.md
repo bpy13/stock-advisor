@@ -7,12 +7,20 @@ Three parts share the CLI report:
 2. The news event module (`stock_advisor/news/` plus two CLIs).
 3. The price store and portfolio analyzer (below).
 
-Proven signals (round 19): `proven.PROVEN` lists what the signals bench proved (signal,
-variant, horizon, holding rule, ledger row); it is empty. `proven_recommendations.recommend`
-scores the bench table's latest session with the bench's signal code, applies the holding rule
-to the holdings the `recommendations` table of `data/live_record.db` shows, and logs each
-BUY, HOLD and SELL through `live_record.record_recommendation` before returning it.
-`report.format_proven_section` puts them above the labels in the CLI and the dashboard.
+Proven signals (round 19, reworked in round 21): `proven.PROVEN` lists what the signals bench
+proved (signal, variant, horizon, holding rule, ledger row, start date); it is empty. The 22:00
+run (`scripts/record_minutes.py`, `record_proven`, last step) calls
+`proven_recommendations.nightly_lines`: it loads the bench table once, refuses it if a market's
+latest session in it is older than the price store's, and calls `recommend`. That scores each
+market on its own latest session with the bench's signal code. On the entry's schedule (every
+`horizon` sessions from its start date, sessions of both markets pooled as gate 3 counts them)
+it applies the holding rule to the holdings logged since the start date, ties going to the
+score at the previous change, then the symbol. It logs BUY, HOLD and SELL and the scored
+(signal, market, session) keys through `live_record.record_recommendations`, in one transaction
+(tables `recommendations` and `recommendation_runs` of `data/live_record.db`).
+`report.format_proven_section` reads the latest logged change (`section_lines`) and puts it
+above the labels in the CLI and the dashboard; it never loads the bench table, and any failure,
+a failed import included, is one line.
 
 ## Price store and portfolio analyzer (milestone 1)
 

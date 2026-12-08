@@ -1,20 +1,30 @@
-"""Today's recommendations from the signals that passed the five gates (round 19, Task 1.1).
+"""Recommendations from the signals that passed the five gates (round 19 Task 1.1, round 21 Task 1.1).
 
-For each entry of `proven.PROVEN`, `recommend` scores the bench table's latest session with the
-bench's own signal code, applies the holding rule gate 3 judged to the holdings the
-recommendation log shows, and returns BUY (a name entering), HOLD (a name kept) and SELL (a
-name leaving). Each entry's actions go into the log in one transaction
-(`live_record.record_recommendations`) before they are returned. A second run on the same day
-writes nothing and returns what the first run logged.
+Once a night, at the end of the 22:00 run (`scripts/record_minutes.py`), `nightly_lines` loads
+the bench table and `recommend` scores it with the bench's own signal code for each entry of
+`proven.PROVEN`. The report and the dashboard only read the log (`section_lines`); they never
+load the table.
 
-The proven set is empty today, so the report and the dashboard show `NONE_YET`. Nothing here
-sends a message; wiring Telegram waits for the first signal that passes.
+The rules (round 21's decisions on round 19's review):
+- Each market is scored on its own latest session, so a market one session ahead never
+  leaves the other market's names without a score.
+- A run is keyed by signal, market and the session scored (table `recommendation_runs`): one
+  session is logged once however often, or at whatever clock time, it runs.
+- The basket follows the schedule the bench proved: it changes only on every `horizon`-th
+  session counted from the entry's start date (the table's sessions, both markets pooled, as
+  gate 3 counts its periods). On other sessions nothing new is logged. Ties go to the higher
+  score at the previous change of the basket, then the symbol (as in gate 3).
+- Rows logged before an entry's start date are not its holdings.
+- A table older than a market's latest stored session is refused with one log line.
+
+The proven set is empty today: the nightly step does one check and the section shows
+`NONE_YET`. Nothing here sends a message; wiring Telegram waits for the first signal that passes.
 """
 
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -29,6 +39,7 @@ SECTION_TITLE = "Proven signals"
 NONE_YET = ("No signal has passed the five gates yet; the labels below come from "
             "unproven rules.")
 TABLE_PATH = DATA_DIR / "table_1d.parquet"
+LOG_PREFIX = "proven recommendations:"
 
 
 def _bench_signal(entry: proven.ProvenEntry) -> signals.Signal:
@@ -43,38 +54,58 @@ def _bench_signal(entry: proven.ProvenEntry) -> signals.Signal:
     return signal
 
 
+def _check_entries() -> None:
+    names = [entry.signal for entry in proven.PROVEN]
+    if len(names) != len(set(names)):  # the log is keyed by signal, so two entries would mix
+        raise ValueError(f"proven entries share a signal: {sorted({n for n in names if names.count(n) > 1})}")
+
+
 def _logged(entry: proven.ProvenEntry, db_path: Path) -> pd.DataFrame:
+    """The entry's logged rows from its start date on; earlier rows belong to an older entry."""
     if not db_path.exists():
         return pd.DataFrame(columns=live_record.REC_COLUMNS)
     with sqlite3.connect(db_path) as conn:
         conn.execute(live_record._REC_SCHEMA)
-        return pd.read_sql_query("SELECT * FROM recommendations WHERE signal = ? ORDER BY computed_at",
-                                 conn, params=(entry.signal,))
+        return pd.read_sql_query(
+            "SELECT * FROM recommendations WHERE signal = ? AND computed_at >= ? ORDER BY computed_at",
+            conn, params=(entry.signal, entry.start.isoformat()))
 
 
-def _held(log: pd.DataFrame, today: date) -> set[str]:
-    """Names whose latest action before `today` (UTC date) is BUY or HOLD."""
-    before = log[log["computed_at"] < today.isoformat()]
-    latest = before.groupby("symbol")["action"].last()
+def _held(log: pd.DataFrame) -> set[str]:
+    """Names whose latest logged action is BUY or HOLD."""
+    latest = log.groupby("symbol")["action"].last()
     return set(latest[latest.isin(["BUY", "HOLD"])].index)
 
 
-def _holdings(entry: proven.ProvenEntry, event: bool, scores: pd.Series, held: set[str]) -> set[str]:
-    """The names the holding rule keeps after one session's scores (as gate 3 holds them).
+def _as_of(table: pd.DataFrame, scores: pd.Series, when) -> tuple[pd.DataFrame, pd.Series]:
+    """(rows, scores by symbol) with each market at its own latest session on or before `when`."""
+    col = gates.date_column(table)
+    rows = table[table[col] <= when]
+    rows = rows[rows[col] == rows.groupby("market")[col].transform("max")]
+    return rows, pd.Series(scores.reindex(rows.index).to_numpy(dtype=float),
+                           index=rows["symbol"].to_numpy())
 
-    Fewer usable stocks than the bench needs keep the holdings as they were."""
+
+def _holdings(entry: proven.ProvenEntry, event: bool, scores: pd.Series, prev: pd.Series,
+              held: set[str]) -> set[str]:
+    """The names the holding rule keeps after one change's scores (as gate 3 holds them).
+
+    Ties go to the higher score at the previous change, then the symbol. Fewer usable stocks
+    than the bench needs keep the holdings as they were."""
     usable = scores.dropna()
     if len(usable) < gates.MIN_MARKET_SYMBOLS:
         return set(held)
-    symbols, s = usable.index.to_numpy(), usable.to_numpy(dtype=float)
+    before = prev.reindex(usable.index).fillna(-np.inf)
+    order = sorted(usable.index, key=lambda name: (-usable[name], -before[name], name))
     if entry.positions is None:
-        held_idx = frozenset(i for i, name in enumerate(symbols) if name in held)
+        s = usable.reindex(order).to_numpy()
+        held_idx = frozenset(i for i, name in enumerate(order) if name in held)
+        # _groups sorts stably, so the tie order above stands
         _, top, _ = gates._groups(s, np.arange(len(s)), entry.top_fraction, event,
                                   entry.exit_mark, held_idx)
-        return {symbols[i] for i in top}
+        return {order[i] for i in top}
     # A basket (gates.basket_holdings): keep holdings inside the exit band, fill free slots
-    # with the best-scored names; ties go to the symbol.
-    order = [name for _, name in sorted(zip(-s, symbols))]
+    # with the best-scored names.
     if event:
         order = [name for name in order if usable[name] > 0]
     band = entry.positions if entry.exit_mark is None else max(
@@ -84,42 +115,63 @@ def _holdings(entry: proven.ProvenEntry, event: bool, scores: pd.Series, held: s
     return keep | set(fill)
 
 
-def _action(entry: proven.ProvenEntry, row: dict) -> dict:
-    return {**row, "variant": entry.variant, "horizon": entry.horizon, "ledger_id": entry.ledger_id}
+def _done_sessions(signal: str, db_path: Path) -> set[tuple[str, str]]:
+    if not db_path.exists():
+        return set()
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(live_record._RUN_SCHEMA)
+        return set(conn.execute("SELECT market, session FROM recommendation_runs WHERE signal = ?",
+                                (signal,)).fetchall())
 
 
-def recommend(today: date, table: pd.DataFrame, now: Optional[datetime] = None,
+def recommend(table: pd.DataFrame, now: Optional[datetime] = None,
               db_path: Path = live_record.DB_PATH) -> list[dict]:
-    """Today's actions of every proven entry, each logged before it is returned.
+    """Run every proven entry once on the bench's daily table (`stock_table` rows).
 
-    `today` is the UTC date of the run; `table` the bench's daily table (`stock_table` rows).
-    An action is a recommendations row plus the entry's variant, horizon and ledger row."""
+    Returns one result per entry: signal, session (the newest scored session), status
+    ("logged", "already logged", "off schedule" or "not started") and the actions logged
+    by this run (recommendations rows plus the entry's variant, horizon and ledger row)."""
     now = now or datetime.now(timezone.utc)
-    names = [entry.signal for entry in proven.PROVEN]
-    if len(names) != len(set(names)):  # the log is keyed by signal, so two entries would mix
-        raise ValueError(f"proven entries share a signal: {sorted({n for n in names if names.count(n) > 1})}")
+    _check_entries()
+    col = gates.date_column(table)
     out = []
     for entry in proven.PROVEN:
         signal = _bench_signal(entry)
-        log = _logged(entry, db_path)
-        done = log[log["computed_at"].str.startswith(today.isoformat())]
-        if not done.empty:  # this day already ran: return what it logged
-            out += [_action(entry, row) for row in done.to_dict("records")]
+        start = pd.Timestamp(entry.start)
+        sessions = np.sort(table.loc[table[col] >= start, col].unique())
+        newest = table[col].max()
+        result = {"signal": entry.signal, "session": pd.Timestamp(newest).date().isoformat(),
+                  "actions": []}
+        out.append(result)
+        if not len(sessions):
+            result["status"] = "not started"
             continue
         scores = signal.variants[entry.variant](table, entry.horizon)
-        col = gates.date_column(table)
-        latest = table[table[col] == table[col].max()]
-        session = pd.Series(scores.reindex(latest.index).to_numpy(dtype=float),
-                            index=latest["symbol"].to_numpy())
-        market_of = dict(zip(latest["symbol"], latest["market"]))
-        held = _held(log, today)
-        new = _holdings(entry, signal.event, session, held)
+        latest, session = _as_of(table, scores, newest)
+        markets = latest.groupby("market")[col].max()
+        keys = [(m, pd.Timestamp(d).date().isoformat()) for m, d in markets.items()]
+        if set(keys) <= _done_sessions(entry.signal, db_path):
+            result["status"] = "already logged"
+            continue
+        step = gates.horizon_steps(entry.horizon)
+        i = len(sessions) - 1  # the newest session's place in the schedule
+        if i % step:
+            live_record.record_recommendations(entry.signal, [], now, db_path, sessions=keys)
+            result["status"] = "off schedule"
+            continue
+        prev = _as_of(table, scores, sessions[i - step])[1] if i >= step else pd.Series(dtype=float)
+        log = _logged(entry, db_path)
+        held = _held(log)
+        new = _holdings(entry, signal.event, session, prev, held)
         actions = ([(s, "BUY") for s in sorted(new - held)] + [(s, "HOLD") for s in sorted(new & held)]
                    + [(s, "SELL") for s in sorted(held - new)])
+        market_of = dict(zip(latest["symbol"], latest["market"]))
         items = [(symbol, market_of.get(symbol) or log.loc[log["symbol"] == symbol, "market"].iloc[-1],
                   action) for symbol, action in actions]
-        rows = live_record.record_recommendations(entry.signal, items, now, db_path)
-        out += [_action(entry, row) for row in rows]
+        rows = live_record.record_recommendations(entry.signal, items, now, db_path, sessions=keys)
+        result["status"] = "logged"
+        result["actions"] = [{**row, "variant": entry.variant, "horizon": entry.horizon,
+                              "ledger_id": entry.ledger_id} for row in rows]
     return out
 
 
@@ -129,15 +181,62 @@ def _load_bench_table() -> pd.DataFrame:
     return signals.stock_table(pd.read_parquet(TABLE_PATH), DEFAULT_DB_PATH)
 
 
-def section_lines(load_table: Callable[[], pd.DataFrame] = _load_bench_table,
+def _latest_stored(table: pd.DataFrame) -> dict[str, pd.Timestamp]:
+    """Each market's latest daily session in the price store, over the table's symbols."""
+    from . import price_store
+
+    out: dict[str, pd.Timestamp] = {}
+    for market, symbols in table.groupby("market")["symbol"].unique().items():
+        ends = [bars.index.max() for bars in (price_store.read_bars(s, "1d") for s in symbols)
+                if not bars.empty]
+        if ends:
+            out[market] = pd.Timestamp(max(ends))
+    return out
+
+
+def nightly_lines(load_table: Callable[[], pd.DataFrame] = _load_bench_table,
+                  latest_stored: Callable[[pd.DataFrame], dict] = _latest_stored,
                   now: Optional[datetime] = None, db_path: Path = live_record.DB_PATH) -> list[str]:
+    """The nightly step: compute once and log; return the lines for the recorder log.
+
+    Raises on a failure; the caller (`record_minutes.record_proven`) logs it."""
+    if not proven.PROVEN:
+        return [f"{LOG_PREFIX} the proven set is empty; nothing computed"]
+    table = load_table()
+    col = gates.date_column(table)
+    have = table.groupby("market")[col].max()
+    stale = [f"{m} table {pd.Timestamp(have[m]).date()} < store {stored.date()}"
+             for m, stored in sorted(latest_stored(table).items())
+             if m in have.index and pd.Timestamp(have[m]) < stored]
+    if stale:
+        return [f"{LOG_PREFIX} SKIPPED, the bench table is older than the price store "
+                f"({'; '.join(stale)}); rebuild it with python -m stock_advisor.bench.table --interval 1d"]
+    lines = []
+    for r in recommend(table, now, db_path):
+        counts = {a: sum(x["action"] == a for x in r["actions"]) for a in ("BUY", "HOLD", "SELL")}
+        tally = f" ({counts['BUY']} BUY, {counts['HOLD']} HOLD, {counts['SELL']} SELL)" \
+            if r["status"] == "logged" else ""
+        lines.append(f"{LOG_PREFIX} {r['signal']} session {r['session']}: {r['status']}{tally}")
+    return lines
+
+
+def section_lines(db_path: Optional[Path] = None) -> list[str]:
     """The "Proven signals" section of the report and the dashboard: its title, then
-    `NONE_YET` while the proven set is empty, else one line per action of today."""
+    `NONE_YET` while the proven set is empty, else each entry's latest logged change.
+
+    It reads the log only (`live_record.DB_PATH` by default); the nightly run computes."""
     if not proven.PROVEN:
         return [SECTION_TITLE, NONE_YET]
-    now = now or datetime.now(timezone.utc)
-    actions = recommend(now.astimezone(timezone.utc).date(), load_table(), now, db_path)
-    lines = [f"{a['action']} {a['symbol']} ({a['signal']} {a['variant']}, {a['horizon']}, ledger "
-             f"{a['ledger_id']}; computed {a['computed_at']}, first tradable {a['first_tradable_at']})"
-             for a in actions]
-    return [SECTION_TITLE, *(lines or ["No action today."])]
+    _check_entries()
+    db_path = db_path or live_record.DB_PATH
+    lines = []
+    for entry in proven.PROVEN:
+        log = _logged(entry, db_path)
+        if log.empty:
+            lines.append(f"{entry.signal} {entry.variant}: no recommendation logged yet.")
+            continue
+        last = log[log["computed_at"] == log["computed_at"].iloc[-1]]
+        lines += [f"{a['action']} {a['symbol']} ({entry.signal} {entry.variant}, {entry.horizon}, "
+                  f"ledger {entry.ledger_id}; computed {a['computed_at']}, "
+                  f"first tradable {a['first_tradable_at']})" for a in last.to_dict("records")]
+    return [SECTION_TITLE, *lines]

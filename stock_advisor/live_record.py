@@ -16,8 +16,9 @@ Horizons count from the first tradable session: ``horizon_end_1d`` is that sessi
 A second table, ``recommendations``, keeps every recommendation of a signal in
 ``proven.PROVEN_SIGNALS``: ``record_recommendation`` writes it (with the time it was made and
 the first tradable time) before it is shown or sent, and the nightly run fills in the first
-tradable price once that session has opened. ``proven_recommendations.recommend`` is the one
-caller; it makes none while the proven set is empty.
+tradable price once that session has opened. ``recommendation_runs`` keeps one row per signal,
+market and session scored, so a session is logged once. ``proven_recommendations.recommend``
+is the one caller; it makes none while the proven set is empty.
 
 Run: python -m stock_advisor.live_record [--dry-run]
 """
@@ -78,6 +79,18 @@ CREATE TABLE IF NOT EXISTS recommendations (
     first_tradable_at TEXT,
     first_tradable_price REAL,
     PRIMARY KEY (signal, symbol, computed_at)
+)
+"""
+
+# One row per signal, market and session scored: a session is logged once however often, or at
+# whatever clock time, the nightly step runs (round 21).
+_RUN_SCHEMA = """
+CREATE TABLE IF NOT EXISTS recommendation_runs (
+    signal TEXT NOT NULL,
+    market TEXT NOT NULL,
+    session TEXT NOT NULL,
+    computed_at TEXT NOT NULL,
+    PRIMARY KEY (signal, market, session)
 )
 """
 
@@ -167,10 +180,13 @@ def record_recommendation(signal: str, symbol: str, market: str, action: str,
 
 
 def record_recommendations(signal: str, items: list[tuple[str, str, str]], computed_at: datetime,
-                           db_path: Path = DB_PATH) -> list[dict]:
+                           db_path: Path = DB_PATH,
+                           sessions: tuple[tuple[str, str], ...] | list = ()) -> list[dict]:
     """Store one run's (symbol, market, action) recommendations of a proven signal in one
     transaction and return the stored rows: a failure part-way stores none of them, so a rerun
-    the same day never finds the run half-logged. Same checks as `record_recommendation`."""
+    never finds the run half-logged. `sessions` lists the (market, session) pairs the run
+    scored; they go into `recommendation_runs` in the same transaction. Same checks as
+    `record_recommendation`."""
     from . import proven
 
     if signal not in proven.PROVEN_SIGNALS:
@@ -183,14 +199,18 @@ def record_recommendations(signal: str, items: list[tuple[str, str, str]], compu
         "first_tradable_at": tradable_times(market, computed_at)[0],
         "first_tradable_price": None,
     } for symbol, market, action in items]
-    if not rows:
+    if not rows and not sessions:
         return rows
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:  # commits all rows, or rolls all back on an error
         conn.execute(_REC_SCHEMA)
+        conn.execute(_RUN_SCHEMA)
         conn.executemany(f"INSERT INTO recommendations ({','.join(REC_COLUMNS)}) "
                          f"VALUES ({','.join('?' * len(REC_COLUMNS))})",
                          [tuple(row[c] for c in REC_COLUMNS) for row in rows])
+        conn.executemany("INSERT OR IGNORE INTO recommendation_runs VALUES (?, ?, ?, ?)",
+                         [(signal, market, session, _iso(computed_at.replace(microsecond=0)))
+                          for market, session in sessions])
     return rows
 
 

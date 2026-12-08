@@ -3,7 +3,8 @@
 Yahoo keeps 1m bars for only about 30 days, so a daily run builds our own history.
 Run: python scripts/record_minutes.py
 Then it refreshes the price store from every source (daily, then hourly), stores today's
-labels and reads today's stock-loan rates from Futu OpenD (read-only; never fails the run).
+labels, reads today's stock-loan rates from Futu OpenD (read-only; never fails the run) and,
+last, logs the proven signals' recommendations (one line while the proven set is empty).
 Writes a one-line summary, plus one line per store source, to data/cache/prices_intraday/recorder_log.txt.
 """
 
@@ -155,6 +156,21 @@ def record_live() -> None:
     write_log(line)
 
 
+def record_proven() -> None:
+    """Compute and log the proven signals' recommendations, once a night at the end of the run
+    (round 21). The report and the dashboard only read this log. A failure is logged and never
+    fails the run."""
+    try:
+        from stock_advisor import proven_recommendations
+
+        lines = proven_recommendations.nightly_lines()
+    except Exception as exc:
+        lines = [f"proven recommendations: ERROR {type(exc).__name__}: {exc}"]
+    for line in lines:
+        print(line)
+        write_log(line)
+
+
 def _now() -> datetime:
     return datetime.now()
 
@@ -212,6 +228,7 @@ def main() -> int:
     refresh_store()
     record_live()
     record_borrow_rates(run_date)
+    record_proven()
     return 1 if symbols and not added else 0
 
 

@@ -54,10 +54,15 @@ python -m stock_advisor.cli
 ```
 
 The report and the dashboard's Report tab open with a "Proven signals" section. It lists
-today's BUY, HOLD and SELL actions of each signal that passed the signals bench's five gates
-(`stock_advisor/proven.py`). Each action is stored in `data/live_record.db` (table
-`recommendations`) before it is shown; a second run on the same day stores nothing new. No
-signal has passed yet, so the section reads "No signal has passed the five gates yet; the
+the latest logged BUY, HOLD and SELL actions of each signal that passed the signals bench's
+five gates (`stock_advisor/proven.py`). The 22:00 nightly run computes them once, after its
+other work, and stores them in `data/live_record.db` (table `recommendations`); the report and
+the dashboard only read that table. Each market is scored on its own latest session, and a
+session is stored once however often the step runs. The basket changes on the bench's
+schedule: every `horizon` sessions from the date the signal joined the set. The step refuses
+a bench table older than the price store, with one line in the recorder log; rebuild it with
+`python -m stock_advisor.bench.table --interval 1d`. No signal has passed yet, so the nightly
+step logs "the proven set is empty; nothing computed" and the section reads "No signal has passed the five gates yet; the
 labels below come from unproven rules."
 
 ### Interactive app

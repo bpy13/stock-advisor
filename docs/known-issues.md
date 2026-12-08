@@ -373,3 +373,14 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **CUSIP to ticker comes from the SEC's fails-to-deliver files** (one file a quarter since 2013). A CUSIP takes its latest symbol. Three older companies that once used a watchlist ticker are dropped (old Dell 24702R101, old SanDisk 80004C101, and 532771102 on LIN). Berkshire class A (084670108) is added to BRK-B: funds count once across both classes, but the shares column adds A and B shares as they are, and one A share is worth 1,500 B shares.
 - **A fund is a filer CIK.** A combination report covers other managers too, and those managers may also file their own; such holdings can count twice. Not corrected.
 - **A report with no holdings rows at all is ignored**, so a cover-page-only amendment typed "restatement" does not wipe a fund's holdings.
+
+## Proven-signal recommendations (round 21 Task 1.1, 2026-12-08)
+- **The nightly step needs a fresh bench table.** Nothing rebuilds `data/bench/table_1d.parquet`
+  each night. With a proven entry, the 22:00 run refuses an older table with one line
+  ("SKIPPED, the bench table is older than the price store") and logs nothing until someone
+  rebuilds it (`python -m stock_advisor.bench.table --interval 1d`, about 1 minute).
+- **A missed scheduled session waits for the next one.** The basket changes only when the
+  newest session is exactly a multiple of `horizon` sessions after the start date. A night the
+  run missed or skipped on such a session leaves the basket as it was until the next multiple.
+- **Sessions are counted on both markets pooled**, as gate 3 counts its periods: a Hong Kong
+  holiday on a US trading day still counts as a session.
