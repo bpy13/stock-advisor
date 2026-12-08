@@ -288,6 +288,17 @@ def test_watch_warns_when_the_wal_keeps_growing(tmp_path, monkeypatch, caplog):
     assert "news.db-wal" in caplog.text
 
 
+def test_failed_wal_checkpoint_is_logged_and_never_raises(caplog):
+    # The watcher calls this every cycle; a locked or broken store must not end the watcher.
+    class BrokenStore:
+        def checkpoint(self):
+            raise RuntimeError("database is locked")
+
+    with caplog.at_level(logging.WARNING):
+        news_cli._check_wal(BrokenStore())
+    assert "WAL checkpoint failed (RuntimeError: database is locked)" in caplog.text
+
+
 def test_watch_stops_cleanly_on_ctrl_c(tmp_path):
     db = tmp_path / "news.db"
 
