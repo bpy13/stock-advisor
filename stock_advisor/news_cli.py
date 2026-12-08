@@ -40,6 +40,9 @@ logger = logging.getLogger(__name__)
 FAST_INTERVAL = 60.0  # seconds between polls of EDGAR, RSS and yfinance
 SLOW_INTERVAL = 15 * 60.0  # Guardian, NYT, GDELT, CISA
 MODEL_REFRESH = timedelta(hours=6)  # rebuild the model so it sees newly saved reactions
+# About 1 GB of 4 KB pages. A WAL this long has not restarted for a long while: some connection
+# holds a read (docs/research/2026-12-08-news-db-wal.md).
+WAL_WARN_FRAMES = 250_000
 PROCESS_LOOKBACK = timedelta(days=3)  # score only items this recent in a live run
 DEFAULT_HOURS = 24
 DEFAULT_LIMIT = 10  # events printed in full
@@ -259,6 +262,7 @@ def watch(
             except Exception as exc:  # a failed cycle (locked file, network) must not end the watcher
                 logger.warning("watch cycle failed (%s: %s); trying again next cycle",
                                type(exc).__name__, exc)
+            _check_wal(store)
             if daily_job is not None:
                 try:
                     daily_job()
@@ -271,6 +275,19 @@ def watch(
     except KeyboardInterrupt:
         out("\nStopped.")
     return 0
+
+
+def _check_wal(store) -> None:
+    """Checkpoint without blocking anyone, and warn while the WAL keeps growing, so the log
+    dates any reader that pins it. A failure is logged and never stops the watcher."""
+    try:
+        frames, copied = store.checkpoint()
+    except Exception as exc:
+        logger.warning("WAL checkpoint failed (%s: %s)", type(exc).__name__, exc)
+        return
+    if frames >= WAL_WARN_FRAMES:
+        logger.warning("news.db-wal holds %d frames (%d copied) and has not restarted: "
+                       "some connection holds a read open", frames, copied)
 
 
 def _raise_candidates(store, since: datetime) -> None:

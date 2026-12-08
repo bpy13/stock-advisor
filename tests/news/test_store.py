@@ -56,6 +56,30 @@ def test_wal_mode_lets_a_second_connection_read_during_a_write(tmp_path):
         writer.close()
 
 
+def test_wal_file_shrinks_back_once_a_long_reader_lets_go(tmp_path, monkeypatch):
+    # 2026-12-08: a reader held the WAL for days, it grew to 13 GB and stayed that size after
+    # the reader let go, because SQLite keeps the file at its peak unless a size limit is set.
+    import sqlite3
+
+    from stock_advisor.news import store as store_mod
+
+    monkeypatch.setattr(store_mod, "WAL_SIZE_LIMIT", 64 * 1024)
+    path = tmp_path / "news.db"
+    with NewsStore(path) as s:
+        reader = sqlite3.connect(str(path))
+        reader.execute("BEGIN")
+        reader.execute("SELECT COUNT(*) FROM items").fetchone()  # holds a snapshot: no reset
+        for n in range(200):
+            s.add_items([_item(minutes=n, title=f"Story {n} " + "x" * 2000)])
+        assert os.path.getsize(f"{path}-wal") > 256 * 1024
+        reader.rollback()
+        reader.close()
+        frames, copied = s.checkpoint()
+        assert frames > 0 and copied == frames  # nobody holds a read now
+        s.add_items([_item(minutes=999)])  # the next write restarts the WAL and trims it
+        assert os.path.getsize(f"{path}-wal") <= 64 * 1024
+
+
 # ---- models ----------------------------------------------------------------------------
 
 

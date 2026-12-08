@@ -21,6 +21,11 @@ _TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%f+00:00"
 # it at its default 0.
 RETIRED_COLUMN = "high_impact"  # in scores and events of older databases; unread
 
+# SQLite keeps news.db-wal at its largest size ever unless told otherwise. When a reader holds an
+# old snapshot the WAL cannot restart and grows (13 GB on 2026-12-08); with this limit the next
+# restart after the reader lets go trims the file back. Set per connection, not stored in the file.
+WAL_SIZE_LIMIT = 64 * 1024 * 1024
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
     id TEXT PRIMARY KEY,
@@ -270,6 +275,7 @@ class NewsStore:
         # WAL lets readers run while the backfill writes. The mode is stored in the file, so
         # this only does work on the first connect. It also creates -wal and -shm side files.
         self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute(f"PRAGMA journal_size_limit = {int(WAL_SIZE_LIMIT)}")
         self._conn.executescript(_SCHEMA)
         self._migrate()
 
@@ -537,6 +543,14 @@ class NewsStore:
             "WHERE symbol = ? ORDER BY date",
             (symbol,),
         ).fetchall()
+
+    def checkpoint(self) -> Tuple[int, int]:
+        """Copy what it can from the WAL into news.db without waiting on or blocking anyone.
+
+        Returns (frames in the WAL, frames copied). Frames in the WAL keep rising, cycle after
+        cycle, only while some connection holds a read open, so the WAL cannot restart."""
+        _, frames, copied = self._conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+        return frames, copied
 
     def close(self) -> None:
         self._conn.close()

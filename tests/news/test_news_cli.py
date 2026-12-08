@@ -273,6 +273,21 @@ def test_watch_survives_a_failing_cycle_and_a_failing_hook(tmp_path, war_centroi
     assert "on_new_events failed" in caplog.text
 
 
+def test_watch_warns_when_the_wal_keeps_growing(tmp_path, monkeypatch, caplog):
+    # A WAL that never restarts means some connection holds a read; the log line dates it.
+    db = tmp_path / "news.db"
+    run_kw = dict(sources=A.WatchSources(fast=[FakeSource("rss", [fresh_item(1)])]),
+                  finbert=FakeFinBert(), embedder=FakeEmbedder(), sleep=lambda s: None,
+                  max_cycles=1, background_slow=False)
+    with caplog.at_level(logging.WARNING):
+        run_cli(db, ["--watch"], None, **run_kw)
+    assert "news.db-wal" not in caplog.text  # a small WAL is normal
+    monkeypatch.setattr(news_cli, "WAL_WARN_FRAMES", 0)
+    with caplog.at_level(logging.WARNING):
+        run_cli(db, ["--watch"], None, **run_kw)
+    assert "news.db-wal" in caplog.text
+
+
 def test_watch_stops_cleanly_on_ctrl_c(tmp_path):
     db = tmp_path / "news.db"
 

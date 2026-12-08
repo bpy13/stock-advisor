@@ -132,6 +132,12 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
   backfill's writes. Two writers still take turns: a writer waits up to 30 s for the lock, so
   a long write can make another writer fail with "database is locked". WAL adds `news.db-wal`
   and `news.db-shm` files beside the database. See `architecture.md`.
+- **A reader held open pins the WAL.** While any connection keeps a read open, `news.db-wal`
+  cannot restart and grows with every write (13 GB on 2026-12-08, over the 55-hour backfill run).
+  `NewsStore` sets `journal_size_limit` (64 MB) so the file shrinks back at the next restart, and
+  the watcher logs a warning naming `news.db-wal` above about 1 GB. A checkpoint alone never
+  shrinks the file. Keep reads short; never leave a cursor half-read on a long-lived connection.
+  Details: `docs/research/2026-12-08-news-db-wal.md`.
 - **A cold `news_cli --collect`** can wait many minutes on GDELT rate-limit pauses. Watch mode
   runs GDELT on a side thread, so it does not stall.
 - **HK holdings and EDGAR.** HK companies do not file 8-Ks, so HK holdings are not passed to
