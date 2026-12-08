@@ -163,25 +163,35 @@ def record_recommendation(signal: str, symbol: str, market: str, action: str,
     Call it before the recommendation is shown or sent. A signal outside ``PROVEN_SIGNALS``
     raises ValueError and stores nothing.
     """
+    return record_recommendations(signal, [(symbol, market, action)], computed_at, db_path)[0]
+
+
+def record_recommendations(signal: str, items: list[tuple[str, str, str]], computed_at: datetime,
+                           db_path: Path = DB_PATH) -> list[dict]:
+    """Store one run's (symbol, market, action) recommendations of a proven signal in one
+    transaction and return the stored rows: a failure part-way stores none of them, so a rerun
+    the same day never finds the run half-logged. Same checks as `record_recommendation`."""
     from . import proven
 
     if signal not in proven.PROVEN_SIGNALS:
         raise ValueError(f"{signal!r} is not a proven signal")
     if computed_at.tzinfo is None:  # stored in UTC, so one moment has one key
         raise ValueError("computed_at needs a time zone")
-    row = {
+    rows = [{
         "signal": signal, "symbol": symbol, "market": market, "action": action,
         "computed_at": _iso(computed_at.replace(microsecond=0)),
         "first_tradable_at": tradable_times(market, computed_at)[0],
         "first_tradable_price": None,
-    }
+    } for symbol, market, action in items]
+    if not rows:
+        return rows
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path) as conn:
+    with sqlite3.connect(db_path) as conn:  # commits all rows, or rolls all back on an error
         conn.execute(_REC_SCHEMA)
-        conn.execute(f"INSERT INTO recommendations ({','.join(REC_COLUMNS)}) "
-                     f"VALUES ({','.join('?' * len(REC_COLUMNS))})",
-                     tuple(row[c] for c in REC_COLUMNS))
-    return row
+        conn.executemany(f"INSERT INTO recommendations ({','.join(REC_COLUMNS)}) "
+                         f"VALUES ({','.join('?' * len(REC_COLUMNS))})",
+                         [tuple(row[c] for c in REC_COLUMNS) for row in rows])
+    return rows
 
 
 def _first_open(symbol: str, at: str) -> float | None:

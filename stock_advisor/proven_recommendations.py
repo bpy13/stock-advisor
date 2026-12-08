@@ -3,8 +3,9 @@
 For each entry of `proven.PROVEN`, `recommend` scores the bench table's latest session with the
 bench's own signal code, applies the holding rule gate 3 judged to the holdings the
 recommendation log shows, and returns BUY (a name entering), HOLD (a name kept) and SELL (a
-name leaving). Each action goes into the log (`live_record.record_recommendation`) before it is
-returned. A second run on the same day writes nothing and returns what the first run logged.
+name leaving). Each entry's actions go into the log in one transaction
+(`live_record.record_recommendations`) before they are returned. A second run on the same day
+writes nothing and returns what the first run logged.
 
 The proven set is empty today, so the report and the dashboard show `NONE_YET`. Nothing here
 sends a message; wiring Telegram waits for the first signal that passes.
@@ -94,6 +95,9 @@ def recommend(today: date, table: pd.DataFrame, now: Optional[datetime] = None,
     `today` is the UTC date of the run; `table` the bench's daily table (`stock_table` rows).
     An action is a recommendations row plus the entry's variant, horizon and ledger row."""
     now = now or datetime.now(timezone.utc)
+    names = [entry.signal for entry in proven.PROVEN]
+    if len(names) != len(set(names)):  # the log is keyed by signal, so two entries would mix
+        raise ValueError(f"proven entries share a signal: {sorted({n for n in names if names.count(n) > 1})}")
     out = []
     for entry in proven.PROVEN:
         signal = _bench_signal(entry)
@@ -112,10 +116,10 @@ def recommend(today: date, table: pd.DataFrame, now: Optional[datetime] = None,
         new = _holdings(entry, signal.event, session, held)
         actions = ([(s, "BUY") for s in sorted(new - held)] + [(s, "HOLD") for s in sorted(new & held)]
                    + [(s, "SELL") for s in sorted(held - new)])
-        for symbol, action in actions:
-            market = market_of.get(symbol) or log.loc[log["symbol"] == symbol, "market"].iloc[-1]
-            row = live_record.record_recommendation(entry.signal, symbol, market, action, now, db_path)
-            out.append(_action(entry, row))
+        items = [(symbol, market_of.get(symbol) or log.loc[log["symbol"] == symbol, "market"].iloc[-1],
+                  action) for symbol, action in actions]
+        rows = live_record.record_recommendations(entry.signal, items, now, db_path)
+        out += [_action(entry, row) for row in rows]
     return out
 
 

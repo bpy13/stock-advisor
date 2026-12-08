@@ -94,6 +94,37 @@ def test_a_second_run_on_the_same_day_writes_nothing_new(proven_entry, tmp_path)
     assert _actions(again) == _actions(first)
 
 
+def test_a_failure_part_way_logs_nothing_so_a_rerun_logs_the_whole_day(proven_entry, tmp_path,
+                                                                         monkeypatch):
+    db = tmp_path / "lr.db"
+    table = _table(("2026-12-07", ORDER1))
+    real = pr.live_record.tradable_times
+    calls = []
+
+    def fail_on_second(market, at):  # the second row of the run fails before any write
+        calls.append(market)
+        if len(calls) == 2:
+            raise RuntimeError("calendar unavailable")
+        return real(market, at)
+    monkeypatch.setattr(pr.live_record, "tradable_times", fail_on_second)
+    with pytest.raises(RuntimeError):
+        pr.recommend(DAY1.date(), table, now=DAY1, db_path=db)
+    assert not db.exists() or _logged(db) == []
+    monkeypatch.setattr(pr.live_record, "tradable_times", real)
+    again = pr.recommend(DAY1.date(), table, now=DAY1, db_path=db)
+    assert _actions(again) == {"A": "BUY", "B": "BUY"}
+    assert [(s, a) for s, a, _, _ in _logged(db)] == [("A", "BUY"), ("B", "BUY")]
+
+
+def test_two_entries_with_one_signal_raise_before_logging(proven_entry, tmp_path, monkeypatch):
+    # The log is keyed by signal: two variants of one signal would read each other's holdings.
+    twin = _entry(positions=2)
+    monkeypatch.setattr(proven, "PROVEN", (_entry(), twin))
+    with pytest.raises(ValueError, match="made_up_signal"):
+        pr.recommend(DAY1.date(), _table(("2026-12-07", ORDER1)), now=DAY1, db_path=tmp_path / "lr.db")
+    assert not (tmp_path / "lr.db").exists()
+
+
 def test_basket_rule_keeps_a_holding_inside_the_exit_mark(proven_entry, tmp_path):
     proven_entry(_entry(positions=2, exit_mark=0.5))
     db = tmp_path / "lr.db"
