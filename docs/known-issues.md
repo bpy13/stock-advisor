@@ -326,3 +326,14 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 ## Deflation by tries (round 9 review, call 4)
 - **Gate 3 deflates each Sharpe ratio with that row's own sampling variance**, not the spread of Sharpe ratios across the tries (the textbook deflated Sharpe ratio uses the spread).
 - How far this moves a score is not measured; the stock lead left it as a standing caveat (round 11 plan, Decisions).
+
+## Stock-loan rates (round 17 Task 1.2, 2026-12-08)
+- The long-short gate reads `data/cache/borrow_rates/rates.parquet`; with no fresh row (none, or
+  older than 30 days, or no rate) a stock gets the assumed 3% a year. Today's rate is applied to
+  the whole history, which understates cost in squeezes (research note 2026-12-08).
+- `scripts/load_borrow_rates.py` does nothing unless `FUTU_BORROW_RATES=1` is in `.env` (Brian's
+  switch). It has never run against OpenD: untested there are the default `security_firm`, the
+  `US.<symbol>` codes (a code Futu does not know may fail the whole request) and whether a cash
+  account answers at all.
+- Tests never read the real store: `tests/conftest.py` points `borrow_rates.STORE_PATH` at a
+  missing file.

@@ -21,7 +21,10 @@ Method choices (Task 1.4; `docs/milestones.md` milestone 3 and the research file
   by the ledger's count of tries (distinct signal and variant pairs, `ledger.count_tries`).
 - **Pairs.** A pairs signal also runs long-short: buy the top group, short the bottom group
   through moomoo, both legs' costs plus the stock-loan interest. It is reported apart; a
-  pairs signal passes gate 3 if either version meets the mark.
+  pairs signal passes gate 3 if either version meets the mark. The interest is each stock's
+  rate from the stock-loan store (`borrow_rates`), today's rate applied to the whole history;
+  a stock with no fresh rate gets `fees.MOOMOO_STOCK_LOAN_RATE`, and a stock the broker says
+  may not be sold short never enters the short group (round 17 Task 1.2).
 - **Banded holding.** A variant with an exit mark (`Signal.exits`) keeps a stock it holds until
   its rank leaves that top fraction (never below the fitted one); the group's size then varies
   and its return is the equal-weight mean of the names held. Gates 3 to 5 use the same rule;
@@ -54,7 +57,7 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from functools import lru_cache
 from itertools import combinations
 from pathlib import Path
@@ -65,8 +68,8 @@ import pandas as pd
 from scipy import stats as sps
 
 from .. import fees
+from . import borrow_rates, stats
 from . import ledger as ledger_mod
-from . import stats
 from .config import (
     GATE_DEFLATED_SHARPE,
     GATE_HOLDOUT_SIZE,
@@ -218,18 +221,21 @@ def restrict(panel: Panel, keep: np.ndarray) -> Panel:
 # --- Portfolio -------------------------------------------------------------------------------
 
 def _groups(s: np.ndarray, ok: np.ndarray, top_fraction: float, event: bool,
-            exit_mark: Optional[float] = None, held: frozenset = frozenset()) -> tuple[int, set, set]:
+            exit_mark: Optional[float] = None, held: frozenset = frozenset(),
+            shortable: Optional[np.ndarray] = None) -> tuple[int, set, set]:
     """(k, top group, bottom group) of one period's scores `s` over the usable stocks `ok`.
 
     With an exit mark (banded holding, round 6 Task 1.2), the top group also keeps the names in
     `held` (last period's top group) that still rank within the top `exit_mark` fraction; the
-    mark is never below `top_fraction`. The bottom group is never banded."""
+    mark is never below `top_fraction`. The bottom group is never banded, and holds only the
+    stocks `shortable` allows (per symbol; None allows all)."""
     k = max(1, int(round(len(ok) * top_fraction)))
     order = ok[np.argsort(-s[ok], kind="stable")]
+    short_order = order if shortable is None else order[shortable[order]]
     if event:
-        top_order, bottom = order[s[order] > 0], set(order[s[order] < 0][::-1][:k])
+        top_order, bottom = order[s[order] > 0], set(short_order[s[short_order] < 0][::-1][:k])
     else:
-        top_order, bottom = order, set(order[-k:])
+        top_order, bottom = order, set(short_order[-k:])
     top = set(top_order[:k])
     if exit_mark is not None:
         band = max(1, int(round(len(ok) * max(exit_mark, top_fraction))))
@@ -332,11 +338,13 @@ def _group_trips(panel: Panel, top_fraction: float, event: bool, exit_mark: Opti
 def period_returns(panel: Panel, top_fraction: float, cost_multiplier: float = 1.0,
                    long_short: bool = False, borrow: Optional[np.ndarray] = None,
                    event: bool = False, exit_mark: Optional[float] = None,
-                   cost: Cost = None, positions: Optional[int] = None) -> np.ndarray:
+                   cost: Cost = None, positions: Optional[int] = None,
+                   shortable: Optional[np.ndarray] = None) -> np.ndarray:
     """Net return per period of the top group against the universe (or against the bottom
     group, long-short). NaN where fewer than MIN_MARKET_SYMBOLS stocks have both values.
 
-    `borrow` is the stock-loan interest per symbol for one holding period, in percent.
+    `borrow` is the stock-loan interest per symbol for one holding period, in percent;
+    `shortable` (per symbol) keeps the others out of the short group.
     `event` (Signal.event): the top group holds only stocks scored above 0, at most the top
     fraction, and the bottom group only stocks scored below 0. An empty group earns 0 (no
     benchmark); names leaving it still pay the exit cost, weighted by the old group's size.
@@ -368,7 +376,7 @@ def period_returns(panel: Panel, top_fraction: float, cost_multiplier: float = 1
         ok = np.nonzero(~(np.isnan(s) | np.isnan(f)))[0]
         if len(ok) < MIN_MARKET_SYMBOLS:
             continue
-        k, top, bottom = _groups(s, ok, top_fraction, event, exit_mark, frozenset(prev_top))
+        k, top, bottom = _groups(s, ok, top_fraction, event, exit_mark, frozenset(prev_top), shortable)
         top_idx = np.fromiter(top, int)
         net = (f[top_idx].mean() if top else 0.0) - turnover(top, prev_top, buy, sell, k) / 100
         if long_short:
@@ -428,15 +436,15 @@ class PortfolioFit:
 def purged_portfolio(panel: Panel, cost_multiplier: float = 1.0, long_short: bool = False,
                      borrow: Optional[np.ndarray] = None, event: bool = False,
                      exit_mark: Optional[float] = None, cost: Cost = None,
-                     positions: Optional[int] = None) -> PortfolioFit:
+                     positions: Optional[int] = None, shortable: Optional[np.ndarray] = None) -> PortfolioFit:
     """Purged out-of-sample returns, the top fraction fitted on each split's training periods
     (a basket of `positions` has no fraction to fit: one candidate, unused)."""
     n = len(panel.dates)
     if n < MIN_PERIODS:
         raise GateError(f"only {n} non-overlapping periods; need at least {MIN_PERIODS}")
     candidates = TOP_FRACTIONS if positions is None else TOP_FRACTIONS[:1]
-    by_fraction = {f: period_returns(panel, f, cost_multiplier, long_short, borrow, event, exit_mark, cost, positions)
-                   for f in candidates}
+    by_fraction = {f: period_returns(panel, f, cost_multiplier, long_short, borrow, event, exit_mark, cost,
+                                     positions, shortable) for f in candidates}
     total, count = np.zeros(n), np.zeros(n)
     fractions = []
     for train, test in purged_splits(n):
@@ -449,6 +457,27 @@ def purged_portfolio(panel: Panel, cost_multiplier: float = 1.0, long_short: boo
     with np.errstate(invalid="ignore", divide="ignore"):
         oos = np.where(count > 0, total / count, np.nan)
     return PortfolioFit(oos, fractions, n)
+
+
+def short_side(panel: Panel, horizon: str, store: Optional[Path] = None,
+               today: Optional[date] = None) -> tuple[np.ndarray, np.ndarray, borrow_rates.Rates]:
+    """(stock-loan interest per symbol for one holding period in percent, may-short mask, the
+    rates) from the store, today's rate for every period; the assumption where none is fresh."""
+    rates = borrow_rates.rates_for(panel.symbols, borrow_rates.read_store(store),
+                                   today or datetime.now().date())
+    loan = np.array([borrow_pct(m, holding_days(horizon), r) for m, r in zip(panel.markets, rates.rate)])
+    return loan, rates.shortable, rates
+
+
+def short_positions(panel: Panel, fraction: float, event: bool, shortable: np.ndarray) -> np.ndarray:
+    """How many periods each symbol sits in the short group at `fraction` (all periods)."""
+    count = np.zeros(len(panel.symbols), int)
+    for i in range(len(panel.dates)):
+        s, f = panel.score[i], panel.fwd[i]
+        ok = np.nonzero(~(np.isnan(s) | np.isnan(f)))[0]
+        if len(ok) >= MIN_MARKET_SYMBOLS:
+            count[list(_groups(s, ok, fraction, event, shortable=shortable)[2])] += 1
+    return count
 
 
 def deflated_sharpe(returns: np.ndarray, n_tries: int) -> tuple[float, float, int]:
@@ -497,8 +526,11 @@ def _ledger_row(rows: List[Dict[str, str]], signal: str, variant: str, horizon: 
 def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
               ledger_path: Path, out_dir: Path, universe: str = "watchlist",
               holdout_start: str = HOLDOUT_START, dry_run: bool = False,
-              now: Optional[datetime] = None) -> GateResult:
-    """Take one signal variant through the five gates, update the ledger and write the report."""
+              now: Optional[datetime] = None, borrow_store: Optional[Path] = None) -> GateResult:
+    """Take one signal variant through the five gates, update the ledger and write the report.
+
+    `borrow_store`: the stock-loan rate store for the long-short version (default
+    `borrow_rates.STORE_PATH`)."""
     now = now or datetime.now().astimezone()  # local time names the report
     result = GateResult()
     rows = result.rows
@@ -561,19 +593,25 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
         dsr >= GATE_DEFLATED_SHARPE))
     result.details.update(fraction=fit.fraction, sharpe=sr, dsr=dsr, oos=fit.oos)
     if signal.pairs:
-        borrow = np.array([borrow_pct(m, holding_days(horizon)) for m in panel.markets])
-        fit_ls = purged_portfolio(panel, long_short=True, borrow=borrow, event=signal.event, cost=cost)
+        borrow, shortable, rates = short_side(panel, horizon, borrow_store, now.date())
+        fit_ls = purged_portfolio(panel, long_short=True, borrow=borrow, event=signal.event, cost=cost,
+                                  shortable=shortable)
         dsr_ls, sr_ls, n_ls = deflated_sharpe(fit_ls.oos, n_tries)
+        held = short_positions(panel, fit_ls.fraction, signal.event, shortable)
+        fetched = f", rates read {rates.read_on}, today's rate applied to the whole history" if rates.read_on else ""
+        barred = int((~shortable).sum())
         rows.append(GateRow(
             3, f"deflated Sharpe, long-short (reported apart; top and bottom {fit_ls.fraction:.0%}, "
-               f"moomoo stock loan {fees.MOOMOO_STOCK_LOAN_RATE:.1%}/yr assumed)",
+               f"moomoo stock loan: {held[rates.fetched].sum()} short positions at a fetched rate{fetched}, "
+               f"{held[~rates.fetched].sum()} at {fees.MOOMOO_STOCK_LOAN_RATE:.1%}/yr assumed"
+               + (f"; {barred} stock{'s' if barred != 1 else ''} not shortable left out" if barred else "") + ")",
             f"{_fmt(dsr_ls)} (Sharpe {_fmt(sr_ls, 3)}/period)", f">= {GATE_DEFLATED_SHARPE}",
             dsr_ls >= GATE_DEFLATED_SHARPE))
         result.details.update(sharpe_long_short=sr_ls, dsr_long_short=dsr_ls)
         # Upper bound: the same at Futu's cash margin rates, in case a signal only pays at 3%.
         bound = np.array([borrow_pct(m, holding_days(horizon), fees.MOOMOO_MARGIN_RATE[m]) for m in panel.markets])
-        dsr_hi, sr_hi, _ = deflated_sharpe(purged_portfolio(panel, long_short=True, borrow=bound,
-                                                               event=signal.event, cost=cost).oos, n_tries)
+        dsr_hi, sr_hi, _ = deflated_sharpe(purged_portfolio(panel, long_short=True, borrow=bound, event=signal.event,
+                                                               cost=cost, shortable=shortable).oos, n_tries)
         rates = ", ".join(f"{m} {fees.MOOMOO_MARGIN_RATE[m]:.1%}" for m in sorted(set(panel.markets)))
         rows.append(GateRow(
             3, f"deflated Sharpe, long-short at the margin-rate upper bound ({rates}; no mark)",
