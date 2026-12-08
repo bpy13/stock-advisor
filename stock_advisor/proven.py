@@ -7,10 +7,37 @@ signal outside `PROVEN_SIGNALS` must show `UNPROVEN_WORD` beside it, and no text
 Task 1.2; the surfaces come from `docs/research/2026-12-07-what-the-tool-shows.md`).
 
 Names are ledger `signal` values. Add one only after its ledger row says `passed`; the test
-fails otherwise.
+fails otherwise. Each name comes from an entry of `PROVEN`, which also names the variant,
+horizon and holding rule the bench proved (round 19, Task 1.1).
 """
 
-PROVEN_SIGNALS: frozenset[str] = frozenset()
+from dataclasses import dataclass
+from typing import Optional
+
+
+@dataclass(frozen=True)
+class ProvenEntry:
+    """What the bench proved: one signal variant at one horizon, with the holding rule gate 3
+    judged and the ledger row that passed. `proven_recommendations.recommend` applies it as is.
+
+    The holding rule is either `top_fraction` (gate 3's fitted top group) or `positions` (a
+    basket of that many stocks), with the variant's exit mark, broker and trade size (HK$) as
+    `bench.signals.Signal` names them (None where the variant has none)."""
+
+    signal: str
+    variant: str
+    horizon: str
+    ledger_id: str
+    top_fraction: Optional[float] = None
+    positions: Optional[int] = None
+    exit_mark: Optional[float] = None
+    broker: Optional[str] = None
+    trade_size: Optional[float] = None
+
+
+PROVEN: tuple[ProvenEntry, ...] = ()
+
+PROVEN_SIGNALS: frozenset[str] = frozenset(e.signal for e in PROVEN)
 
 UNPROVEN_WORD = "unproven"
 

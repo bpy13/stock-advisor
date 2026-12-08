@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from .config import DEFAULT_CONFIG
-from .report import format_report, generate_report
+from .report import format_proven_section, format_report, generate_report
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -67,6 +67,7 @@ def main() -> None:
         config=config,
         include_news=not args.no_news,
     )
+    print(format_proven_section(), end="\n\n")
     print(format_report(report))
 
 

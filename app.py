@@ -30,7 +30,7 @@ from stock_advisor.proven import (
     NOT_FIVE_GATES,
     UNPROVEN_WORD,
 )
-from stock_advisor.report import PRICE_RULE_NOTE, generate_report
+from stock_advisor.report import PRICE_RULE_NOTE, format_proven_section, generate_report
 from stock_advisor.validation import (
     DEFAULT_METRICS,
     current_signal_table,
@@ -420,6 +420,11 @@ with tab_report:
     except Exception as exc:  # surface fetch/validation errors in the UI instead of crashing
         st.error(f"Failed to generate report: {exc}")
         st.stop()
+
+    title, *proven_lines = format_proven_section().split("\n")
+    st.subheader(title)
+    for line in proven_lines:
+        st.markdown(line)
 
     st.subheader("Report")
     st.caption(PRICE_RULE_NOTE)

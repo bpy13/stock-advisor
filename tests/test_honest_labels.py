@@ -59,6 +59,10 @@ def xfail_row(row: str, what: str):
 def test_proven_set_holds_only_signals_that_passed_the_ledger():
     passed = {r["signal"] for r in ledger.read_rows() if r["status"] == "passed"}
     assert PROVEN_SIGNALS <= passed
+    # Round 19: every proven name comes from an entry whose ledger row passed.
+    assert PROVEN_SIGNALS == {e.signal for e in proven_module.PROVEN}
+    by_id = {r["id"]: r for r in ledger.read_rows()}
+    assert all(by_id.get(e.ledger_id, {}).get("status") == "passed" for e in proven_module.PROVEN)
 
 
 # ---- synthetic data -----------------------------------------------------------------------------
@@ -298,6 +302,26 @@ def test_dashboard_good_indicator_is_marked_unproven(dashboard):
     tab = _tab(dashboard, "Report")
     assert "good_indicator" in tab.dataframe[2].value.columns
     assert _honest(DASHBOARD_METHODS, _section(tab, "Backtested historical edge", None))
+
+
+def test_dashboard_proven_section_reads_none_yet(dashboard):
+    # Round 19: the Report tab opens with the "Proven signals" section, above the labels.
+    from stock_advisor.proven_recommendations import NONE_YET, SECTION_TITLE
+
+    texts = [text for _, text in _texts(_tab(dashboard, "Report"))]
+    assert texts[:2] == [SECTION_TITLE, NONE_YET]
+
+
+def test_cli_prints_the_proven_section_above_the_report(report_data, capsys, monkeypatch):
+    from stock_advisor import cli
+    from stock_advisor.proven_recommendations import NONE_YET, SECTION_TITLE
+
+    monkeypatch.setattr("sys.argv", ["cli", "AAPL", "MSFT", "--no-news"])
+    cli.main()
+    out = capsys.readouterr().out
+    assert out.startswith(f"{SECTION_TITLE}\n{NONE_YET}\n\n")
+    report = report_module.format_report(report_module.generate_report(["AAPL", "MSFT"], include_news=False))
+    assert out.endswith(report + "\n")
 
 
 def test_methods_sentence_follows_the_proven_set(dashboard, monkeypatch):

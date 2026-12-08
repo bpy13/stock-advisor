@@ -198,6 +198,17 @@ def generate_report(
     return report.sort_values("zscore")
 
 
+def format_proven_section() -> str:
+    """The "Proven signals" section, shown above the labels by the command line and the
+    dashboard. A failure shows as one line under the title, so the labels still show."""
+    from .proven_recommendations import SECTION_TITLE, section_lines
+
+    try:
+        return "\n".join(section_lines())
+    except Exception as exc:
+        return f"{SECTION_TITLE}\nError: {type(exc).__name__}: {exc}"
+
+
 def format_report(report: pd.DataFrame) -> str:
     """Render a report DataFrame as a human-readable text table."""
     display_columns = [

@@ -16,7 +16,8 @@ Horizons count from the first tradable session: ``horizon_end_1d`` is that sessi
 A second table, ``recommendations``, keeps every recommendation of a signal in
 ``proven.PROVEN_SIGNALS``: ``record_recommendation`` writes it (with the time it was made and
 the first tradable time) before it is shown or sent, and the nightly run fills in the first
-tradable price once that session has opened. No caller makes such recommendations yet.
+tradable price once that session has opened. ``proven_recommendations.recommend`` is the one
+caller; it makes none while the proven set is empty.
 
 Run: python -m stock_advisor.live_record [--dry-run]
 """
