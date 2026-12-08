@@ -15,8 +15,10 @@ file and line number only.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -45,12 +47,21 @@ def _git(*args: str) -> str | None:
 
 
 def _first_name() -> str | None:
-    # `git var` gives the identity git would commit with: config or environment override.
-    ident = _git("var", "GIT_AUTHOR_IDENT") or ""
-    name = ident.split("<", 1)[0].strip()
+    # An identity set on purpose (`git config user.name` or GIT_AUTHOR_NAME) is guarded.
+    # Without one, `git var` falls back to the system account (a login such as "runner"
+    # on CI), which is guarded only when it matches the home folder under a Users folder.
+    explicit = (os.environ.get("GIT_AUTHOR_NAME") or _git("config", "user.name") or "").strip()
+    if explicit:
+        name = explicit
+    else:
+        ident = _git("var", "GIT_AUTHOR_IDENT") or ""
+        name = ident.split("<", 1)[0].strip()
     first = name.split()[0] if name else ""
-    # A login such as "ci" or "runner" is no first name worth guarding.
-    return first if len(first) >= 3 and first.isalpha() else None
+    if len(first) < 3 or not first.isalpha():
+        return None
+    if not explicit and first.lower() != (_home_folder() or "").lower():
+        return None
+    return first
 
 
 def _home_folder() -> str | None:
@@ -105,6 +116,19 @@ def test_tracked_files_hold_no_personal_details():
         pytest.skip("no git author name and no user-folder home: nothing to check against")
     hits = find_personal_details(REPO, _tracked_files(), first_name, home_folder)
     assert not hits, "personal details in tracked files:\n" + "\n".join(hits)
+
+
+def test_system_login_is_not_taken_as_a_first_name(monkeypatch):
+    # Review of round 25: a CI login ("runner") flagged every use of the ordinary word.
+    monkeypatch.delenv("GIT_AUTHOR_NAME", raising=False)
+    answers = {"config": None, "var": "runner <runner@host> 0 +0000\n"}
+    monkeypatch.setattr(sys.modules[__name__], "_git", lambda *a: answers[a[0]], raising=True)
+    monkeypatch.setattr(sys.modules[__name__], "_home_folder", lambda: None)
+    assert _first_name() is None
+    monkeypatch.setattr(sys.modules[__name__], "_home_folder", lambda: "Runner")
+    assert _first_name() == "runner"
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Zelda Smith")
+    assert _first_name() == "Zelda"
 
 
 def test_planted_lines_are_found(tmp_path):
