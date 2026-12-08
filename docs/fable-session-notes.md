@@ -29,9 +29,12 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   weekly rankers at HK$50,000 a trade (the cost table's main case; private reason in the
   private notes), top group and 5 positions, Futu and Hang Seng Bank, 8 counted rows; a
   diagnosis of the 13 GB `news.db-wal`.
-- **A force-push to main is coming** (the Orchestrator's requests task rewrites history).
-  After it: fetch, check the checkout equals origin/main before any commit; never
-  `pull --rebase` an old local history (it would replay the old commits).
+- **History was rewritten on 8 Dec 13:57** (requests R28, Brian's word). Never push
+  anything based on an older commit; before a commit, `git status -sb` must show main
+  level with or just ahead of origin/main.
+- Round 16 so far: job 1185, all 8 rows fail gate 3 (Futu 0.70 to 0.76 deflated, Hang
+  Seng Bank about 0). `news.db-wal`: a long read during the 6 to 8 Dec backfill; a size
+  limit is on main; the watcher restart for it waits on Brian's word (Orchestrator).
 - Ledger (7 Dec 21:40): 255 rows, 0 passed, 215 failed, 40 skipped.
 - **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
   tries (a, sent to the Orchestrator 19:00). Not mine: watcher restart (R9), live record (R14), Futu OpenD.
