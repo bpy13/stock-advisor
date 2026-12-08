@@ -37,8 +37,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - `news.db-wal` was still 13 GB at 17:29 on 8 Dec, after the watcher restart (17:17) with
   the 64 MB limit. Look again after the 02:00 backfill; if unchanged, plan a task.
 - Ledger (round 16 summary's count): 263 rows, 0 passed.
-- **Open with Brian (inbox), my defaults in use:** the overfitting check (a); the count of
-  tries (a, sent to the Orchestrator 19:00). Not mine: watcher restart (R9), live record (R14), Futu OpenD.
+- **Inbox:** my two cards (the overfitting check; the count of tries) are closed as decided
+  by me, 8 Dec; Brian may change either. Still open, not mine: Futu OpenD login.
 
 ## For the weekly report (due Sunday 13 Dec, `docs/reports/2026-12-13.md`)
 - Eight rounds: 251 tests, 0 passed; nothing changed in the main module; cost about US$0.001.
