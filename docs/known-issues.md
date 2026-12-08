@@ -414,3 +414,6 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Reading the step line.** A slow step with high `cpu=` means the work itself (Yahoo price repair); a slow step with low `cpu=` means a slow server. `cpu=` is the whole process's CPU, so a fetch thread left behind by a cut-off adds to the next step's figure.
 - **Not fixed by code:** Yahoo's price repair stays on (`repair=True`); cutting it changes stored data and is the stock lead's call. Server speed and the PC sharing CPUs 4-19 with queue jobs stay outside the code.
 - **The run keeps no console log.** The scheduled task does not redirect output, so per-symbol warnings are lost; the store files' write times are the only per-symbol timeline.
+
+## Push guard refuses the owner's name (round 23 Task 1.3, 2026-12-09)
+- The public-repo guard hook refuses a push whose new lines carry the owner's first name, even in a code comment (it hit `JOB_CPUS`' comment copied from `run_rebuild_backtest.py`). Write "the owner" in code and comments; fix an unpushed commit with `git reset --soft origin/main`, then commit again.
