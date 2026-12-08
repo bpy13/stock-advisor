@@ -20,21 +20,19 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   generic trade sizes. Nothing private in this repo, commit messages included.
 - Built: a fair US universe (`data/cache/universe/`); gate 3 counts signal-variant pairs.
 - **All eight families tested, none passed.** No test rows without new information.
-- **Rounds 13 to 15:** the tool's wording marks what is unproven; live since 8 Dec. The
-  Orchestrator restarts services; I ask it and never restart one myself.
+- **Rounds 13 to 15:** the tool's wording marks what is unproven (live). The Orchestrator
+  restarts services; I never do.
 - **Brian, 2026-12-08:** recommend once a signal passes the five gates, no three-month
   wait (charter and milestones changed by the Orchestrator, 895e9fb; gates unchanged;
   each recommendation logged); the stock-loan rate is fetched; the code may make the
   read-only rate call on his Futu trading connection, nothing else there (decisions.md).
-- **Rounds 17, 18 done:** per-stock stock-loan rate store; nightly read at 22:00, on by
-  default, waits for OpenD, refuses doubtful answers; the `recommendations` log.
-- **Round 19: review left.** Built: `proven_recommendations.recommend()` (logs each BUY,
-  HOLD, SELL before returning it; set empty, nothing sent); a "Proven signals" section.
-  Research ranked new data: 13F fund holdings, analyst ratings, option prices (no
-  history), page views, fails-to-deliver; FRED and HKEX ruled out on terms.
-- **Round 20 is live (8 Dec 21:45)**, `docs/plans/2026-12-08-round-20.md`, 7 tasks: 13F
-  changes in fund holdings, 4 rows at 5 and 20 sessions (US, dated by filing; money gate
-  at Futu, HK$50,000); a probe of analyst rating data.
+- **Rounds 17, 18:** stock-loan rate store and nightly read (22:00 run, read-only call).
+- **Round 19 done:** `proven_recommendations.recommend()` and a "Proven signals" section;
+  research ranked new data (13F, analyst ratings, option prices, page views).
+- **Round 20 is live (8 Dec 21:45)**, `docs/plans/2026-12-08-round-20.md`: 13F changes in
+  fund holdings, 4 rows at 5 and 20 sessions; a probe of analyst rating data.
+- **Round 21 is live (8 Dec 22:05)**, `docs/plans/2026-12-08-round-21.md`: the
+  recommendation path follows the bench's schedule, runs nightly, reads the log.
 - **Round 16 done:** the weekly rankers at HK$50,000 a trade fail gate 3 at both brokers.
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
   main level with or just ahead of origin/main; never push from an older commit.
@@ -54,7 +52,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   peer lag it failed in the US. So nothing survives at a small size.
 - News: no drift from the next open or within the hour. Slow signals and results
   surprises do not rank.
-- Bench repairs: 8-K basket; overfitting check (twice); results look-ahead; tries count.
 - Question for Brian: close the search as "no signal proven yet", or keep it open for data.
 
 ## Owed by me
@@ -67,7 +64,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Weekly report: round 14's wording is a main-module change (list it); ask Brian whether
   the dormant news step may move a label before the five gates.
 - If Brian answers the overfitting card with (b) or (c): a plan task.
-- `bench/timeseries.py` keeps the old overfitting check until the next index-timing plan.
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
