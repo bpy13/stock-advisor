@@ -384,3 +384,9 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
   run missed or skipped on such a session leaves the basket as it was until the next multiple.
 - **Sessions are counted on both markets pooled**, as gate 3 counts its periods: a Hong Kong
   holiday on a US trading day still counts as a session.
+
+## Analyst rating history (round 22 Task 1.1, 2026-12-08)
+- **Yahoo only, US only, capped.** Hong Kong answers 404; each stock's list keeps about the newest 1,000 rows, so the busiest names lose their early years (AAPL has none from 2013 to 2018).
+- **The stamp's meaning is unknown.** It may be when clients, a wire or Yahoo's provider got the note; rows at exactly 00:00, 04:00 or 05:00 are stored with `has_time` false (a date only, mostly 2014 to 2016).
+- **No revision date.** Past rows may have been edited or dropped before the first load; `scripts/load_analyst_ratings.py` keeps the first copy with `first_read` and marks rows the source drops with `gone_on`, so only changes from 2026-12-08 on show. The first load (101 stocks, 49,717 rows) took 880 s inline on a busy PC: run later loads as a queue job.
+- **Terms as Yahoo prices.** Scripted reading breaks Yahoo's terms item 9 as the price reads already do; the field may vanish without notice (probe: `docs/research/2026-12-08-analyst-ratings-probe.md`).

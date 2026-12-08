@@ -417,6 +417,7 @@ scripts/
   backfill_news.py       resumable news history backfill (+ --status)
   link_history.py, label_history.py, load_insider.py   one-time history jobs: links, Haiku labels (batch), Form 4
   load_fundamentals.py   SEC quarterly diluted EPS and revenue, dated by first filing -> data/cache/fundamentals/
+  load_analyst_ratings.py  Yahoo analyst upgrades and downgrades of US watchlist stocks, kept as first seen -> data/cache/analyst_ratings/
   load_13f.py            SEC 13F fund holdings per US stock and quarter, dated by filing (queue: load_13f_job.ps1) -> data/cache/holdings_13f/
   record_minutes.py      daily 1m and 60m price recorder
   register_*_task.ps1    register the timed tasks; run_watcher.ps1 / run_dashboard.ps1 are the wrappers service.json runs
