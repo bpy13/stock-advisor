@@ -25,7 +25,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   Orchestrator restarts services; I ask it and never restart one myself.
 - **Brian, 2026-12-08:** recommend once a signal passes the five gates, no three-month
   wait (charter and milestones changed by the Orchestrator, 895e9fb; gates unchanged;
-  each recommendation logged); the stock-loan rate is fetched, not assumed.
+  each recommendation logged); the stock-loan rate is fetched; the code may make the
+  read-only rate call on his Futu trading connection, nothing else there (decisions.md).
 - **Round 17 is live (8 Dec 18:00)**, `docs/plans/2026-12-08-round-17.md`, 5 tasks: where
   the real stock-loan rate can be read (no live call; no worker touches the account); the
   long-short gate reads a per-stock rate; the recommendation log; the wait leaves the code.
@@ -72,7 +73,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Round 1: 0 of 156. Round 2: 0 of 61 (winners 12-1 at 20 days t 3.08, not a find).
   Round 3: `peer_lag` at 5 days t 7.66. Round 5: 0 of 12 (best t 1.94). Round 7: 0 of 4
   (best t 1.36).
-- Round 6: banded rows break even at 0.56% to 0.66%. Hourly news best corrected t 0.07.
 - Round 8: L0245 reversal, 1 position, Futu HK$10,000: gate 3 0.966 at 15 tries (0.856 at
   100), hold-out opened 2026-12-07 and failed. L0249 peer lag: gate 4 failed (US).
 - Hourly history: Alpaca US from 2016-01-04; Futu HK 2018-11-06 to 2026-11-19.
