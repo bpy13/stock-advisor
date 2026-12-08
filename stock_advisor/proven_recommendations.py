@@ -9,7 +9,9 @@ The rules (round 21's decisions on round 19's review):
 - Each market is scored on its own latest session, so a market one session ahead never
   leaves the other market's names without a score.
 - A run is keyed by signal, market and the session scored (table `recommendation_runs`): one
-  session is logged once however often, or at whatever clock time, it runs.
+  session is logged once however often, or at whatever clock time, it runs. One more key,
+  market `ALL` on the newest pooled session, stops a market that catches up later from
+  changing the basket twice on one scheduled session (round 21 Task 2.1).
 - The basket follows the schedule the bench proved: it changes only on every `horizon`-th
   session counted from the entry's start date (the table's sessions, both markets pooled, as
   gate 3 counts its periods). On other sessions nothing new is logged. Ties go to the higher
@@ -40,6 +42,7 @@ NONE_YET = ("No signal has passed the five gates yet; the labels below come from
             "unproven rules.")
 TABLE_PATH = DATA_DIR / "table_1d.parquet"
 LOG_PREFIX = "proven recommendations:"
+POOLED = "ALL"  # the market name of a run key on the pooled session (both markets' sessions)
 
 
 def _bench_signal(entry: proven.ProvenEntry) -> signals.Signal:
@@ -150,11 +153,19 @@ def recommend(table: pd.DataFrame, now: Optional[datetime] = None,
         latest, session = _as_of(table, scores, newest)
         markets = latest.groupby("market")[col].max()
         keys = [(m, pd.Timestamp(d).date().isoformat()) for m, d in markets.items()]
-        if set(keys) <= _done_sessions(entry.signal, db_path):
+        # The schedule counts pooled sessions, so a change is also keyed by the pooled session:
+        # a market catching up without a new pooled session must not change the basket again.
+        keys.append((POOLED, result["session"]))
+        done = _done_sessions(entry.signal, db_path)
+        if set(keys) <= done:
             result["status"] = "already logged"
             continue
         step = gates.horizon_steps(entry.horizon)
         i = len(sessions) - 1  # the newest session's place in the schedule
+        if (POOLED, result["session"]) in done:
+            live_record.record_recommendations(entry.signal, [], now, db_path, sessions=keys)
+            result["status"] = "already logged"
+            continue
         if i % step:
             live_record.record_recommendations(entry.signal, [], now, db_path, sessions=keys)
             result["status"] = "off schedule"

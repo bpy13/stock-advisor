@@ -296,3 +296,18 @@ def test_nightly_refuses_a_table_older_than_the_store_with_one_line(proven_entry
     assert len(lines) == 1
     assert lines[0].startswith("proven recommendations: SKIPPED") and "HK table 2026-12-07 < store 2026-12-08" in lines[0]
     assert not (tmp_path / "lr.db").exists()
+
+
+def test_a_market_catching_up_on_a_change_session_does_not_change_the_basket_twice(proven_entry, tmp_path):
+    # Night 1: Hong Kong has 12-08, the US still 12-07 (the usual state at 22:00); the basket
+    # changes. Night 2: a Hong Kong holiday, the US adds 12-08. No new pooled session, so the
+    # change already made on 12-08 must not be made again.
+    db = tmp_path / "lr.db"
+    day1 = _table(("2026-12-07", ORDER1))
+    night1 = pd.concat([day1, _table(("2026-12-08", ORDER2)).query("market == 'HK'")], ignore_index=True)
+    assert pr.recommend(night1, now=DAY1, db_path=db)[0]["status"] == "logged"
+    before = _logged(db)
+    night2 = pd.concat([day1, _table(("2026-12-08", ORDER2))], ignore_index=True)
+    again = pr.recommend(night2, now=DAY2, db_path=db)
+    assert again[0]["status"] == "already logged" and again[0]["actions"] == []
+    assert _logged(db) == before
