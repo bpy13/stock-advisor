@@ -5,6 +5,7 @@ analyzer; milestone 1 reached 2026-11-17, milestone 2 news watch approved). Plan
 registered with the orchestrator). Questions for Brian go to `docs/inbox.md`, never here.
 
 ## Workers
+- slot 1: round 17 Task 1.5, the daily read of the stock-loan rate (building)
 - none (slot 2 finished the code of Task 5.2, 2026-11-17; its history run waits for slot 1). (slot 4 finished the code of Task 6.2, 2026-11-17; its history load waits for slot 1)
 - none (slot 2 finished the code of Task 5.2c, Yahoo news, 2026-11-17: the adapter calls Search only and returned 94 stories live; the watcher log check waits for slot 1).
 
