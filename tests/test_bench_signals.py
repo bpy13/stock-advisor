@@ -443,15 +443,59 @@ def test_round_6_banded_signals_reuse_the_base_scores():
                                              ("peer_lag_band", "links", "peer_lag", "top10")):
         signal = REGISTRY[name]
         assert signal.family == family and not signal.pairs and signal.reason
+        new_50k = ("exit50_futu50k", "exit50_hsb50k", "top5_futu50k", "top5_hsb50k")
         assert signal.exits == {"exit30": 0.3, "exit50": 0.5, "exit50_futu": 0.5, "top1_futu": 0.5,
-                                "top3_futu": 0.5, "top5_futu": 0.5}
+                                "top3_futu": 0.5, "top5_futu": 0.5, **dict.fromkeys(new_50k, 0.5)}
         # Round 8 Task 1.2: Futu's fees at each row's trade size; baskets of 1, 3 and 5.
+        # Round 16 Task 1.1: each broker at HK$50,000; the top group and a basket of 5.
         assert signal.costs == {"exit50_futu": ("futu", 10_000), "top1_futu": ("futu", 10_000),
-                                "top3_futu": ("futu", 3_333), "top5_futu": ("futu", 2_000)}
-        assert signal.positions == {"top1_futu": 1, "top3_futu": 3, "top5_futu": 5}
+                                "top3_futu": ("futu", 3_333), "top5_futu": ("futu", 2_000),
+                                "exit50_futu50k": ("futu", 50_000),
+                                "exit50_hsb50k": ("hang_seng_bank", 50_000),
+                                "top5_futu50k": ("futu", 50_000),
+                                "top5_hsb50k": ("hang_seng_bank", 50_000)}
+        assert signal.positions == {"top1_futu": 1, "top3_futu": 3, "top5_futu": 5,
+                                    "top5_futu50k": 5, "top5_hsb50k": 5}
         expected = REGISTRY[base].variants[base_variant](t, "5d")
         for fn in signal.variants.values():
             assert np.allclose(fn(t, "5d"), expected, equal_nan=True)
+
+
+def test_round_16_rows_charge_the_brokers_round_trip_at_hk_50000():
+    from stock_advisor import fees
+    from stock_advisor.bench import gates
+    # The plan's stated round trips (%), per broker and market, rounded to 0.01.
+    stated = {("futu", "HK"): 0.28, ("futu", "US"): 0.06,
+              ("hang_seng_bank", "HK"): 0.72, ("hang_seng_bank", "US"): 0.46}
+    for name in ("reversal_band", "peer_lag_band"):
+        signal = REGISTRY[name]
+        for variant in signals.ROWS_50K:
+            broker, size = signal.costs[variant]
+            assert size == 50_000
+            for market in ("HK", "US"):
+                price = gates.DEFAULT_TRADE[market][0]
+                value = size if market == "HK" else size * gates.US_PER_HKD
+                charged = gates.cost_pct(market, "buy", (broker, size)) + gates.cost_pct(
+                    market, "sell", (broker, size))
+                assert charged == pytest.approx(
+                    fees.round_trip_pct(broker, market, "stock", price, value / price), abs=1e-12)
+                assert charged == pytest.approx(stated[broker, market], abs=0.005)
+
+
+def test_round_16_baskets_never_hold_more_than_five():
+    from stock_advisor.bench import gates
+    # The basket depends only on the variant's positions and exit mark, so random scores serve.
+    rng = np.random.default_rng(16)
+    n, periods = 20, 80
+    panel = gates.Panel(np.arange(periods), np.array([f"s{i:02d}" for i in range(n)]),
+                        np.array(["HK"] * 10 + ["US"] * 10), rng.standard_normal((periods, n)),
+                        rng.normal(0, 0.03, (periods, n)))
+    for name in ("reversal_band", "peer_lag_band"):
+        signal = REGISTRY[name]
+        for variant in ("top5_futu50k", "top5_hsb50k"):
+            assert signal.positions[variant] == 5 and signal.exits[variant] == 0.5
+            held = gates.basket_holdings(panel, signal.positions[variant], signal.exits[variant])
+            assert all(h is not None and len(h) == 5 for h in held)
 
 
 def test_round_5_slow_signals_score_stocks_only():
