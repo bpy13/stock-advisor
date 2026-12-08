@@ -385,7 +385,7 @@ Shared resources: `news.db` (one writer: the watcher; the adapter writes only th
   - Notes: Task 8.2 later removes `high_impact`; whether Brian's shares become a signal is a
     milestone 3 ledger question, not decided here.
 
-- [ ] **Task 9.3: a real share reaches the store** (checkpoint) (slot 1 only) needs: Task 9.1, <!-- task id=9.3 needs=9.1,9.2 slot=1 -->
+- [x] **Task 9.3: a real share reaches the store** (done 2026-12-08: restart_watcher.ps1 ran; 3 polls show research_inbox 8, 8 rows, 3 linked; see docs/board/2026-12-08-9.3.md) (checkpoint) (slot 1 only) needs: Task 9.1, <!-- task id=9.3 needs=9.1,9.2 slot=1 -->
   Task 9.2, research-inbox Plan A Task 3
   - Files: create `scripts/restart_watcher.ps1` (stops the task `stock_advisor_news_watcher`,
     stops the `news_cli --watch` and `run_watcher.ps1` processes, starts the task: the commands
