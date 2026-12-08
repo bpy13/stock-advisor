@@ -92,6 +92,14 @@ class Rates:
     fetched: np.ndarray  # True where the rate came from the store
     shortable: np.ndarray  # False only where a fresh row says the stock may not be sold short
     read_on: Optional[date]  # the newest date among the stored answers used, None if none was
+    oldest: Optional[date] = None  # the oldest such date: a market read as suspect keeps older rows
+
+    @property
+    def dates(self) -> str:
+        """The dates of the rates used, as the gate's report names them: one date, or a range."""
+        if self.oldest is None or self.oldest == self.read_on:
+            return str(self.read_on)
+        return f"{self.oldest} to {self.read_on}"
 
 
 def rates_for(symbols: np.ndarray, store: pd.DataFrame, today: date,
@@ -113,7 +121,7 @@ def rates_for(symbols: np.ndarray, store: pd.DataFrame, today: date,
         used.append(row["read_on"])  # its permit is used even when it has no rate
         if pd.notna(row["rate"]):
             rate[i], fetched[i] = float(row["rate"]), True
-    return Rates(rate, fetched, shortable, max(used) if used else None)
+    return Rates(rate, fetched, shortable, max(used) if used else None, min(used) if used else None)
 
 
 # --- The Futu reader ---------------------------------------------------------------------------

@@ -607,10 +607,10 @@ def run_gates(signal: Signal, variant: str, horizon: str, table: pd.DataFrame,
         barred = int((~shortable).sum())
         # The store holds today's answers only, so both caveats hold whenever it is used
         # (round 18 decisions 1 and 2); the date goes into the value, which the ledger keeps.
-        caveats = (f"; rates read {rates.read_on}; today's rate is applied to the whole history; "
+        caveats = (f"; rates read {rates.dates}; today's rate is applied to the whole history; "
                    "today's list of stocks that may be sold short is applied to the whole history"
                    if rates.read_on else "")
-        dated = f"rates of {rates.read_on}" if rates.read_on else "no stored rates"
+        dated = f"rates of {rates.dates}" if rates.read_on else "no stored rates"
         rows.append(GateRow(
             3, f"deflated Sharpe, long-short (reported apart; top and bottom {fit_ls.fraction:.0%}, "
                f"moomoo stock loan: {held[rates.fetched].sum()} short positions at a fetched rate, "

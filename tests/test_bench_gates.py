@@ -1,6 +1,6 @@
 """The gate runner on synthetic data (Task 1.4). No file outside tmp_path, no network."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
@@ -360,6 +360,18 @@ def test_stored_rate_is_charged_on_that_stocks_short_leg(table, tmp_path):
     assert loan[1] == pytest.approx(gates.borrow_pct(panel.markets[1], days))
     assert shortable.all() and rates.fetched.sum() == 1
 
+
+def test_report_names_the_oldest_and_newest_rate_dates(table, led, tmp_path):
+    # Round 18 review: a market read as suspect keeps its older rows, so the line names both dates.
+    sig = planted(0.8, pairs=True)
+    plan(led, sig)
+    symbols = sorted(table["symbol"].unique())
+    old = date(2026, 11, 28)
+    store = rate_store(tmp_path, [[symbols[0], 0.20, True, old, borrow_rates.SOURCE],
+                                  [symbols[1], 0.20, True, TODAY, borrow_rates.SOURCE]])
+    result = run(sig, led, table, tmp_path, borrow_store=store, now=datetime(2026, 12, 8, 18, 0))
+    assert "rates read 2026-11-28 to 2026-12-08" in long_short_row(result).check
+    assert long_short_row(result).value.startswith("rates of 2026-11-28 to 2026-12-08; ")
 
 def test_stock_with_a_stored_rate_is_counted_and_dated_in_the_report(table, led, tmp_path):
     sig = planted(0.8, pairs=True)
