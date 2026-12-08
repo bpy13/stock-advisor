@@ -773,3 +773,18 @@ register(Signal(
            "of Accounting Research 27 (Supplement); Jegadeesh and Livnat 2006, 'Revenue surprises "
            "and stock returns', Journal of Accounting and Economics 41(1-2)",
 ))
+
+
+# --- Round 20 (plan 2026-12-08 round 20, Task 1.2) -------------------------------------------
+# A quarter's change in the funds holding a stock and in their total shares (`table.holdings_columns`),
+# from reports filed by the 45-day 13F deadline, public from the session after it for 100 days.
+
+register(Signal(
+    name="inst_holdings_change", family="institutional",
+    variants={"manager_count": _stock_column("inst_funds_chg"),
+              "share_change": _stock_column("inst_shares_chg")},
+    reason="stocks that large funds buy have beaten stocks they sell (Chen, Jegadeesh and Wermers "
+           "2000, as read in `docs/research/2026-12-08-new-data-candidates.md`); the reports are "
+           "public only weeks after the quarter, so the test uses only reports filed by, and dated at, "
+           "the 45-day filing deadline",
+))

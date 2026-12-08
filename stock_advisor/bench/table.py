@@ -61,6 +61,15 @@ YEAR_AGO_DAYS = (350, 380)  # the same fiscal quarter a year earlier (52/53-week
 # watchlist company's quarterly EPS exceeds a few hundred dollars.
 EPS_LIMIT = 10_000.0
 SUE_INPUTS = {"eps_sue": ("eps_diluted", "eps_filed"), "revenue_sue": ("revenue", "revenue_filed")}
+# Fund holdings (round 20 Task 1.2): a quarter's change in funds holding the stock and in their
+# total shares, from reports filed by the 13F deadline (45 days after the quarter's end), public
+# from the first session after it and carried up to 100 calendar days from it. The plan's first
+# rule, the quarter's median filing date, compared a half-reported quarter with a full one
+# (median change -45%); the stock lead moved it to the deadline before any return was read.
+HOLDINGS_FILE = Path("cache") / "holdings_13f" / "quarters.parquet"
+HOLDINGS_DEADLINE_DAYS = 45
+HOLDINGS_MAX_AGE_DAYS = 100
+HOLDINGS_INPUTS = {"inst_funds_chg": "funds", "inst_shares_chg": "shares"}
 _LOCAL_TZ = {"HK": "Asia/Hong_Kong", "US": "America/New_York"}
 
 
@@ -270,6 +279,52 @@ def surprise_columns(sessions: pd.DatetimeIndex, quarters: pd.DataFrame | None) 
     return out
 
 
+def holdings_changes(versions: pd.DataFrame) -> pd.DataFrame:
+    """Each quarter's change against the quarter before, indexed by its 13F deadline.
+
+    ``versions``: one stock's rows of `holdings_13f.quarter_versions`. Both quarters are read as
+    known on the newer quarter's deadline (reports filed on or before it). Columns of
+    ``HOLDINGS_INPUTS``: (now - before) / before; NaN without the quarter before or when its
+    value is 0 or below.
+    """
+    v = versions.sort_values(["period", "known_on"])
+    rows = []
+    for period, mine in v.groupby("period", sort=True):
+        asof = period + pd.Timedelta(days=HOLDINGS_DEADLINE_DAYS)
+        prev = v[(v["period"] == period - pd.offsets.QuarterEnd(1)) & (v["known_on"] <= asof)]
+        now = mine[mine["known_on"] <= asof]
+        row = {}
+        for col, value in HOLDINGS_INPUTS.items():
+            before = prev[value].iloc[-1] if len(prev) else np.nan
+            after = now[value].iloc[-1] if len(now) else np.nan
+            row[col] = (after - before) / before if before > 0 else np.nan
+        rows.append((asof, row))
+    if not rows:
+        return pd.DataFrame(columns=list(HOLDINGS_INPUTS), dtype=float)
+    return pd.DataFrame([r for _, r in rows], index=pd.DatetimeIndex([d for d, _ in rows]), dtype=float)
+
+
+def holdings_columns(sessions: pd.DatetimeIndex, versions: pd.DataFrame | None) -> pd.DataFrame:
+    """`inst_funds_chg` and `inst_shares_chg` of one stock on each session (US stocks only)."""
+    out = pd.DataFrame(np.nan, index=sessions, columns=list(HOLDINGS_INPUTS))
+    if versions is None or versions.empty:
+        return out
+    changes = holdings_changes(versions)
+    # Public the day after the deadline; asof_series then carries it up to 99 days from that
+    # day, i.e. 100 days from the deadline.
+    public_index = changes.index + pd.Timedelta(days=1)
+    for col in HOLDINGS_INPUTS:
+        public = pd.Series(changes[col].to_numpy(), index=public_index)
+        out[col] = asof_series(sessions, public, HOLDINGS_MAX_AGE_DAYS - 1).to_numpy()
+    return out
+
+
+def load_holdings(root: Path) -> pd.DataFrame | None:
+    """The 13F quarters of `scripts/load_13f.py`, if loaded."""
+    path = root / HOLDINGS_FILE
+    return pd.read_parquet(path) if path.exists() else None
+
+
 def load_quarters(root: Path) -> pd.DataFrame | None:
     """The SEC quarters of `scripts/load_fundamentals.py`, if loaded."""
     path = root / FUNDAMENTALS_FILE
@@ -339,11 +394,13 @@ def slow_columns(sessions: pd.DatetimeIndex, symbol: str, conn: sqlite3.Connecti
 
 def build_table(symbols: list[tuple[str, str]], conn: sqlite3.Connection | None,
                 issued: pd.DataFrame | None = None, interval: str = "1d",
-                quarters: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list[str]]:
+                quarters: pd.DataFrame | None = None,
+                holdings: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list[str]]:
     """Table for (symbol, market) pairs, plus the symbols with no bars in the store.
 
-    ``quarters``: SEC quarters (`load_quarters`) for the US surprise columns; Hong Kong stocks
-    and funds (no quarters) score NaN.
+    ``quarters``: SEC quarters (`load_quarters`) for the US surprise columns; ``holdings``: 13F
+    quarters (`load_holdings`) for the fund-holdings columns. Hong Kong stocks and funds (no
+    rows in either) score NaN.
     """
     frames, missing = [], []
     for symbol, market in symbols:
@@ -365,6 +422,9 @@ def build_table(symbols: list[tuple[str, str]], conn: sqlite3.Connection | None,
             mine = (quarters[quarters["symbol"] == symbol]
                     if quarters is not None and market == "US" else None)
             frame = frame.join(surprise_columns(frame.index, mine))
+            held = (holdings[holdings["symbol"] == symbol]
+                    if holdings is not None and market == "US" else None)
+            frame = frame.join(holdings_columns(frame.index, held))
         frame.insert(0, "source", source)
         frame.insert(0, "market", market)
         frame.insert(0, "symbol", symbol)
@@ -410,7 +470,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"warning: {db} not found; slow-signal columns stay empty")
     watch = load_watchlist(include_holdings=False)
     table, missing = build_table([(w.symbol, w.market) for w in watch], conn,
-                                 load_issued_shares(root), args.interval, load_quarters(root))
+                                 load_issued_shares(root), args.interval, load_quarters(root),
+                                 load_holdings(root))
     out = Path(args.out) if args.out else root / "bench" / f"table_{args.interval}.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(out)

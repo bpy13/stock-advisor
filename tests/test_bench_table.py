@@ -341,3 +341,78 @@ def test_hong_kong_stocks_and_funds_score_nan(monkeypatch):
     by = table.groupby("symbol")[["eps_sue", "revenue_sue"]].count()
     assert by.loc["AAA"].gt(0).all()
     assert by.loc["0005.HK"].eq(0).all() and by.loc["SPY"].eq(0).all()
+
+
+# --- Fund holdings (round 20 Task 1.2) ----------------------------------------------------------
+
+def _versions(funds=(100, 110, 121), shares=(1e6, 1.5e6, 1.2e6), symbol="AAA"):
+    """One row per quarter from 2021 Q1, every report filed 30 days after the quarter's end."""
+    ends = pd.date_range("2021-03-31", periods=len(funds), freq="QE")
+    return pd.DataFrame({"symbol": symbol, "period": ends, "known_on": ends + pd.Timedelta(days=30),
+                         "funds": list(funds), "shares": list(shares),
+                         "first_filed": ends + pd.Timedelta(days=1),
+                         "median_filed": ends + pd.Timedelta(days=20)})
+
+
+def test_holdings_change_is_nan_up_to_and_on_the_deadline_and_set_on_the_next_session():
+    v = _versions()
+    sessions = pd.bdate_range("2021-01-01", "2022-06-30")
+    out = t.holdings_columns(sessions, v)
+    deadline = v["period"].iloc[1] + pd.Timedelta(days=45)  # 2021-08-14, a Saturday
+    nxt = sessions[sessions > deadline][0]
+    assert out.loc[sessions[sessions <= deadline], "inst_funds_chg"].isna().all()
+    assert np.isclose(out.loc[nxt, "inst_funds_chg"], 0.10)
+    assert np.isclose(out.loc[nxt, "inst_shares_chg"], 0.50)
+    # Quarter 3 replaces it after its own deadline: 121 / 110 - 1, 1.2 / 1.5 - 1.
+    deadline3 = v["period"].iloc[2] + pd.Timedelta(days=45)  # 2021-11-14, a Sunday
+    assert np.isclose(out.loc[sessions[sessions <= deadline3][-1], "inst_shares_chg"], 0.50)
+    after = sessions[sessions > deadline3][0]
+    assert np.isclose(out.loc[after, "inst_funds_chg"], 0.10) and np.isclose(out.loc[after, "inst_shares_chg"], -0.2)
+    # Carried 100 calendar days from the deadline, NaN after.
+    on_100 = sessions[sessions <= deadline3 + pd.Timedelta(days=100)][-1]
+    assert np.isclose(out.loc[on_100, "inst_shares_chg"], -0.2)
+    assert out.loc[sessions[sessions > deadline3 + pd.Timedelta(days=100)][0]].isna().all()
+
+
+def test_on_a_deadline_that_is_a_session_the_new_quarter_is_not_yet_public():
+    v = _versions(funds=(100, 110, 121, 133.1), shares=(1e6, 1.5e6, 1.2e6, 0.6e6))
+    sessions = pd.bdate_range("2021-01-01", "2022-06-30")
+    out = t.holdings_columns(sessions, v)
+    deadline4 = v["period"].iloc[3] + pd.Timedelta(days=45)  # Monday 2022-02-14
+    assert deadline4 in sessions
+    assert np.isclose(out.loc[deadline4, "inst_shares_chg"], -0.2)  # still quarter 3
+    assert np.isclose(out.loc[sessions[sessions > deadline4][0], "inst_shares_chg"], -0.5)
+
+
+def test_a_report_filed_after_the_deadline_does_not_change_the_value():
+    v = _versions(funds=(100, 120), shares=(1e6, 1e6))
+    deadline = v["period"].iloc[1] + pd.Timedelta(days=45)
+    # A late report of either quarter, filed the day after the deadline, is not used.
+    late_old = v.iloc[[0]].assign(known_on=deadline + pd.Timedelta(days=1), funds=200)
+    late_new = v.iloc[[1]].assign(known_on=deadline + pd.Timedelta(days=1), funds=150)
+    on_time = v.iloc[[1]].assign(known_on=deadline, funds=132)  # filed on the deadline: used
+    ch = t.holdings_changes(pd.concat([v, late_old, late_new]))
+    assert np.isclose(ch.loc[deadline, "inst_funds_chg"], 0.20)
+    ch = t.holdings_changes(pd.concat([v, on_time, late_new]))
+    assert np.isclose(ch.loc[deadline, "inst_funds_chg"], 0.32)
+
+
+def test_under_two_quarters_or_a_previous_zero_gives_nan():
+    one = t.holdings_changes(_versions(funds=(100,), shares=(1e6,)))
+    assert one.isna().all().all()
+    zero = t.holdings_changes(_versions(funds=(0, 5), shares=(0.0, 1e3)))
+    assert zero.iloc[1].isna().all() and not np.isinf(zero.to_numpy()).any()
+    # A missing quarter in between: no quarter before, so NaN.
+    gap = _versions(funds=(100, 110, 121)).drop(index=1)
+    assert t.holdings_changes(gap).isna().all().all()
+
+
+def test_hong_kong_stocks_and_funds_have_no_holdings_change(monkeypatch):
+    monkeypatch.setattr(t, "stored_source", lambda sym, iv="1d": "yahoo")
+    monkeypatch.setattr(t.price_store, "read_bars", lambda *a, **k: _bars(n=900))
+    holdings = pd.concat([_versions(funds=range(100, 112), shares=np.arange(1, 13) * 1e6, symbol="AAA"),
+                          _versions(funds=range(100, 112), shares=np.arange(1, 13) * 1e6, symbol="0005.HK")])
+    table, _ = t.build_table([("AAA", "US"), ("0005.HK", "HK"), ("SPY", "US")], None, holdings=holdings)
+    by = table.groupby("symbol")[["inst_funds_chg", "inst_shares_chg"]].count()
+    assert by.loc["AAA"].gt(0).all()
+    assert by.loc["0005.HK"].eq(0).all() and by.loc["SPY"].eq(0).all()

@@ -523,3 +523,12 @@ def test_results_surprise_scores_its_table_columns():
     assert signal.family == "results" and set(signal.variants) == {"eps_sue", "revenue_sue"}
     for variant, fn in signal.variants.items():
         assert np.allclose(fn(t, "20d"), t[variant])
+
+
+def test_inst_holdings_change_scores_its_table_columns():
+    t = synthetic_table(n_symbols=6, start="2020-01-01", end="2020-06-30", seed=5)
+    t = t.assign(inst_funds_chg=np.arange(len(t), dtype=float), inst_shares_chg=-np.arange(len(t), dtype=float))
+    signal = REGISTRY["inst_holdings_change"]
+    assert signal.family == "institutional" and set(signal.variants) == {"manager_count", "share_change"}
+    assert np.allclose(signal.variants["manager_count"](t, "5d"), t["inst_funds_chg"])
+    assert np.allclose(signal.variants["share_change"](t, "20d"), t["inst_shares_chg"])
