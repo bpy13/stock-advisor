@@ -26,17 +26,15 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   wait (charter and milestones changed by the Orchestrator, 895e9fb; gates unchanged;
   each recommendation logged); the stock-loan rate is fetched; the code may make the
   read-only rate call on his Futu trading connection, nothing else there (decisions.md).
-- **Round 17 done** (review: the reader reaches only open, close and the rate call; 7
-  plain bugs fixed). Built: per-stock rate store, nightly read at 22:00 (waits for OpenD),
-  the `recommendations` log; no code waited three months.
-- **Round 18 is live (8 Dec 20:10)**, `docs/plans/2026-12-08-round-18.md`, 2 tasks: the
-  rate read refuses doubtful answers (wrong account, one market refused, date after
-  midnight); caveats in the long-short report. No listing of accounts, ever.
+- **Rounds 17, 18 done:** per-stock stock-loan rate store; nightly read at 22:00, on by
+  default, waits for OpenD, refuses doubtful answers; the `recommendations` log.
+- **Round 19 is live (8 Dec 21:40)**, `docs/plans/2026-12-08-round-19.md`, 4 tasks: the
+  path from a proven signal to a logged recommendation (set stays empty, nothing sent);
+  research on new data to test (round 20 picks from it); read time in UTC.
 - **Round 16 done:** the weekly rankers at HK$50,000 a trade fail gate 3 at both brokers.
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
   main level with or just ahead of origin/main; never push from an older commit.
-- `news.db-wal` was still 13 GB at 17:29 on 8 Dec, after the watcher restart (17:17) with
-  the 64 MB limit. Look again after the 02:00 backfill; if unchanged, plan a task.
+- `news.db-wal` is 64 MB since 8 Dec evening: the size limit works (checked 21:18).
 - Ledger (round 16 summary's count): 263 rows, 0 passed.
 - **Inbox:** my two cards (the overfitting check; the count of tries) are closed as decided
   by me, 8 Dec; Brian may change either. Still open, not mine: Futu OpenD login.
