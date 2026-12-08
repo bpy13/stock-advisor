@@ -291,6 +291,119 @@ def test_watch_logs_one_line_per_poll_with_stories_fetched_per_source(tmp_path, 
                for r in caplog.records)
 
 
+def test_memory_trend_formats_the_size_and_its_change():
+    readings = iter([1500 * 2**20, 1503.4 * 2**20, 1490 * 2**20, None])
+    trend = news_cli.MemoryTrend(reader=lambda: next(readings))
+    assert trend.note() == "memory 1500 MB (+0)"
+    assert trend.note() == "memory 1503 MB (+3)"
+    assert trend.note() == "memory 1490 MB (-13)"
+    assert trend.note() == "memory n/a"  # an unreadable size (not Windows) never fails the cycle
+
+
+def test_memory_trend_warns_after_ten_cycles_of_growth_over_20_mb(caplog):
+    sizes = [1000 + 21 * n for n in range(11)]  # 10 rises of 21 MB after the first reading
+    sizes += [sizes[-1] + 21, sizes[-1] + 21 + 5]  # a small rise breaks the run
+    readings = iter(s * 2**20 for s in sizes)
+    trend = news_cli.MemoryTrend(reader=lambda: next(readings))
+    with caplog.at_level(logging.WARNING):
+        for _ in range(10):
+            trend.note()
+        assert not caplog.records  # 9 rises so far
+        trend.note()  # the 10th rise
+        warnings = [r.getMessage() for r in caplog.records]
+        assert len(warnings) == 1
+        assert "memory grew 10 cycles in a row" in warnings[0] and "1000 to 1210 MB" in warnings[0]
+        trend.note()  # an 11th rise starts a new count: no second warning yet
+        trend.note()  # +5 MB ends the run
+        assert len(caplog.records) == 1
+
+
+def test_every_cycle_line_carries_the_memory(tmp_path, war_centroids, caplog, monkeypatch):
+    readings = iter([700, 712, 709])
+    monkeypatch.setattr(news_cli.memory_guard, "private_bytes",
+                        lambda: next(readings) * 2**20)
+    sources = A.WatchSources(fast=[FakeSource("rss", [fresh_item(1)])])
+    with caplog.at_level(logging.INFO):
+        run_cli(tmp_path / "news.db", ["--watch"], None, sources=sources, finbert=FakeFinBert(),
+                embedder=FakeEmbedder(), sleep=lambda s: None, max_cycles=3,
+                background_slow=False, memory_trend=news_cli.MemoryTrend(
+                    reader=news_cli.memory_guard.private_bytes))
+    polls = [r.getMessage() for r in caplog.records if r.getMessage().startswith("cycle:")]
+    assert [p.split("; ")[-1] for p in polls] == [
+        "memory 700 MB (+0)", "memory 712 MB (+12)", "memory 709 MB (-3)"]
+
+
+class OneEventPerHeadline:
+    """Each "... <n>" headline gets its own direction (so its own event), still nearest the
+    war_conflict centroid (all ones) of the `war_centroids` fixture."""
+
+    def encode(self, texts, **kwargs):
+        rows = np.zeros((len(texts), EMBED_DIM), dtype=np.float32)
+        for row, text in zip(rows, texts):
+            row[:] = 0.5 / np.sqrt(EMBED_DIM)
+            row[int(text.rsplit(" ", 1)[-1]) % EMBED_DIM] += 0.866
+        return rows
+
+
+def test_watcher_memory_stays_flat_over_many_cycles_of_new_severe_events(
+        tmp_path, war_centroids, monkeypatch, caplog):
+    """Round 26 Task 1.2: the input that grew the watcher was a new severe event, which built the
+    event model in the watcher and kept it (Task R29). With `isolate`, each batch goes to a child
+    (here a throwaway analyzer, as the child is a throwaway process): the watcher's own analyzer
+    never holds a model, and Python memory stops growing after a warm-up. tracemalloc counts only
+    Python allocations, so the test is stable; native buffers are covered by the live memory line."""
+    import gc
+    import tracemalloc
+
+    cycles, warm_up = 30, 8
+    db = tmp_path / "news.db"
+    seed_store(db, with_history=False)
+    source = FakeSource("fake")
+    sources = A.WatchSources(fast=[source])
+    analyzers, sizes, analyzed = [], [], []
+
+    def child(self, events):  # a fresh analyzer per batch, dropped afterwards, as the child process
+        throwaway = A.NewsAnalyzer(self.store, self.targets, results=self.results,
+                                   reactions=self._fixed_reactions, fitted=self._fixed_fitted,
+                                   price_loader=self.price_loader)
+        return throwaway.analyze_events(events)
+
+    real_init = A.NewsAnalyzer.__init__
+
+    def recording_init(self, *a, **k):
+        real_init(self, *a, **k)
+        if not analyzers:  # the watcher's own analyzer only; keeping the throwaways would grow
+            analyzers.append(self)
+
+    def sleeper(seconds):  # after each cycle: measure, then a new severe story for the next one
+        gc.collect()
+        sizes.append(tracemalloc.get_traced_memory()[0])
+        n = len(sizes)
+        source.items = [fresh_item(n)]
+        with NewsStore(db) as store:
+            label_severe(store, source.items[0].id)
+
+    monkeypatch.setattr(A.NewsAnalyzer, "analyze_in_child", child)
+    monkeypatch.setattr(A.NewsAnalyzer, "__init__", recording_init)
+    tracemalloc.start()
+    try:
+        code, _ = run_cli(db, ["--watch"], None, sources=sources, finbert=FakeFinBert(),
+                          embedder=OneEventPerHeadline(), sleep=sleeper, max_cycles=cycles + 1,
+                          background_slow=False, isolate=True,
+                          on_new_events=lambda analyses: analyzed.extend(a.event_id for a in analyses))
+    finally:
+        tracemalloc.stop()
+    assert code == 0
+    assert not [r for r in caplog.records if "failed" in r.getMessage()]
+    assert len(analyzed) == cycles  # the input really was a new severe event, every cycle
+    assert analyzers[0].model is None  # the watcher's own analyzer never built the model
+    growth_kb = (sizes[-1] - sizes[warm_up]) / 1024
+    # Measured -14 KB over the 22 cycles after the warm-up. Keeping each batch's analyzer alive
+    # measured 3.4 MB here, so the 1 MB bound catches a model kept per cycle; a model kept once
+    # in the watcher is caught by the `model is None` check above.
+    assert growth_kb < 1024, f"Python memory grew {growth_kb:.0f} KB after the warm-up"
+
+
 def test_watch_survives_a_failing_cycle_and_a_failing_hook(tmp_path, war_centroids, caplog):
     db = tmp_path / "news.db"
     seed_store(db, with_history=False)

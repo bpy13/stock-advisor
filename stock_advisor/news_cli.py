@@ -217,6 +217,42 @@ class SlowPoller:
             logger.warning("slow poll failed (%s: %s)", type(exc).__name__, exc)
 
 
+GROWTH_WARN_CYCLES = 10  # warn after this many cycles in a row ...
+GROWTH_WARN_MB = 20.0  # ... each adding more than this much private memory
+
+
+class MemoryTrend:
+    """The process's private memory for each cycle's log line, and its change since the last
+    cycle. Logs a warning when memory rose by more than GROWTH_WARN_MB in each of
+    GROWTH_WARN_CYCLES cycles in a row, then counts again (round 26 Task 1.2: the 4.7 GB of
+    Task R29 was only seen hours later)."""
+
+    def __init__(self, reader: Callable[[], Optional[int]] = memory_guard.private_bytes) -> None:
+        self.reader = reader
+        self.last_mb: Optional[float] = None
+        self.run_start_mb: Optional[float] = None
+        self.rises = 0
+
+    def note(self) -> str:
+        size = self.reader()
+        if size is None:
+            return "memory n/a"
+        mb = size / 2**20
+        change = 0.0 if self.last_mb is None else mb - self.last_mb
+        if change > GROWTH_WARN_MB:
+            if self.rises == 0:
+                self.run_start_mb = self.last_mb
+            self.rises += 1
+        else:
+            self.rises = 0
+        if self.rises >= GROWTH_WARN_CYCLES:
+            logger.warning("memory grew %d cycles in a row by more than %.0f MB each: "
+                           "%.0f to %.0f MB", self.rises, GROWTH_WARN_MB, self.run_start_mb, mb)
+            self.rises = 0
+        self.last_mb = mb
+        return f"memory {mb:.0f} MB ({change:+.0f})"
+
+
 def watch(
     store,
     analyzer: NewsAnalyzer,
@@ -236,6 +272,7 @@ def watch(
     labeller=None,
     searcher=None,
     isolate: bool = False,
+    memory_trend: Optional[MemoryTrend] = None,
 ) -> int:
     """Poll until Ctrl+C (or `max_cycles`). Prints only severe events not seen before.
 
@@ -245,6 +282,7 @@ def watch(
     `labeller.run(store)` runs after each slow poll, on the slow thread (Claude labels, Task 7.1),
     then `searcher.run(store)` (triggered web search, Task 3.6). `isolate` analyzes new severe
     events in a child process, so the model's 2.5 GB never stays in the watcher (Task R29).
+    Each cycle's log line ends with the process's memory (`MemoryTrend`).
     """
     seen = {e.id for e in analyzer.recent_events(hours, severe_only=True)}
     out(f"Watching (Ctrl+C to stop). {len(seen)} severe events already known; "
@@ -252,6 +290,7 @@ def watch(
     next_slow = clock()  # the slow group runs on the first cycle
     slow = SlowPoller(store.path, background_slow, labeller, searcher)
     cycles = 0
+    memory_trend = memory_trend or MemoryTrend()
     try:
         while max_cycles is None or cycles < max_cycles:
             began = clock()
@@ -260,7 +299,7 @@ def watch(
                 next_slow = began + slow_interval
             try:
                 _cycle(store, analyzer, list(sources.fast), seen, on_new_events, hours, finbert,
-                       embedder, out, isolate)
+                       embedder, out, isolate, memory_trend)
             except Exception as exc:  # a failed cycle (locked file, network) must not end the watcher
                 logger.warning("watch cycle failed (%s: %s); trying again next cycle",
                                type(exc).__name__, exc)
@@ -310,7 +349,7 @@ def _raise_candidates(store, since: datetime) -> None:
 
 
 def _cycle(store, analyzer, group, seen, on_new_events, hours, finbert, embedder, out,
-           isolate=False) -> None:
+           isolate=False, memory_trend: Optional[MemoryTrend] = None) -> None:
     began = datetime.now(timezone.utc)
     results = A.collect_group(store, group, skip_gdelt=A.gdelt_busy())
     for r in results:
@@ -319,8 +358,9 @@ def _cycle(store, analyzer, group, seen, on_new_events, hours, finbert, embedder
     _raise_candidates(store, began)
     done = process(store, analyzer, finbert, embedder)
     # One line per poll, always: scripts/run_watcher.ps1 restarts a watcher whose log goes quiet.
-    logger.info("cycle: %d new, scored %d, clustered %d; %s", sum(r.new for r in results),
-                done.scored, done.clustered, fetched_per_source(results))
+    logger.info("cycle: %d new, scored %d, clustered %d; %s%s", sum(r.new for r in results),
+                done.scored, done.clustered, fetched_per_source(results),
+                f"; {memory_trend.note()}" if memory_trend is not None else "")
     new = [e for e in analyzer.recent_events(hours, severe_only=True) if e.id not in seen]
     if not new:
         return

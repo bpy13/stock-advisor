@@ -361,7 +361,8 @@ Unregister-ScheduledTask -TaskName stock_advisor_news_watcher -Confirm:$false
 Memory guard: the watcher and the dashboard exit (code 86) when they use more private memory than
 a limit, and their wrapper scripts restart them. Set the limit in GB with
 `STOCK_ADVISOR_WATCHER_MEMORY_GB` (default 8) and `STOCK_ADVISOR_DASHBOARD_MEMORY_GB`
-(default 10), in the environment or `.env`.
+(default 10), in the environment or `.env`. Each watcher `cycle:` log line ends with
+`memory <MB> MB (<change>)`; a warning follows 10 cycles in a row of growth above 20 MB each.
 
 ### How to read the output
 

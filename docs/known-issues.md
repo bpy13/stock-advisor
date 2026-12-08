@@ -129,6 +129,11 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
   `service.json` restarts the watcher's process tree above `restartAboveGB` (6). The tree
   includes the analysis child, so for about 30 s it reaches up to about 5 GB; a limit of 4
   would kill it mid-analysis and lose that alert.
+- **The watcher logs its memory each cycle (round 26 Task 1.2).** Each `cycle:` line ends with
+  `memory <MB> MB (<change since the last cycle>)`, the process's private memory (not the
+  analysis child's). A WARNING "memory grew 10 cycles in a row by more than 20 MB each" means
+  steady growth; compare with the flat 1.5 GB of a healthy watcher. On a non-Windows PC the
+  line reads `memory n/a`.
 - **reactions.parquet is now compact; an old one is converted on the next backtest run.** The
   old file held a row for every event, target and horizon (119M rows on 2026-10-29, ~0.1% with
   a return). Now `reactions.parquet` keeps only rows with a return, and the sidecar
