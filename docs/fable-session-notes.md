@@ -25,9 +25,9 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   information; closing the search formally is Brian's call (weekly report).
 - **Rounds 13 to 15:** the tool's wording marks what is unproven (words only); live since
   the Orchestrator's restart of 8 Dec 13:14 on Brian's word. I never restart services.
-- **Round 16: review left.** The two weekly rankers at HK$50,000 a trade, 8 rows, all
+- **Round 16 done; no plan is open.** The two weekly rankers at HK$50,000 a trade, 8 rows, all
   fail gate 3: Futu 0.70 to 0.76 deflated at 110 tries (0.91 to 0.93 even at 15), Hang
-  Seng Bank about 0. Trade size was the last cost lever. No plan after it.
+  Seng Bank about 0. No cost setting tested rescues them. Next: the weekly report.
 - **History was rewritten on 8 Dec 13:57** (requests R28, Brian's word). Never push
   anything based on an older commit; before a commit, `git status -sb` must show main
   level with or just ahead of origin/main.
