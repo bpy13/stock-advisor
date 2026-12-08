@@ -94,8 +94,9 @@ Done when:
 - **Regression.** The signals that pass feed one forecast per horizon (1 hour, 1 day, 5 days).
   Price only, news only and combined are compared on unseen years, and the best is used. A
   saved table shows how often forecasts of each strength were right.
-- **Live record.** A signal's forecasts are stored daily for three months before any Telegram
-  alert may use it.
+- **Recommendation log.** A signal that passed the gates is used for recommendations straight
+  away; each recommendation is stored with its time and first tradable price from the first one
+  on, so its results can be checked afterwards. (Brian, 2026-12-08: "establish the strategy, test it in a robust manner, deploy the recommendation when the signal is legitimate"; this replaces the three-month wait.)
 - **Honest labels.** The report and dashboard show one label per stock from the 5-day forecast,
   with the hour and 1-day forecasts beside it, each marked proven or unproven. Every report
   states that the watchlist holds today's index members only, which flatters the past. "No
@@ -113,7 +114,7 @@ Done when:
 - Telegram sends only when three things hold. The predicted move after costs is at least 2%.
   The past hit rate of forecasts that strong beats a coin flip with 95% confidence, counted on
   cases that do not overlap (20 right of 30 passes, so does 60 of 100; 18 of 30 fails). The
-  signal behind it passed milestone 3's gates and has its three-month live record. Other
+  signal behind it passed milestone 3's gates (no three-month wait, Brian 2026-12-08). Other
   signals show on the dashboard, marked unproven. (Revised 2026-11-10; it replaces "60% right
   in 30 or more cases", which a coin matches 18% of the time.)
 - The first real alert reaches Brian's phone.

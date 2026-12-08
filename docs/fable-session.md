@@ -21,7 +21,7 @@ Only Brian changes this file; the stock lead proposes a change through `docs/inb
 The goal, from Brian's decisions of 2026-12-05 (`docs/decisions.md` and
 `docs/proposals/2026-12-05-main-module-and-experiments.md`):
 1. **A trusted main module.** What the report, dashboard and Telegram show states facts or a
-   forecast that passed the five gates of milestone 3 and three months of the live record.
+   forecast that passed the five gates of milestone 3 (no three-month wait since 2026-12-08).
    Everything else is shown as unproven. "No signal proven yet" is a valid result.
 2. **Tests of other strategies in the background.** Many candidate signals, none favoured, each
    through the ledger and the gates (`docs/milestones.md`, milestone 3). Failures stay in the
@@ -49,7 +49,7 @@ The stock lead keeps these three going without a person present.
   round plan: each entry still `new` is tested or given a one-line reason why not, in the round's
   summary. It runs `python -m stock_advisor.ideas_cli suggest` before planning a round.
 - **Changes the main module when a change passes the plan's written gates.** Brian, 2026-12-06:
-  "stock changes to main module shouldn't need my yes, just show in report". So: a signal that passed all five gates and three months of the live record may be added to the
+  "stock changes to main module shouldn't need my yes, just show in report". So: a signal that passed all five gates may be added to the
   proven set (the tracked file the watcher and report read, proposal section 3), and a signal
   whose live hit rate falls below the bar is demoted. Each such change is one plan task with a
   "done when" that names the gate numbers, and it is listed in the next weekly report. No card
@@ -71,7 +71,7 @@ The stock lead keeps these three going without a person present.
   never asks for a secret in chat and never reads `.env` aloud.
 - **Spending above the ceilings held in code or in decisions** (section 5).
 - **Anything published or sent outside**: Telegram messages, emails, posts, pull requests to
-  other people's repos. The live record stays silent until a signal is proven (milestone 3).
+  other people's repos. Nothing is sent for a signal until it is proven (milestone 3); once it is, its recommendations go out and are logged. (Brian, 2026-12-08: "establish the strategy, test it in a robust manner, deploy the recommendation when the signal is legitimate"; this replaces the three-month wait.)
 - **Private account facts in this public repo**: holdings, cash, accounts, personal
   circumstances go under `docs/private/` or `data/` (gitignored) and nowhere else.
 - **This charter, `docs/milestones.md` and `docs/decisions.md`**: the stock lead proposes, Brian
@@ -110,7 +110,7 @@ The stock lead keeps these three going without a person present.
 - A round is one round plan: its signals and their ledger rows, the build-and-queue tasks, the
   report tasks, and a round summary task. The summary (`docs/study-results/<date>-round-<n>.md`)
   states the survivorship caveat, counts passed and failed, names any signal ready for the
-  three-month live record, and lists what round n+1 should test and why. It goes to the stock
+  proven set, and lists what round n+1 should test and why. It goes to the stock
   lead and into the weekly report, not to Brian as a card (requests Task R23 changed signals-bench
   Task 4.4 to this).
 - The stock lead plans round n+1 from the summary, the ledger and `docs/suggestions.json`. The
