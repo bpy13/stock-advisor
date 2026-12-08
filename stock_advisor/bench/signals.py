@@ -213,9 +213,9 @@ def _momentum(months: int, skip: int = 1) -> ScoreFn:
 
 register(Signal(
     name="past_year_winners", family="momentum",
-    # 3_0 (round 2, Brian's share 18): the last 63 sessions, the last month not skipped.
+    # 3_0 (round 2, the owner's share 18): the last 63 sessions, the last month not skipped.
     variants={"12_1": _momentum(12), "6_1": _momentum(6), "3_0": _momentum(3, skip=0)},
-    reason="3 to 12 month winners keep winning (Jegadeesh and Titman 1993); Brian's "
+    reason="3 to 12 month winners keep winning (Jegadeesh and Titman 1993); the owner's "
            "last-year's-best rule in its broad, testable form (research 4a). The last month is "
            "skipped because one-month returns reverse.",
 ))
@@ -507,7 +507,7 @@ register(Signal(
               "spread_20d": lambda table, horizon: (
                   table["overnight_20d"].astype(float) - table["intraday_20d"].astype(float)
               ).rename("score")},
-    reason="Brian's share 28: a stock's overnight returns persist (Lou, Polk, Skouras 2019, "
+    reason="The owner's share 28: a stock's overnight returns persist (Lou, Polk, Skouras 2019, "
            "'A tug of war: overnight versus intraday expected returns', Journal of Financial "
            "Economics 134(1)); the spread variant also uses the reversal between overnight and "
            "intraday returns they report.",
@@ -538,7 +538,7 @@ def _has_type(*types: str) -> Callable[[pd.DataFrame], pd.Series]:
 register(Signal(
     name="news_severe", family="news",
     variants={"tone": _news(_severe, False), "move": _news(_severe, True)},
-    reason="A top-severity new story is rare live information; Brian 2026-11-10: capture "
+    reason="A top-severity new story is rare live information; the owner 2026-11-10: capture "
            "news-induced swings. The move variant: the price move only adds weight to a signal "
            "the story raised (decision 2026-12-05).",
     event=True,
@@ -575,7 +575,7 @@ register(Signal(
     name="index_trend", family="index_timing",
     variants={"ma200": _index_trend(200), "ma100": _index_trend(100), "ma50": _index_trend(50)},
     time_series=True,
-    reason="Brian's share 14: hold the index only above its trend line; the three lengths are "
+    reason="The owner's share 14: hold the index only above its trend line; the three lengths are "
            "the sweep the share asks for, fixed in advance. S&P 500, Nasdaq-100 and Hang Seng.",
 ))
 
@@ -672,7 +672,7 @@ register(Signal(
     variants={"top5": _peer_lag(5), "top10": _peer_lag(10)},
     pairs=True,
     reason="a stock that lags its most correlated peers over a week tends to catch up (pairs "
-           "trading; milestone backlog 'links between stocks'; Brian 2026-11-11: long-short "
+           "trading; milestone backlog 'links between stocks'; the owner 2026-11-11: long-short "
            "version through moomoo); published source: Gatev, Goetzmann, Rouwenhorst 2006, 'Pairs "
            "Trading: Performance of a Relative-Value Arbitrage Rule', Review of Financial "
            "Studies 19(3), up to 11% a year on matched pairs, 1962 to 2002",
@@ -728,7 +728,7 @@ FUTU_ROWS = {"exit50_futu": (None, 10_000), "top1_futu": (1, 10_000), "top3_futu
              "top5_futu": (5, 2_000)}
 FUTU_REASON = (
     "these scores rank stocks strongly at one week and earn about 0.6% a round trip before costs "
-    "(rounds 1, 3, 6); Brian may now trade at Futu's fees (2026-12-07), which are below that at a "
+    "(rounds 1, 3, 6); the owner may now trade at Futu's fees (2026-12-07), which are below that at a "
     "HK$10,000 trade; the small-basket rows test small baskets at small trade sizes")
 
 

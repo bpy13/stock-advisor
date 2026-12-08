@@ -18,12 +18,12 @@ param(
     [string]$CapFrom = '',
     [int]$MinPeriods = 0
 )
-. 'C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1'
+. "$env:USERPROFILE\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1"
 foreach ($v in 'OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMEXPR_NUM_THREADS') {
     Set-Item "env:$v" "$HkqThreads"
 }
 $py = Resolve-HkqPython 'stock_advisor'
-$data = 'C:\Users\brian\OneDrive\Documents\workspace\repo\stock_advisor\data'  # untracked: not in a snapshot
+$data = "$env:USERPROFILE\OneDrive\Documents\workspace\repo\stock_advisor\data"  # untracked: not in a snapshot
 $pyArgs = @("$PSScriptRoot\bench_round.py", '--out', $HkqRunDir, '--round', "$Round",
     '--table', "$data\bench\table_1d.parquet", '--news-db', "$data\cache\news\news.db")
 if ($AskedBy) { $pyArgs += @('--asked-by', $AskedBy) }

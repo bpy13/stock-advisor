@@ -10,7 +10,7 @@
 # so a job that ends while no waiter runs is still reported by the next one.
 # Usage: powershell -NoProfile -File scripts\lead_wait.ps1 [-PollSeconds 120] [-Once]
 param(
-    [string]$Repo = 'C:\Users\brian\OneDrive\Documents\workspace\repo\stock_advisor',
+    [string]$Repo = (Join-Path $env:USERPROFILE 'OneDrive\Documents\workspace\repo\stock_advisor'),
     [string]$QueueDir = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'hkq\jobs'),
     [string]$StateDir = (Join-Path $env:USERPROFILE '.stock-lead'),
     [int]$PollSeconds = 120,

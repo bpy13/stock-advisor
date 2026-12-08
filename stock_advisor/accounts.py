@@ -1,6 +1,6 @@
 """Accounts (broker, cash, trade file) and position limits.
 
-Brian's real accounts live in ``data/accounts.json`` (gitignored). When that file is
+The owner's real accounts live in ``data/accounts.json`` (gitignored). When that file is
 absent the tracked ``sample_data/accounts.json`` is read instead.
 """
 

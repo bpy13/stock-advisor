@@ -292,7 +292,7 @@ def test_process_new_scores_categorizes_and_clusters_recent_items_only(store, mo
 
 
 def test_process_new_skips_research_inbox_items(store):
-    shared = NewsItem("research_inbox", NOW - timedelta(minutes=5), "Brian's share",
+    shared = NewsItem("research_inbox", NOW - timedelta(minutes=5), "The owner's share",
                       url="https://x/share")
     store.add_items([shared])
     done = A.process_new(store, since=NOW - timedelta(days=3), finbert=FakeFinBert(),

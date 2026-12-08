@@ -6,10 +6,10 @@ a candidate, each from a story the watcher has just stored and linked (`news/lin
 * ``filing``: an EDGAR 8-K on a watchlist symbol. The claim is the filing's 8-K item numbers.
 * ``official_feed``: an item from an official RSS feed (HKMA, SFC, news.gov.hk, RTHK, Federal
   Reserve) that names a watchlist stock.
-* ``share``: a research-inbox share from Brian that names any stock. It never alerts
-  (Brian, 2026-11-26).
+* ``share``: a research-inbox share from the owner that names any stock. It never alerts
+  (the owner, 2026-11-26).
 
-A price or volume move never raises a candidate (Brian, 2026-12-05). A move may only add
+A price or volume move never raises a candidate (the owner, 2026-12-05). A move may only add
 weight to a raised candidate, in the check of Task 3.4 (`check_candidates`), which also confirms,
 rejects or expires candidates by the stories that follow them.
 
@@ -135,13 +135,13 @@ def raise_candidates(
 
 # ---- the check (Task 3.4) -------------------------------------------------------------------
 #
-# Readings of proposal 6.3 taken for Task 3.4 (orchestrator, 2026-12-06; Brian may change them):
+# Readings of proposal 6.3 taken for Task 3.4 (orchestrator, 2026-12-06; the owner may change them):
 # * The window of a candidate ends at verify_by_close (the 1-day and 5-day deadline). Whether a
 #   confirmation was in time for the 1-hour horizon is confirmed_at <= verify_by_1h.
 # * A labelled story confirms when its Haiku label says relevant and new, and its event type
 #   equals the raising story's own (compared only when both are labelled). A later EDGAR filing on
 #   the symbol (another accession) sharing an 8-K item confirms a filing candidate at once, and a
-#   share from Brian on the symbol confirms any candidate.
+#   share from the owner on the symbol confirms any candidate.
 # * match_only: a linked story that has no label yet decides nothing while the window is open
 #   (the labeller runs after the fast poll). If the window closes with no labelled confirmation
 #   and such a story exists, it confirms by symbol match only (match_only = 1).
@@ -176,7 +176,7 @@ def _accession(url: str) -> Optional[str]:
 def _confirms(cand, story: dict, own_event_type: Optional[str]) -> Optional[bool]:
     """True: the story confirms; False: it is labelled and does not; None: unlabelled."""
     if story["source"] == SHARE_SOURCE:
-        return True  # Brian is the source
+        return True  # the owner is the source
     if cand["kind"] == "filing" and story["source"] == "edgar":
         claim_items = set(cand["claim"].removeprefix("8-K items ").split(", "))
         other = _accession(story["url"]) != cand["evidence"].removeprefix("edgar:")

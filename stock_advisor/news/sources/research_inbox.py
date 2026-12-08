@@ -1,8 +1,8 @@
-"""Brian's research-inbox shares tagged `stock`, read from a local file.
+"""The owner's research-inbox shares tagged `stock`, read from a local file.
 
 This source fetches nothing from any site, so the "official feeds only" rule (which governs
-what this tool downloads) does not apply: the file is written by Brian's own tool from posts
-he chose to send himself. Only Claude's summary, the topics, the link and Brian's note are
+what this tool downloads) does not apply: the file is written by the owner's own tool from posts
+he chose to send himself. Only Claude's summary, the topics, the link and the owner's note are
 kept here; never the video, the caption or the page. Stored under its own source name so any
 report can count it or leave it out.
 """

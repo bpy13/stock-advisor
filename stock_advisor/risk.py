@@ -19,7 +19,7 @@ GROUP_CUT = 0.5  # distance 1 - correlation
 CLEAR_T = 2.0
 HAC_LAGS = 4
 MARKETS = {"HK": "^HSI", "US": "^GSPC"}
-# The six drivers Brian chose on 2026-10-30. US rates are a yield, so its weekly change is a
+# The six drivers the owner chose on 2026-10-30. US rates are a yield, so its weekly change is a
 # difference, not a percentage return.
 DRIVERS = {"oil": "CL=F", "us_rates": "^TNX", "china_hk_tech": "KWEB",
            "us_tech": "^NDX", "cyber_security": "HACK", "usd_cny": "CNY=X"}

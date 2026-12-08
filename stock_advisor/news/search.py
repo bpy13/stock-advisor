@@ -1,16 +1,16 @@
 """Triggered web search: paid live information under a monthly ceiling (Task 3.6).
 
-Proposal 2026-12-05 section 6, option 2 of 6.4; Brian allowed the spend on 2026-12-06 ("It's
+Proposal 2026-12-05 section 6, option 2 of 6.4; the owner allowed the spend on 2026-12-06 ("It's
 fine to spend money on web search with the monthly API quota from Ultra plan").
 
 One Claude Haiku 5.5 request with Anthropic's web search server tool (Anthropic runs the search;
 this PC fetches no page) is asked only when live information arrives:
 
-* a candidate raised from a filing, an official feed item or Brian's share (`candidates.py`);
-* a stored story whose Haiku label says relevant and severity 3 (Brian's shares excluded).
+* a candidate raised from a filing, an official feed item or the owner's share (`candidates.py`);
+* a stored story whose Haiku label says relevant and severity 3 (the owner's shares excluded).
 
 Never on a price or volume move, never as a sweep: each trigger is searched once per symbol,
-and only triggers of the last `LOOKBACK` count. HKEX domains are blocked (HKEX terms; Brian
+and only triggers of the last `LOOKBACK` count. HKEX domains are blocked (HKEX terms; the owner
 2026-11-26 "Skip HKEX"). A found report is stored as a candidate of kind ``search`` whose time is
 this PC's clock when it asked (pages rarely state a time; `docs/known-issues.md`) and whose
 ``links`` are the cited URLs. Every call's tokens, searches and US$ cost go into the `searches`
@@ -23,7 +23,7 @@ in and US$0.50 out per million tokens for prompts up to 100,000 tokens, US$0.50 
 beyond; web search US$10 per 1,000 searches. Search content is billed as input tokens.
 
 The question is the tracked text in `config/search_question.txt`, so no worker invents a
-question Brian has not seen (proposal 6.4).
+question the owner has not seen (proposal 6.4).
 """
 
 from __future__ import annotations
@@ -207,7 +207,7 @@ def search_triggers(store: NewsStore, client, names: Mapping[str, str],
     triggers = store.search_triggers(since, TRIGGER_KINDS, PROMPT_VERSION, since - STORY_AGE)
     for trigger in triggers:
         symbols = json.loads(trigger["symbols"] or "[]")
-        if trigger["trigger"] != "share":  # Brian's share may name any stock
+        if trigger["trigger"] != "share":  # the owner's share may name any stock
             symbols = [s for s in symbols if s in watchlist]
         for symbol in dict.fromkeys(symbols):
             if run.calls + run.errors >= limit:

@@ -137,11 +137,11 @@ CREATE TABLE IF NOT EXISTS cot_positions (
 );
 
 -- Candidates (Task 3.3, proposal 2026-12-05 section 6.3): live information (a filing, an
--- official feed item, Brian's share) that names a stock, raised before any news confirms it.
+-- official feed item, the owner's share) that names a stock, raised before any news confirms it.
 -- One row per source evidence and symbol. Times are UTC text. raised_at is this PC's clock when
 -- it stored the item; page_time is the source's own time. verify_by_1h is raised_at + 60 min;
 -- verify_by_close is the next close, the deadline for both the 1-day and the 5-day horizon.
--- status: unverified, confirmed, rejected, expired. never_alerts = 1 for Brian's shares.
+-- status: unverified, confirmed, rejected, expired. never_alerts = 1 for the owner's shares.
 -- move_weight, late, match_only and weighed_at are filled by the check of Task 3.4
 -- (news/candidates.py check_candidates); weighed_at is NULL until the bars were read.
 CREATE TABLE IF NOT EXISTS candidates (
@@ -212,7 +212,7 @@ SEVERE_EVENT_SQL = (
     "JOIN items iv ON iv.id = sv.item_id "
     "WHERE sv.event_id = e.id AND lv.prompt_version = ? AND lv.status = 'ok' "
     "AND lv.relevant = 1 AND lv.severity = 3 AND iv.source <> 'research_inbox')"
-)  # Brian's shares (research_inbox) never make an event severe, so they never reach Telegram
+)  # the owner's shares (research_inbox) never make an event severe, so they never reach Telegram
 
 
 def _prompt_version() -> str:
@@ -672,7 +672,7 @@ class NewsStore:
         """Live information since `since` that no search has answered yet, newest first:
         candidates of `kinds` (raised at or after `since`), and stories stored at or after
         `since` and published at or after `published_from` (a backfilled old story is not live)
-        whose good label says relevant and severity 3 (Brian's shares excluded, as in
+        whose good label says relevant and severity 3 (the owner's shares excluded, as in
         SEVERE_EVENT_SQL). Each dict: trigger, item_id, symbols (JSON text), claim, at."""
         names = list(kinds)
         since_text = _to_text(since)
@@ -904,7 +904,7 @@ class NewsStore:
         return _row_to_score(row) if row else None
 
     def unscored_items(self, limit: Optional[int] = None) -> List[NewsItem]:
-        """Items with no tone yet (no score row, or a row whose tone is still NULL). Brian's
+        """Items with no tone yet (no score row, or a row whose tone is still NULL). The owner's
         shares (research_inbox) are never scored or clustered (Task 9.2)."""
         sql = (
             "SELECT i.* FROM items i LEFT JOIN scores s ON s.item_id = i.id "

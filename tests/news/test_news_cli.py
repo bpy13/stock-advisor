@@ -189,7 +189,7 @@ def test_watch_prints_only_new_severe_events_and_calls_the_hook(tmp_path, war_ce
 
 
 def test_watch_cycle_with_a_research_inbox_item_sends_no_telegram(tmp_path, war_centroids):
-    # Brian's shares are not market news: never scored, never an event, never an alert.
+    # The owner's shares are not market news: never scored, never an event, never an alert.
     from stock_advisor.news import notify
 
     class Api:

@@ -6,7 +6,7 @@ Data, all free:
   review file is then streamed and only the chosen brands' reviews are kept. Nothing raw is
   stored: per brand and month, the review count, mean stars and up to ``SAMPLE_PER_MONTH``
   review texts for tone scoring. The data stops in September 2023. A big category is tens of
-  GB, so this runs as a queue job (`ideas.enqueue`), never inside a command Brian waits on.
+  GB, so this runs as a queue job (`ideas.enqueue`), never inside a command the owner waits on.
 - **Tone.** A small local text model (DistilBERT fine-tuned on SST-2, through `transformers`)
   scores each sampled text from -1 to +1; star tone is (stars - 3) / 2 as a check.
 - **Sales.** Quarterly revenue from SEC EDGAR company facts (XBRL), with the fourth quarter

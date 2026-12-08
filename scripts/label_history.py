@@ -3,7 +3,7 @@
   python scripts/label_history.py run [--project-dir DIR] [--limit-usd 7.392] [--chunk 50000]  # paid
   python scripts/label_history.py status                                    # no API call
 
-Brian approved all linked stories as a batch job at the quote of US$6.72 (Task 7.2); the spending
+The owner approved all linked stories as a batch job at the quote of US$6.72 (Task 7.2); the spending
 limit is that quote plus 10 % (US$7.39). `run` is resumable and sends nothing already labelled:
 - it lists linked stories with no label under `PROMPT_VERSION` and none in a pending batch,
   trims the list so spent + pending + new estimate stays under the limit, and sends the chunks;

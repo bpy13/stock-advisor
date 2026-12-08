@@ -54,7 +54,7 @@ BACKFILL_STATUS_PATH = NEWS_CACHE_DIR / "backfill_status.json"
 REACTION_COLUMNS = ["event_id", "target", "horizon", "raw", "adjusted", "start_ts",
                     "start_source"]
 
-# No "reduce": the news model never advises selling (Brian, decision 2026-12-05).
+# No "reduce": the news model never advises selling (the owner, decision 2026-12-05).
 ADD, HOLD = "add", "hold"
 NO_SELL_WINDOW = "none (news gives no sell advice)"  # window text for a predicted drop
 
@@ -508,7 +508,7 @@ def _recent_unscored(store, since: datetime, limit: int) -> List[NewsItem]:
     rows = store._conn.execute(
         "SELECT i.* FROM items i LEFT JOIN scores s ON s.item_id = i.id "
         "WHERE i.published_at >= ? AND (s.item_id IS NULL OR s.tone IS NULL) "
-        "AND i.source <> 'research_inbox' "  # Brian's shares are never scored or clustered
+        "AND i.source <> 'research_inbox' "  # the owner's shares are never scored or clustered
         "ORDER BY i.published_at, i.id LIMIT ?",
         (_to_text(since), limit),
     ).fetchall()

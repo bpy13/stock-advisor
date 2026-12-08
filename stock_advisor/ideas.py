@@ -1,4 +1,4 @@
-"""Test the stock ideas Brian shares through the research inbox (requests Tasks R7 and R7a).
+"""Test the stock ideas the owner shares through the research inbox (requests Tasks R7 and R7a).
 
 Three steps per inbox item tagged `stock`:
 
@@ -9,7 +9,7 @@ Three steps per inbox item tagged `stock`:
    the module, as Task R7a built `review_tone` and `signal_vote`), and one that needs paid data
    or more than ``MAX_FREE_USD`` of API spend becomes `needs_paid` with a question in
    `docs/inbox.md`. One request per item; its tokens and price are stored and logged.
-2. **Approve.** Brian reads the draft and approves one plan with
+2. **Approve.** The owner reads the draft and approves one plan with
    `python -m stock_advisor.ideas_cli approve <item> --plan <n>`. Nothing runs before.
 3. **Test.** Light kinds run at once; a heavy kind (``HEAVY``: it streams tens of GB) is added
    to the PC's job queue, and the queue job (`ideas_cli run`) runs it and sends the verdict.
@@ -22,11 +22,11 @@ Test kinds (``KINDS``):
 - `review_tone`: customer-review tone against next-quarter sales and returns for listed brands
   (`review_tone`: Amazon Reviews 2023, SEC EDGAR revenue, Yahoo prices).
 
-Telegram: the CLI sends each draft and each verdict (with its picture) to Brian's chat through
-the one-way alert bot of Task R6; `--no-send` skips it. Brian approves on the PC, not by a
-Telegram reply (Brian, 2026-11-29: "a)"; docs/decisions.md).
+Telegram: the CLI sends each draft and each verdict (with its picture) to the owner's chat through
+the one-way alert bot of Task R6; `--no-send` skips it. The owner approves on the PC, not by a
+Telegram reply (the owner, 2026-11-29: "a)"; docs/decisions.md).
 
-The state lives in `data/cache/ideas/ideas.json` (gitignored): it holds Brian's shared content.
+The state lives in `data/cache/ideas/ideas.json` (gitignored): it holds the owner's shared content.
 """
 from __future__ import annotations
 
@@ -321,7 +321,7 @@ def parse_draft(text: Optional[str]) -> Optional[tuple[str, list[Plan]]]:
         return None
     if not plans or not all(_plan_ok(p) for p in plans):
         return None
-    for p in plans:  # the price ceiling is ours, not the model's: over it, Brian decides
+    for p in plans:  # the price ceiling is ours, not the model's: over it, the owner decides
         if p.kind in RUNNABLE and p.cost_usd > MAX_FREE_USD:
             p.kind = "needs_paid"
     return reason, plans
@@ -560,7 +560,7 @@ def enqueue_with_jobq(script: Path, label: str) -> str:
 def approve(state: dict[int, Idea], item_id: int, plan_number: int, folder: Path,
             loader: Callable[[str], pd.Series] = load_close,
             enqueue: Callable[[Path, str], str] = enqueue_with_jobq, review_loaders=None) -> Idea:
-    """Brian's approval: run a light plan now, or queue a heavy one (its job sends the verdict)."""
+    """The owner's approval: run a light plan now, or queue a heavy one (its job sends the verdict)."""
     idea, plan = _approved(state, item_id, plan_number)
     if plan.kind not in HEAVY:
         return run_plan(state, item_id, plan_number, folder, loader, review_loaders)
