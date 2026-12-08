@@ -207,3 +207,9 @@ def test_one_sided_p_follows_the_fixed_direction():
     down = re_.score_events(inp, ev, "downgrade", "5d")
     up_view = re_.score_events(inp, ev, "upgrade", "5d")
     assert down["p"] == pytest.approx(1 - up_view["p"])
+
+
+def test_result_header_names_no_data_path(monkeypatch):
+    monkeypatch.setenv("STOCK_DATA_ROOT", "X:/Users/someone/stock_data")
+    text = "\n".join(re_._header("2016-01-04", "2024-11-26"))
+    assert "someone" not in text and "STOCK_DATA_ROOT" in text

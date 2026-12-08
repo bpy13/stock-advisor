@@ -113,3 +113,15 @@ def test_summary_counts_window_and_no_time_share(tmp_path):
     assert s["upgrades_in_window"] == 1 and s["downgrades_in_window"] == 1
     assert s["share_no_time"] == round(1 / 3, 4)
     assert s["first_stamp"] == "2015-04-01 04:00:00" and s["last_stamp"] == "2020-03-02 11:15:00"
+
+
+def test_row_without_a_date_is_left_out_not_a_crash(tmp_path):
+    raw = _answer([("2020-03-02 11:15:00", "Firm A", "Buy", "Hold", "up"),
+                   (None, "Firm B", "Sell", "Hold", "down")])
+    res = _run(tmp_path, {"AAA": raw}, "2026-12-08")
+    assert res.added == 1 and list(res.store["firm"]) == ["Firm A"]
+
+
+def test_store_save_leaves_no_temporary_file(tmp_path):
+    _run(tmp_path, {"AAA": FIRST}, "2026-12-08")
+    assert sorted(p.name for p in tmp_path.iterdir()) == [ar.PROGRESS_NAME, ar.STORE_NAME]

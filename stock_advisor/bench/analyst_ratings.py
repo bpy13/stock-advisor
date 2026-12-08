@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from datetime import date
@@ -47,7 +48,12 @@ def empty_store() -> pd.DataFrame:
 
 def normalize(symbol: str, raw: pd.DataFrame) -> pd.DataFrame:
     """The library's frame (index GradeDate; Firm, ToGrade, FromGrade, Action) as store rows
-    without the read dates. Identical rows in one answer are kept once."""
+    without the read dates. Identical rows in one answer are kept once. A row with no date
+    cannot be placed in time: it is left out and logged."""
+    dated = pd.notna(pd.to_datetime(raw.index))
+    if not dated.all():
+        log.warning("%s: %d rows without a date left out", symbol, int((~dated).sum()))
+        raw = raw[dated]
     stamps = pd.to_datetime(pd.Series(raw.index, index=raw.index))
     out = pd.DataFrame({
         "symbol": symbol,
@@ -143,7 +149,11 @@ def load(symbols: Iterable[str], out_dir: Path, today: str,
             result.marked_gone += gone
             progress["loaded"].append(symbol)
             result.loaded.append(symbol)
-            store.to_parquet(store_path, index=False)
+            # Write beside the store, then swap: a stop mid-write never corrupts the only copy
+            # of the first-seen dates.
+            tmp = store_path.with_name(store_path.name + ".tmp")
+            store.to_parquet(tmp, index=False)
+            os.replace(tmp, store_path)
         progress_path.write_text(json.dumps(progress), encoding="utf-8")
     result.store = store
     return result

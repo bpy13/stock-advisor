@@ -349,7 +349,7 @@ def load_inputs(root: Path) -> Inputs:
 def _header(first: str, last: str) -> List[str]:
     return [
         f"Run {pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC; stamp dates {first} to {last} "
-        f"(US calendar); store {os.environ.get('STOCK_DATA_ROOT') or 'checkout data'}. No bar "
+        f"(US calendar); store {'STOCK_DATA_ROOT' if os.environ.get('STOCK_DATA_ROOT') else 'checkout data'}. No bar "
         f"or stamp from {HOLDOUT_START} on is read (hold-out closed).",
         "Entry at the open of the first session after the stamp's date; open-to-open log return "
         "minus the mean of the other US watchlist stocks over the same span. Scale: daily "

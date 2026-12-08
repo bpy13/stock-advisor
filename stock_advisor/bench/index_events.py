@@ -385,7 +385,7 @@ def load_inputs(store: Path = universe.STORE_DIR,
 def _header(first: str, last: str) -> List[str]:
     return [
         f"Run {pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC; effective dates {first} to {last}; "
-        f"store {os.environ.get('STOCK_DATA_ROOT') or 'checkout data'}. No bar from "
+        f"store {'STOCK_DATA_ROOT' if os.environ.get('STOCK_DATA_ROOT') else 'checkout data'}. No bar from "
         f"{HOLDOUT_START} on is read (hold-out closed).",
         "Entry at the open of the first session after the effective date; open-to-open log "
         "return minus the mean of the members on the effective date over the same span. Scale: "
