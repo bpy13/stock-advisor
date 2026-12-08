@@ -8,11 +8,12 @@
 # -End <date> (jobq -ScriptArgs "-End 2019-12-31") tests stamp dates up to that date only: a
 # dry run on a cut. -Rerun re-tests rows that already hold a result (a bug-fix rerun, no new try).
 param([string]$End, [switch]$Rerun)
-.'C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1'
+$repo = "$env:USERPROFILE\OneDrive\Documents\workspace\repo"
+. "$repo\.claude\job-queue\job-prelude.ps1"
 foreach ($v in 'OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMEXPR_NUM_THREADS') {
     Set-Item "env:$v" "$HkqThreads"
 }
-$env:STOCK_DATA_ROOT = 'C:\Users\brian\OneDrive\Documents\workspace\repo\stock_advisor\data'
+$env:STOCK_DATA_ROOT = "$repo\stock_advisor\data"
 $py = Resolve-HkqPython 'stock_advisor'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $extra = @(if ($End) { '--end', $End }) + @(if ($Rerun) { '--rerun' })

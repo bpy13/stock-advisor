@@ -411,3 +411,7 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Windows throttles the headless 22:00 run.** It starts with no window, so Windows power throttling gives it a few percent of a core; the same Yahoo daily fetch took 8.5 to 11.9 s throttled and 1.7 to 3.5 s opted out. Yahoo's `repair=True` (yfinance `_fix_bad_div_adjust`) makes that fetch CPU-bound, so the Yahoo and Alpaca steps hit their 3,600 s limit on slow nights. Details: `docs/research/2026-12-09-nightly-refresh-timeouts.md`.
 - **A timed-out source keeps running.** `_refresh_with_limit` stops waiting for the thread but does not stop it; the old walk keeps writing beside the next source until the process ends. Work done before the limit is kept (one atomic file per symbol); only the log line's counts are lost.
 - **The run keeps no console log.** The scheduled task does not redirect output, so per-symbol warnings are lost; the store files' write times are the only per-symbol timeline.
+
+## Paths in job scripts and copied reports (round 24 Task 1.1, 2026-12-09)
+- **Job scripts build every path from the environment when they run** (`$env:USERPROFILE`, `$env:LOCALAPPDATA`, `$PSScriptRoot`), as `scripts/load_13f_job.ps1` does: this repo is public, and the guard refuses absolute user-folder paths.
+- **The commit guard checks only what is staged before the command runs, and only its first `git commit` or `git push`.** Run `git add` in one command and `git commit` in the next, and push in a command of its own; a report copied into `docs/` must not print absolute paths.

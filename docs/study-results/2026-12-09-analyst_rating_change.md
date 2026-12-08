@@ -1,6 +1,6 @@
 # Analyst rating event study, round 22
 
-Run 2026-12-08 16:30 UTC; stamp dates 2016-01-01 to 2024-11-30 (US calendar); store C:\Users\brian\OneDrive\Documents\workspace\repo\stock_advisor\data. No bar or stamp from 2024-12-01 on is read (hold-out closed).
+Run 2026-12-08 16:30 UTC; stamp dates 2016-01-01 to 2024-11-30 (US calendar); store: the main checkout's `data/` folder. No bar or stamp from 2024-12-01 on is read (hold-out closed).
 Entry at the open of the first session after the stamp's date; open-to-open log return minus the mean of the other US watchlist stocks over the same span. Scale: daily abnormal returns over up to 250 sessions before the stamp's date.
 Caveats: the test starts the day after the stamp (its meaning is doubtful), so the first-day jump is not measured. Past rows may have been edited or dropped before the first load (2026-12-08). The watchlist holds today's stocks only, which flatters the past.
 Pass: corrected t (Kolari-Pynnönen) at least 3.0 in the fixed direction (upgrades up, downgrades down), one-sided, and a Benjamini-Yekutieli find at 5% across the rows; under 100 events tested fails. A row that clears gate 2 is recorded failed at gate 3 (gates 3 to 5 not built for rating events).
