@@ -1,6 +1,6 @@
-"""Brian's stock shares as suggestions for the signals bench to test (requests Task R22).
+"""The owner's stock shares as suggestions for the signals bench to test (requests Task R22).
 
-Brian, 2026-12-05: the posts he shares to research-inbox with the word `stock` are "as if I am
+The owner, 2026-12-05: the posts he shares to research-inbox with the word `stock` are "as if I am
 suggesting things for the stock module to test". Each share becomes one entry in the tracked
 list `docs/suggestions.json`: the idea in one plain sentence, the claim as something the bench
 could test (signal, market, horizon, data needed), whether the stored data can test it today,

@@ -175,6 +175,17 @@ def test_holdings_stay_first_whatever_their_age(monkeypatch, tmp_path):
     assert source.asked == ["H", "A"]
 
 
+def test_index_funds_stay_ahead_of_other_stocks_whatever_their_age(monkeypatch, tmp_path):
+    source = _clocked(monkeypatch, tmp_path)
+    items = [WatchItem("F", "US", "index_fund", "F"), WatchItem("A", "US", "stock", "A")]
+    monkeypatch.setattr(prices_cli, "load_watchlist", lambda: items)
+    prices_cli.refresh("yahoo", ["1d"])
+    os.utime(price_store._path("yahoo", "1d", "raw", "A"), (1000, 1000))  # the stock is older
+    source.asked.clear()
+    prices_cli.refresh("yahoo", ["1d"])
+    assert source.asked == ["F", "A"]
+
+
 def test_a_fetch_that_never_answers_is_cut_off_and_counted_and_the_walk_goes_on(monkeypatch, tmp_path, caplog):
     source = _clocked(monkeypatch, tmp_path, hang=("B",))
     monkeypatch.setattr(prices_cli, "FETCH_LIMIT_SECONDS", 0.3)

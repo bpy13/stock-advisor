@@ -5,9 +5,9 @@
 # Runs in the main checkout (no snapshot), so the stores land in its data/cache/.
 # The guard's previous result is copied to HKQ_RUN_DIR first, to count status changes.
 #   jobq.ps1 add -Lane cpu -Threads 1 -Script <this file>
-. 'C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1'
+. "$env:USERPROFILE\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1"
 $py = Resolve-HkqPython 'stock_advisor'
-$main = 'C:\Users\brian\OneDrive\Documents\workspace\repo\stock_advisor'
+$main = "$env:USERPROFILE\OneDrive\Documents\workspace\repo\stock_advisor"
 $store = "$main\data\cache\universe"
 Copy-Item "$store\symbols.csv" (Join-Path $HkqRunDir 'symbols_before.csv')
 Copy-Item "$main\data\cache\index_changes\members.parquet" (Join-Path $HkqRunDir 'members_before.parquet')

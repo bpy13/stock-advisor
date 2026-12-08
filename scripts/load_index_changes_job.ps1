@@ -3,9 +3,9 @@
 # Runs in the main checkout (no snapshot), so the stores land in its data/cache/index_changes/.
 # The printed counts are copied to report.json in HKQ_RUN_DIR.
 #   jobq.ps1 add -Lane cpu -Threads 1 -Script <this file>
-. 'C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1'
+. "$env:USERPROFILE\OneDrive\Documents\workspace\repo\.claude\job-queue\job-prelude.ps1"
 $py = Resolve-HkqPython 'stock_advisor'
-$main = 'C:\Users\brian\OneDrive\Documents\workspace\repo\stock_advisor'
+$main = "$env:USERPROFILE\OneDrive\Documents\workspace\repo\stock_advisor"
 # Invoke-Native splats a lone argument string by character (python got "C"): pass two.
 $out = Invoke-Native $py '-u' "$main\scripts\load_index_changes.py"
 $out

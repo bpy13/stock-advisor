@@ -444,7 +444,7 @@ def test_news_source_protocol_accepts_a_simple_adapter():
 def test_brians_shares_are_never_scored_and_never_make_an_event_severe(store):
     """Task 9.2 / end-of-run review 2026-12-05: a research_inbox item is skipped by the backfill's
     unscored query, and even a relevant severity-3 label on it leaves its event not severe."""
-    share = _item(source="research_inbox", title="Brian's share")
+    share = _item(source="research_inbox", title="The owner's share")
     story = _item(source="nyt", title="A story")
     store.add_items([share, story])
     assert [i.id for i in store.unscored_items()] == [story.id]

@@ -1,6 +1,6 @@
 """The list of stocks and series the tool follows.
 
-`config/watchlist.csv` is tracked and Brian edits it. The user's holdings join the list at run
+`config/watchlist.csv` is tracked and the owner edits it. The user's holdings join the list at run
 time only; they are never written to the file (the repo is public).
 """
 
@@ -37,7 +37,7 @@ def _read_file(path: Path) -> list[WatchItem]:
     lines = path.read_text(encoding="utf-8").splitlines()
     items: list[WatchItem] = []
     seen: dict[str, int] = {}
-    # Keep original line numbers so errors point at the line Brian sees in his editor.
+    # Keep original line numbers so errors point at the line the owner sees in his editor.
     body = [(n, line) for n, line in enumerate(lines, start=1) if line.strip() and not line.startswith("#")]
     rows = list(csv.reader(line for _, line in body))
     if not rows or [c.strip() for c in rows[0]] != ["symbol", "market", "kind", "name"]:

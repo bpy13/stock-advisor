@@ -340,7 +340,7 @@ of `streamlit run app.py`.
 
 ### Scheduled tasks (Windows)
 
-The watcher and dashboard tasks come from `service.json` through the shared service script (`install`, `restart`, `status`: `C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 <action> -Project stock [-Service watcher|dashboard]`). Two scripts register the timed tasks; each replaces its task if you run it again.
+The watcher and dashboard tasks come from `service.json` through the shared service script (`install`, `restart`, `status`: `$env:USERPROFILE\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 <action> -Project stock [-Service watcher|dashboard]`). Two scripts register the timed tasks; each replaces its task if you run it again.
 All run headless (`conhost.exe --headless`, no window) and need no administrator rights.
 
 | Script | Task name | When |
@@ -351,7 +351,7 @@ All run headless (`conhost.exe --headless`, no window) and need no administrator
 | `service.json` (`watcher`) | `stock_advisor_news_watcher` | at login, runs `news_cli --watch`, logs to `data\cache\news\watcher_log.txt` |
 
 ```powershell
-powershell -NoProfile -File C:\Users\brian\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 install -Project stock -Service watcher
+powershell -NoProfile -File $env:USERPROFILE\OneDrive\Documents\workspace\repo\.claude\tools\svc.ps1 install -Project stock -Service watcher
 Start-ScheduledTask -TaskName stock_advisor_news_watcher
 Get-ScheduledTask stock_advisor_news_watcher
 # remove a task
