@@ -316,6 +316,9 @@ python scripts/load_index_changes.py
 
 # Daily bars (Alpaca, adjusted) of every S&P 500 member since 2016, guarded -> data/cache/universe/
 python scripts/load_universe.py
+
+# Today's stock-loan rate per watchlist stock (Futu get_margin_ratio) -> data/cache/borrow_rates/; off unless FUTU_BORROW_RATES=1 in .env
+python scripts/load_borrow_rates.py
 ```
 
 Predictions also appear as a `news` column in `python -m stock_advisor.cli` and in the **News** tab

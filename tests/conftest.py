@@ -29,3 +29,10 @@ def _no_paid_search(monkeypatch):
         raise RuntimeError("no real web search in tests")
 
     monkeypatch.setattr("stock_advisor.news.search.make_client", refuse)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_borrow_rates(monkeypatch, tmp_path):
+    """The long-short gate reads the stock-loan rate store; tests never read the real one
+    under data/ (round 17 Task 1.2). A test that needs rates passes its own store."""
+    monkeypatch.setattr("stock_advisor.bench.borrow_rates.STORE_PATH", tmp_path / "no-borrow-rates.parquet")

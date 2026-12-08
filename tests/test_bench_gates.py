@@ -7,12 +7,13 @@ import pandas as pd
 import pytest
 
 from stock_advisor import fees
-from stock_advisor.bench import gates, ledger
+from stock_advisor.bench import borrow_rates, gates, ledger
 from stock_advisor.bench.config import HOLDOUT_START
 from stock_advisor.bench.signals import REGISTRY, Signal, _planted, _random, synthetic_table
 from stock_advisor.bench_cli import main
 
 HORIZON = "5d"
+TODAY = datetime(2026, 12, 8).date()
 
 
 @pytest.fixture(scope="module")
@@ -325,6 +326,74 @@ def test_pairs_signal_reports_long_short_apart_with_borrow_interest(table, led, 
     assert "sharpe_long_short" in result.details
     assert fees.borrow_interest(10_000, 7, "HK") == pytest.approx(10_000 * 0.03 * 7 / 365)
     assert fees.borrow_interest(10_000, 7, "US") == pytest.approx(10_000 * 0.03 * 7 / 360)
+
+
+def rate_store(tmp_path, rows):
+    path = tmp_path / "rates.parquet"
+    pd.DataFrame(rows, columns=borrow_rates.COLUMNS).to_parquet(path)
+    return path
+
+
+def long_short_row(result):
+    return [r for r in result.rows if r.gate == 3][1]
+
+
+def test_empty_rate_store_keeps_todays_long_short_numbers(table, led, tmp_path):
+    # Recorded with the code before round 17 Task 1.2 (3% a year for every stock).
+    sig = planted(0.8, pairs=True)
+    plan(led, sig)
+    result = run(sig, led, table, tmp_path, borrow_store=tmp_path / "none.parquet")
+    assert result.details["sharpe_long_short"] == pytest.approx(2.4684120864460968, abs=1e-12)
+    check = long_short_row(result).check
+    assert "0 short positions at a fetched rate" in check and "3.0%/yr assumed" in check
+
+
+def test_stored_rate_is_charged_on_that_stocks_short_leg(table, tmp_path):
+    panel = gates.make_panel(table, pd.Series(0.0, index=table.index), HORIZON)
+    first = str(panel.symbols[0])
+    store = rate_store(tmp_path, [[first, 0.20, True, TODAY, borrow_rates.SOURCE]])
+    loan, shortable, rates = gates.short_side(panel, HORIZON, store, TODAY)
+    days, market = gates.holding_days(HORIZON), panel.markets[0]
+    assert loan[0] == pytest.approx(gates.borrow_pct(market, days, 0.20))
+    assert loan[1] == pytest.approx(gates.borrow_pct(panel.markets[1], days))
+    assert shortable.all() and rates.fetched.sum() == 1
+
+
+def test_stock_with_a_stored_rate_is_counted_and_dated_in_the_report(table, led, tmp_path):
+    sig = planted(0.8, pairs=True)
+    plan(led, sig)
+    symbols = sorted(table["symbol"].unique())
+    store = rate_store(tmp_path, [[s, 0.20, True, TODAY, borrow_rates.SOURCE] for s in symbols[:5]])
+    result = run(sig, led, table, tmp_path, borrow_store=store, now=datetime(2026, 12, 8, 18, 0))
+    check = long_short_row(result).check
+    assert "0 short positions at a fetched rate" not in check and "rates read 2026-12-08" in check
+    assert "today's rate applied to the whole history" in check
+    assert result.details["sharpe_long_short"] < 2.4684120864460968  # 20% costs more than 3%
+
+
+def test_stale_stored_rate_falls_back_and_counts_as_assumed(table, led, tmp_path):
+    sig = planted(0.8, pairs=True)
+    plan(led, sig)
+    symbols = sorted(table["symbol"].unique())
+    store = rate_store(tmp_path, [[s, 0.20, False, datetime(2026, 10, 1).date(), borrow_rates.SOURCE]
+                                  for s in symbols])
+    result = run(sig, led, table, tmp_path, borrow_store=store, now=datetime(2026, 12, 8, 18, 0))
+    assert result.details["sharpe_long_short"] == pytest.approx(2.4684120864460968, abs=1e-12)
+    assert "0 short positions at a fetched rate" in long_short_row(result).check
+
+
+def test_stock_not_shortable_never_sits_in_the_short_group():
+    fwd = np.array([[0.1, 0.0, 0.0, 0.0, -0.1]] * 2)
+    score = np.array([[5.0, 4, 3, 2, 1]] * 2)
+    panel = gates.Panel(np.arange(2), np.array(list("abcde")), np.array(["US"] * 5), score, fwd)
+    shortable = np.array([True, True, True, True, False])
+    _, _, bottom = gates._groups(score[0], np.arange(5), 0.2, False, shortable=shortable)
+    assert bottom == {3}
+    ls = gates.period_returns(panel, 0.2, long_short=True, shortable=shortable)
+    buy, sell = gates.default_cost_pct("US", "buy"), gates.default_cost_pct("US", "sell")
+    assert ls[0] == pytest.approx(0.1 - (buy + sell) / 100)  # short d (0.0), not e (-0.1)
+    assert np.array_equal(gates.period_returns(panel, 0.2, long_short=True, shortable=np.ones(5, bool)),
+                          gates.period_returns(panel, 0.2, long_short=True))
 
 
 def test_long_short_charges_both_legs_and_the_loan():
