@@ -5,6 +5,8 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 
 ## Open
 
+## Answered
+
 **Will you start Futu OpenD again, or should Hong Kong hourly bars wait?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
 - What it is: Futu OpenD is the program on your PC that serves Hong Kong prices to the tool. The nightly refresh has failed for every Hong Kong symbol since at least 3 Dec (`store futu: done=0 failed=178` on 3, 4 and 5 Dec), and the newest Futu bar in the store is from 19 Nov. Yahoo still serves daily bars, so only the hourly Hong Kong history is stale.
@@ -12,8 +14,7 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Why it matters: the 16 Nov decision said the orchestrator checks after 1 Dec that a Futu fetch still works, and you install the Futu desktop app for a passkey only if it fails. It has failed.
 - Options: **Default:** (a) you open Futu OpenD and log in; a worker then checks one fetch and the next night's refresh. Or (b) Hong Kong hourly bars wait; milestone 3 tests daily horizons for Hong Kong only. Or (c) a worker investigates the cause first (read-only) and reports.
 - Checked: `recorder_log.txt` lines and the store file dates. Inferred: that OpenD not running is the cause (not tested with the Futu client, which a worker may not log into).
-
-## Answered
+- Brian (2026-12-08, relayed by the orchestrator): "it's logged in" (option (a): Futu OpenD runs and is logged in; the orchestrator checked that port 11111 answered at 21:22). The first nightly refresh and the first stock-loan rate read follow in the 22:00 run of 8 Dec; the stock lead checks its log.
 
 **How should the test bench check that a signal was not picked by luck among its versions?** (stock lead, round 2 Task 1.3, 2026-12-07)
 - What it is: each signal is tested in a few versions (past-year winners over 12 months and over 6 months, say). One of the bench's robustness checks asks: does the version that looked best on old data stay among the better ones on unseen data? Your default from 2026-11-10 fails a signal when the chance of "no" is above 5%. A measurement now shows the check, as built, fails real signals whose versions are all about equally good.
