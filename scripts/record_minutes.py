@@ -5,7 +5,8 @@ Run: python scripts/record_minutes.py
 Then it reads today's stock-loan rates from Futu OpenD (read-only; needs no prices), refreshes
 the price store from every source (daily, then hourly) within one shared time budget, stores
 today's labels and, last, logs the proven signals' recommendations (one line while the proven
-set is empty). The labels and proven steps run whatever the price steps did (round 23).
+set is empty). The labels and proven steps run whatever the price steps did (round 23); the
+minute-bar, stock-loan and labels steps each run under their own time limit (round 27).
 Writes a one-line summary, plus one line per store source, to data/cache/prices_intraday/recorder_log.txt.
 """
 
@@ -43,11 +44,16 @@ INTERVALS = ("1m", "60m")
 SOURCE_LIMIT_SECONDS = 60 * 60
 RUN_LIMIT_SECONDS = 3 * 60 * 60
 RATES_LIMIT_SECONDS = 10 * 60  # the Futu trade SDK has no deadline of its own
+# Round 27, from recorder_log.txt (2026-10-28 to 2026-12-09): the minute bars took 1-5 min on
+# most nights, 21 min once and 49 min once; the labels step took 16 s to 3.6 min.
+MINUTE_LIMIT_SECONDS = 60 * 60
+LABELS_LIMIT_SECONDS = 15 * 60
 # The price steps stop this long before RUN_LIMIT_SECONDS, so the labels and proven steps
 # (seconds to a few minutes in the log, 2026-12) always run before the watchdog (round 23).
 TAIL_RESERVE_SECONDS = 30 * 60
 BUDGET_USED_UP = "skipped: the run's time budget is used up"
 STOPPED_AT_LIMIT = "stopped at the time limit"
+STOPPED_CUT_OFFS = f"stopped: {prices_cli.CUT_OFFS_IN_A_ROW} fetches in a row were cut off"
 # The walk stops itself at its limit; the thread is abandoned only if it is still busy this
 # long after (one fetch is cut off by prices_cli.FETCH_LIMIT_SECONDS).
 BACKSTOP_SECONDS = 5 * 60
@@ -124,7 +130,9 @@ def _refresh_with_limit(source: str, limit_seconds: float) -> str:
             r = prices_cli.refresh(source, list(STORE_INTERVALS), deadline=deadline)
             line = (f"store {source}: done={r.done} failed={r.failed} cut_off={r.cut_off} "
                     f"bars_added={r.added}")
-            if r.left:
+            if r.stopped:
+                line += f" {STOPPED_CUT_OFFS}; {r.left} fetches left for the next night"
+            elif r.left:
                 line += f" {STOPPED_AT_LIMIT}; {r.left} fetches left for the next night"
             result["line"] = line
         except Exception as exc:
@@ -175,9 +183,10 @@ def refresh_store(deadline: float | None = None) -> list[str]:
 
 
 def _not_refreshed(lines: list[str]) -> list[str]:
-    """The sources whose store line is not a finished refresh (error, stopped or skipped)."""
+    """The sources not refreshed tonight: an error, stopped, skipped, or nothing done (round 27:
+    a source where every fetch failed added nothing, so the labels use its old prices)."""
     return [source for source, line in zip(SOURCES, lines)
-            if " done=" not in line or STOPPED_AT_LIMIT in line]
+            if " done=" not in line or " done=0 " in line or " stopped" in line]
 
 
 def record_live(stale_sources: list[str] | tuple[str, ...] = ()) -> None:
@@ -245,6 +254,23 @@ def record_borrow_rates(run_date: date) -> None:
     write_log(line)
 
 
+def _run_with_limit(name: str, step, limit_seconds: float) -> bool:
+    """Run ``step()`` in a daemon thread for at most ``limit_seconds``; False if it was cut off.
+
+    A cut-off step logs "<name>: stopped at the time limit" and is left running in its daemon
+    thread, which dies with the process; the run goes on (round 27). The step logs its own
+    lines and errors."""
+    thread = threading.Thread(target=step, name=name, daemon=True)
+    thread.start()
+    thread.join(limit_seconds)
+    if not thread.is_alive():
+        return True
+    line = f"{name}: {STOPPED_AT_LIMIT} ({limit_seconds:.0f} s)"
+    print(line)
+    write_log(line)
+    return False
+
+
 def _start_watchdog(limit_seconds: float) -> threading.Timer:
     """End the whole process after ``limit_seconds`` with an error line, whatever it is doing."""
 
@@ -265,20 +291,29 @@ def main() -> int:
     price_deadline = _clock() + RUN_LIMIT_SECONDS - TAIL_RESERVE_SECONDS
     _start_watchdog(RUN_LIMIT_SECONDS)
     symbols = news_targets(_holdings())
-    added, failed = record(symbols)
-    summary = (
-        f"symbols_ok={len(added)} symbols_failed={len(failed)} "
-        f"rows_added={sum(added.values())}"
-    )
-    if failed:
-        summary += f" failed={','.join(failed)}"
-    print(summary)
-    write_log(summary)
+    added: dict[str, int] = {}
+
+    def minute_bars() -> None:
+        try:
+            got, failed = record(symbols)
+        except Exception as exc:
+            line = f"minute bars: ERROR {type(exc).__name__}: {exc}"
+        else:
+            added.update(got)
+            line = (f"symbols_ok={len(got)} symbols_failed={len(failed)} "
+                    f"rows_added={sum(got.values())}")
+            if failed:
+                line += f" failed={','.join(failed)}"
+        print(line)
+        write_log(line)
+
+    _run_with_limit("minute bars", minute_bars, MINUTE_LIMIT_SECONDS)
     # Short steps never wait behind the price steps (round 23): the rate read needs no prices,
     # and labels and proven run after the price budget, whatever the price steps did.
     record_borrow_rates(run_date)
     store_lines = refresh_store(price_deadline)
-    record_live(_not_refreshed(store_lines))
+    stale = _not_refreshed(store_lines)
+    _run_with_limit("live record", lambda: record_live(stale), LABELS_LIMIT_SECONDS)
     record_proven()
     return 1 if symbols and not added else 0
 

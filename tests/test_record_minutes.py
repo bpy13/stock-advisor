@@ -353,3 +353,83 @@ def test_a_step_stopped_at_its_limit_logs_its_counts_and_counts_as_not_refreshed
     assert " wall=" in yahoo and " cpu=" in yahoo  # CPU seconds tell throttling from a slow server
     assert rm._not_refreshed(lines) == ["yahoo"]
     assert "cut_off=2" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+
+
+# Round 27 Task 1.1: the minute-bar and labels steps have their own limits; a source stopped
+# after repeated cut-offs, or with nothing done, counts as not refreshed.
+
+
+def test_a_minute_bar_step_that_never_returns_is_cut_off_and_every_later_step_runs(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    clock, events = _FakeClock(), []
+    never = threading.Event()
+
+    def quick(source, limit_seconds):
+        events.append(("store", source))
+        return f"store {source}: done=1 failed=0 bars_added=2"
+
+    _fake_night(monkeypatch, rm, clock, quick, events)
+    monkeypatch.setattr(rm, "record", lambda symbols: never.wait())
+    monkeypatch.setattr(rm, "MINUTE_LIMIT_SECONDS", 0.3)
+    began = time.monotonic()
+    rm.main()
+    assert time.monotonic() - began < 3
+    assert [e[0] for e in events] == ["rates", "store", "store", "store", "live", "proven"]
+    log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+    assert "minute bars: stopped at the time limit" in log
+    never.set()
+
+
+def test_a_labels_step_that_never_returns_is_cut_off_and_the_proven_step_runs(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    clock, events = _FakeClock(), []
+    never = threading.Event()
+
+    def quick(source, limit_seconds):
+        return f"store {source}: done=1 failed=0 bars_added=2"
+
+    _fake_night(monkeypatch, rm, clock, quick, events, minute_seconds=60)
+    monkeypatch.setattr(rm, "record_live", lambda stale_sources=(): never.wait())
+    monkeypatch.setattr(rm, "LABELS_LIMIT_SECONDS", 0.3)
+    began = time.monotonic()
+    assert rm.main() == 0
+    assert time.monotonic() - began < 3
+    assert [e[0] for e in events] == ["record", "rates", "proven"]
+    log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+    assert "live record: stopped at the time limit" in log
+    never.set()
+
+
+def test_a_source_stopped_after_5_cut_offs_logs_its_counts_and_the_next_source_runs(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    first, *rest = list(rm.SOURCES)
+    calls = []
+
+    def fake_refresh(source, intervals, limit=None, deadline=None):
+        calls.append(source)
+        if source == first:
+            return rm.prices_cli.RefreshResult(40, 1, 5, 120, 380, True)
+        return rm.prices_cli.RefreshResult(1, 0, 0, 2, 0)
+
+    monkeypatch.setattr(rm.prices_cli, "refresh", fake_refresh)
+    lines = rm.refresh_store()
+    assert calls == list(rm.SOURCES)
+    line = lines[0]
+    assert "done=40 failed=1 cut_off=5 bars_added=120" in line
+    assert "stopped: 5 fetches in a row were cut off; 380 fetches left for the next night" in line
+    assert rm._not_refreshed(lines) == [first]
+
+
+def test_a_source_with_nothing_done_is_named_in_the_labels_line(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    clock, events = _FakeClock(), []
+    last = list(rm.SOURCES)[-1]
+
+    def step(source, limit_seconds):
+        if source == last:  # every fetch failed: the night's normal Futu line before round 23
+            return f"store {source}: done=0 failed=178 cut_off=0 bars_added=0 wall=450s cpu=3s"
+        return f"store {source}: done=10 failed=0 cut_off=0 bars_added=20 wall=60s cpu=9s"
+
+    _fake_night(monkeypatch, rm, clock, step, events, minute_seconds=60)
+    assert rm.main() == 0
+    assert events[-2][0] == "live" and events[-2][2] == (last,)
