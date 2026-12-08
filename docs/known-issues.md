@@ -333,7 +333,8 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
   older than 30 days, or no rate) a stock gets the assumed 3% a year. Today's rate is applied to
   the whole history, which understates cost in squeezes (research note 2026-12-08).
 - Since round 17 Task 1.5 the reader is on by default (`FUTU_BORROW_RATES=0` switches it off)
-  and the 22:00 recorder calls it after its own work, in a thread with a 10-minute limit. Its
+  and the 22:00 recorder calls it right after the minute bars (since round 23), in a
+  thread with a 10-minute limit. Its
   line in `recorder_log.txt` starts `stock-loan rates:`. OpenD closed gives "OpenD is not
   answering; no rate read today"; a refusal gives "OpenD refused the rate read (HK: ...)". Since
   round 18 a refusal ends that market's read only; the other market is still read and stored.
@@ -391,3 +392,17 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **The stamp's meaning is unknown.** It may be when clients, a wire or Yahoo's provider got the note; rows at exactly 00:00, 04:00 or 05:00 are stored with `has_time` false (a date only, mostly 2014 to 2016).
 - **No revision date.** Past rows may have been edited or dropped before the first load; `scripts/load_analyst_ratings.py` keeps the first copy with `first_read` and marks rows the source drops with `gone_on`, so only changes from 2026-12-08 on show. The first load (101 stocks, 49,717 rows) took 880 s inline on a busy PC: run later loads as a queue job.
 - **Terms as Yahoo prices.** Scripted reading breaks Yahoo's terms item 9 as the price reads already do; the field may vanish without notice (probe: `docs/research/2026-12-08-analyst-ratings-probe.md`).
+
+## Nightly run order and time budget (round 23 Task 1.2, 2026-12-09)
+- **Order:** minute bars, stock-loan rates, the three price steps, labels (live record), proven
+  recommendations. Before round 23 three slow price steps (60 minutes each) used the whole
+  3-hour run limit, so the rate read, labels and proven step never ran (nights of 7-8 Dec).
+- **One budget for the price steps.** They must end `TAIL_RESERVE_SECONDS` (30 minutes) before
+  the run's 3-hour limit, counted from the run's start. Each gets at most 60 minutes or what is
+  left; once nothing is left the rest log `store <source>: skipped: the run's time budget is
+  used up`. Labels and proven then run whatever the price steps did.
+- **Stale labels are named.** When a price source did not finish tonight (error, timeout,
+  skipped), the labels line ends `(from prices not refreshed tonight: yahoo, alpaca)`.
+- **Not covered:** the minute-bar step has no limit of its own. If it ran near 2 h 30 min, every
+  price step would be skipped; only the watchdog bounds it.
+- `tests/test_record_minutes.py` takes about 3 minutes (real thread limits and imports).

@@ -85,19 +85,19 @@ def test_each_source_is_closed_after_its_refresh(monkeypatch, tmp_path):
     assert closed == ["futu"]
 
 
-def test_the_nightly_run_reads_stock_loan_rates_after_its_own_work(monkeypatch, tmp_path):
+def test_the_nightly_run_reads_stock_loan_rates_right_after_the_minute_bars(monkeypatch, tmp_path):
     rm = _load_with_log(monkeypatch, tmp_path)
     order = []
     monkeypatch.setattr(rm, "_start_watchdog", lambda limit: None)
     monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL"])
     monkeypatch.setattr(rm, "_holdings", lambda: [])
     monkeypatch.setattr(rm, "record", lambda symbols: (order.append("record"), ({"AAPL": 1}, []))[1])
-    monkeypatch.setattr(rm, "refresh_store", lambda: order.append("store"))
-    monkeypatch.setattr(rm, "record_live", lambda: order.append("live"))
+    monkeypatch.setattr(rm, "refresh_store", lambda deadline=None: order.append("store") or [])
+    monkeypatch.setattr(rm, "record_live", lambda stale=(): order.append("live"))
     monkeypatch.setattr(rm.borrow_rates, "read_today", lambda **kw: order.append("rates") or "read 0 rates")
     monkeypatch.setattr(rm, "record_proven", lambda: order.append("proven"))
     assert rm.main() == 0
-    assert order == ["record", "store", "live", "rates", "proven"]
+    assert order == ["record", "rates", "store", "live", "proven"]
     assert "stock-loan rates: read 0 rates" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
 
 
@@ -107,8 +107,8 @@ def test_a_failing_rate_read_never_fails_the_nightly_run(monkeypatch, tmp_path):
     monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL"])
     monkeypatch.setattr(rm, "_holdings", lambda: [])
     monkeypatch.setattr(rm, "record", lambda symbols: ({"AAPL": 1}, []))
-    monkeypatch.setattr(rm, "refresh_store", lambda: [])
-    monkeypatch.setattr(rm, "record_live", lambda: None)
+    monkeypatch.setattr(rm, "refresh_store", lambda deadline=None: [])
+    monkeypatch.setattr(rm, "record_live", lambda stale=(): None)
 
     def boom(**kw):
         raise RuntimeError("SDK exploded")
@@ -161,8 +161,8 @@ def test_an_error_in_the_proven_step_leaves_the_nightly_run_done(monkeypatch, tm
     monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL"])
     monkeypatch.setattr(rm, "_holdings", lambda: [])
     monkeypatch.setattr(rm, "record", lambda symbols: (order.append("record"), ({"AAPL": 1}, []))[1])
-    monkeypatch.setattr(rm, "refresh_store", lambda: order.append("store"))
-    monkeypatch.setattr(rm, "record_live", lambda: order.append("live"))
+    monkeypatch.setattr(rm, "refresh_store", lambda deadline=None: order.append("store") or [])
+    monkeypatch.setattr(rm, "record_live", lambda stale=(): order.append("live"))
     monkeypatch.setattr(rm, "record_borrow_rates", lambda run_date: order.append("rates"))
 
     def boom():
@@ -170,7 +170,7 @@ def test_an_error_in_the_proven_step_leaves_the_nightly_run_done(monkeypatch, tm
 
     monkeypatch.setattr(proven_recommendations, "nightly_lines", boom)
     assert rm.main() == 0
-    assert order == ["record", "store", "live", "rates"]
+    assert order == ["record", "rates", "store", "live"]
     log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
     assert "proven recommendations: ERROR RuntimeError: table unreadable" in log
 
@@ -198,8 +198,8 @@ def test_a_rate_read_after_midnight_is_dated_the_day_the_2200_run_began(monkeypa
     monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL"])
     monkeypatch.setattr(rm, "_holdings", lambda: [])
     monkeypatch.setattr(rm, "record", lambda symbols: ({"AAPL": 1}, []))
-    monkeypatch.setattr(rm, "refresh_store", lambda: [])
-    monkeypatch.setattr(rm, "record_live", lambda: None)
+    monkeypatch.setattr(rm, "refresh_store", lambda deadline=None: [])
+    monkeypatch.setattr(rm, "record_live", lambda stale=(): None)
     monkeypatch.setattr(rm, "_now", lambda: datetime(2026, 12, 8, 22, 0))  # the run begins
     monkeypatch.setattr(br, "_now", lambda: datetime(2026, 12, 8, 16, 15, tzinfo=timezone.utc))  # the rate read begins: 00:15 in Hong Kong
     monkeypatch.setattr(br, "enabled", lambda: True)
@@ -210,3 +210,121 @@ def test_a_rate_read_after_midnight_is_dated_the_day_the_2200_run_began(monkeypa
     row = br.read_store().iloc[0]  # the test's own store (conftest)
     assert row["read_on"] == date(2026, 12, 8) and str(row["read_at"]) == "2026-12-08 16:15:00+00:00"
     assert "stock-loan rates: read 1 rates for 1 stocks" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+
+
+# Round 23 Task 1.2: the short steps run first or after the price steps, and cannot be starved.
+
+
+class _FakeClock:
+    """A monotonic clock that only moves when a fake step says so."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+def _fake_night(monkeypatch, rm, clock, price_step, events, minute_seconds=60 * 60):
+    """Wire main() to fake steps that advance the fake clock instead of doing work."""
+    monkeypatch.setattr(rm, "_clock", clock)
+    monkeypatch.setattr(rm, "_start_watchdog", lambda limit: None)
+    monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL"])
+    monkeypatch.setattr(rm, "_holdings", lambda: [])
+
+    def record(symbols):
+        clock.now += minute_seconds
+        events.append(("record", clock.now))
+        return {"AAPL": 1}, []
+
+    def rates(run_date):
+        clock.now += rm.RATES_LIMIT_SECONDS
+        events.append(("rates", clock.now))
+
+    def live(stale_sources=()):
+        clock.now += 10 * 60
+        events.append(("live", clock.now, tuple(stale_sources)))
+
+    def proven():
+        clock.now += 10 * 60
+        events.append(("proven", clock.now))
+
+    monkeypatch.setattr(rm, "record", record)
+    monkeypatch.setattr(rm, "record_borrow_rates", rates)
+    monkeypatch.setattr(rm, "record_live", live)
+    monkeypatch.setattr(rm, "record_proven", proven)
+    monkeypatch.setattr(rm, "_refresh_with_limit", price_step)
+
+
+def test_price_steps_that_use_their_full_limit_still_leave_the_short_steps_inside_the_run_limit(
+    monkeypatch, tmp_path
+):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    clock, events = _FakeClock(), []
+
+    def full_limit(source, limit_seconds):
+        clock.now += limit_seconds
+        events.append(("store", source, limit_seconds))
+        return f"store {source}: ERROR timeout after {limit_seconds:.0f} s"
+
+    _fake_night(monkeypatch, rm, clock, full_limit, events)
+    assert rm.main() == 0
+    names = [e[0] for e in events]
+    assert names[:2] == ["record", "rates"]  # the stock-loan read comes before any price step
+    assert names[-2:] == ["live", "proven"]
+    assert events[-1][1] <= rm.RUN_LIMIT_SECONDS  # the proven step ends before the watchdog
+    log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+    # 1 h minute bars + 10 min rates leave 1 h 20 min of price budget: one full step, one cut
+    # short, one skipped.
+    assert [e[1] for e in events if e[0] == "store"] == list(rm.SOURCES)[:2]
+    skipped = list(rm.SOURCES)[2]
+    assert f"store {skipped}: skipped: the run's time budget is used up" in log
+    assert events[-2][2] == tuple(rm.SOURCES)  # the labels step is told no source refreshed
+
+
+def test_the_stock_loan_read_happens_before_any_price_step(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    clock, events = _FakeClock(), []
+
+    def quick(source, limit_seconds):
+        events.append(("store", source))
+        return f"store {source}: done=1 failed=0 bars_added=2"
+
+    _fake_night(monkeypatch, rm, clock, quick, events, minute_seconds=60)
+    assert rm.main() == 0
+    assert [e[0] for e in events] == ["record", "rates", "store", "store", "store", "live", "proven"]
+    assert events[5][2] == ()  # every source refreshed tonight
+
+
+def test_a_price_step_that_raises_does_not_stop_the_next_or_the_labels(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    clock, events = _FakeClock(), []
+    first = list(rm.SOURCES)[0]
+
+    def step(source, limit_seconds):
+        events.append(("store", source))
+        if source == first:
+            raise RuntimeError("thread could not start")
+        return f"store {source}: done=1 failed=0 bars_added=2"
+
+    _fake_night(monkeypatch, rm, clock, step, events, minute_seconds=60)
+    assert rm.main() == 0
+    assert [e[1] for e in events if e[0] == "store"] == list(rm.SOURCES)
+    assert events[-2][0] == "live" and events[-2][2] == (first,)
+    log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+    assert f"store {first}: ERROR RuntimeError: thread could not start" in log
+
+
+def test_the_labels_line_names_the_sources_not_refreshed_tonight(monkeypatch, tmp_path):
+    from stock_advisor import live_record
+
+    rm = _load_with_log(monkeypatch, tmp_path)
+    monkeypatch.setattr(live_record, "record", lambda: 3)
+    monkeypatch.setattr(live_record, "fill_line", lambda: "recommendations: nothing to fill")
+    rm.record_live(["yahoo", "alpaca"])
+    rm.record_live([])
+    lines = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8").splitlines()
+    assert lines[0].endswith(
+        "live record: 3 rows (from prices not refreshed tonight: yahoo, alpaca)"
+    )
+    assert lines[2].endswith("live record: 3 rows")
