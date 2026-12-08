@@ -5,13 +5,6 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 
 ## Open
 
-**May the news watcher be restarted so it uses the new Telegram code?** (requests Task R9, 2026-12-04)
-- What it is: the alerts and the 11:00 digest now send through the shared `tg-bot` package (pushed; 686 tests and lint pass). The running watcher still holds the old code. A worker's command to stop and restart it was refused, as CLAUDE.md says.
-- Example: you run `powershell -File scripts\restart_watcher.ps1`. It stops the task, starts it and waits up to 6 minutes for a "cycle:" line. The next real alert or digest then goes out through `tg-bot`, and the waiting old outbox file moves into the new folder.
-- Why it matters: until the restart, the running watcher keeps sending the old way, so Task R9 is not live. Task R10 waits on R9.
-- Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
-- Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
-
 **Will you start Futu OpenD again, or should Hong Kong hourly bars wait?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
 - What it is: Futu OpenD is the program on your PC that serves Hong Kong prices to the tool. The nightly refresh has failed for every Hong Kong symbol since at least 3 Dec (`store futu: done=0 failed=178` on 3, 4 and 5 Dec), and the newest Futu bar in the store is from 19 Nov. Yahoo still serves daily bars, so only the hourly Hong Kong history is stale.
@@ -39,6 +32,14 @@ Brian's answers are copied here word for word, then into `docs/decisions.md`.
 - Card sent 2026-12-07 (orchestrator chat, as information: the lead's pick (a) is in use; orchestrator's verdict (a), it fits Brian's earlier "strict is fine").
 
 ## Answered
+
+**May the news watcher be restarted so it uses the new Telegram code?** (requests Task R9, 2026-12-04)
+- What it is: the alerts and the 11:00 digest now send through the shared `tg-bot` package (pushed; 686 tests and lint pass). The running watcher still holds the old code. A worker's command to stop and restart it was refused, as CLAUDE.md says.
+- Example: you run `powershell -File scripts\restart_watcher.ps1`. It stops the task, starts it and waits up to 6 minutes for a "cycle:" line. The next real alert or digest then goes out through `tg-bot`, and the waiting old outbox file moves into the new folder.
+- Why it matters: until the restart, the running watcher keeps sending the old way, so Task R9 is not live. Task R10 waits on R9.
+- Options: **Default:** (a) you run the restart command above, then answer "done". Or (b) you tell the orchestrator to allow workers to run `restart_watcher.ps1`.
+- Checked: tests, lint, push. Inferred: the restart works as before, since the script is unchanged.
+- Closed 2026-12-08 (orchestrator): the watcher was restarted on 2026-12-08 on Brian's word; since then the orchestrator restarts services itself after a tested fix and tells him.
 
 **Should the live record start now, before any signal is proven?** (requests Task R14, 2026-12-05)
 - Card sent 2026-12-05, in the orchestrator chat.
