@@ -188,6 +188,45 @@ def test_watch_prints_only_new_severe_events_and_calls_the_hook(tmp_path, war_ce
     assert sleeps and all(s >= 1 for s in sleeps)
 
 
+def test_isolated_watch_analyzes_new_severe_events_in_the_child_only(tmp_path, war_centroids,
+                                                                     monkeypatch):
+    """Task R29: with `isolate`, the watcher never builds the model in its own process."""
+    db = tmp_path / "news.db"
+    seed_store(db, with_history=False)
+    source = FakeSource("fake")
+    sources = A.WatchSources(fast=[source], slow=[FakeSource("slow")])
+    handed, in_child = [], [False]
+    real_refresh = A.NewsAnalyzer.refresh
+
+    def fake_child(self, events):  # stands in for the child process
+        handed.append([e.id for e in events])
+        in_child[0] = True
+        try:
+            return self.analyze_events(events)
+        finally:
+            in_child[0] = False
+
+    def checked_refresh(self):
+        assert in_child[0], "the watcher built the model in its own process"
+        real_refresh(self)
+
+    def sleeper(seconds):
+        source.items = [fresh_item(1)]
+        with NewsStore(db) as store:
+            label_severe(store, source.items[0].id)
+
+    monkeypatch.setattr(A.NewsAnalyzer, "analyze_in_child", fake_child)
+    monkeypatch.setattr(A.NewsAnalyzer, "refresh", checked_refresh)
+    hooked = []
+    code, text = run_cli(db, ["--watch"], None, sources=sources, finbert=FakeFinBert(),
+                         embedder=FakeEmbedder(), sleep=sleeper, max_cycles=2,
+                         background_slow=False, isolate=True,
+                         on_new_events=lambda analyses: hooked.append(list(analyses)))
+    assert code == 0
+    assert len(handed) == 1 and len(handed[0]) == 1
+    assert len(hooked) == 1 and hooked[0][0].event_id == handed[0][0]
+
+
 def test_watch_cycle_with_a_research_inbox_item_sends_no_telegram(tmp_path, war_centroids):
     # Brian's shares are not market news: never scored, never an event, never an alert.
     from stock_advisor.news import notify

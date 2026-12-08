@@ -406,6 +406,24 @@ class NewsAnalyzer:
             out.append(self._analyze(event, record))
         return out
 
+    def analyze_in_child(self, events: Sequence[Event]) -> List[EventAnalysis]:
+        """`analyze_events` in a fresh process that exits afterwards (the news watcher, Task R29).
+
+        The model takes about 2.5 GB (1.8M-event library, reactions, daily prices). Dropping it
+        in this process frees every Python object, yet Windows keeps about 1.3 GB committed
+        (measured 2026-12-09), so a long-running watcher stayed at 4-5 GB after its first severe
+        event. A child process gives all of it back when it ends. It uses the default reaction,
+        fitted and price files, so tests that inject their own call `analyze_events`.
+        """
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+
+        if not events:
+            return []
+        with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+            return pool.submit(_analyze_events_child, str(self.store.path), self.targets,
+                               list(events)).result()
+
     def _analyze(self, event: Event, record) -> EventAnalysis:
         from stock_advisor.news.events import source_key
 
@@ -473,6 +491,18 @@ class NewsAnalyzer:
             warnings.append(f"{target} window failed ({type(exc).__name__})")
             logger.warning("window failed for %s: %s", target, exc)
         return outlook
+
+
+def _analyze_events_child(store_path: str, targets: List[str],
+                          events: List[Event]) -> List[EventAnalysis]:
+    """The child side of `NewsAnalyzer.analyze_in_child` (top level, so spawn can pickle it)."""
+    from stock_advisor.news.reactions import default_price_loader
+
+    store = open_store(store_path)
+    try:
+        return NewsAnalyzer(store, targets, price_loader=default_price_loader).analyze_events(events)
+    finally:
+        store.close()
 
 
 def _headlines(items: Sequence[NewsItem], lead_title: str) -> List[Headline]:

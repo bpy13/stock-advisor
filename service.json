@@ -8,7 +8,8 @@
       "startedPattern": "cycle:",
       "errorPattern": "Traceback",
       "match": "news_cli --watch",
-      "startTimeoutSeconds": 400
+      "startTimeoutSeconds": 400,
+      "restartAboveGB": 4
     },
     {
       "name": "dashboard",
