@@ -61,8 +61,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Public repo guard since 8 Dec:** new lines and commit messages say "the owner", never
   his first name, and carry no absolute path under the Windows user folder. Stage,
   commit and push as three commands (a chained command passes the guard unchecked).
-- **Round 25 is live (9 Dec 01:25)**, `docs/plans/2026-12-09-round-25.md`: the owner's first
-  name and personal paths out of every current file (his word, 9 Dec); no history rewrite.
+- **Round 25 closed 9 Dec:** first name and user-folder paths are out of reusable files
+  (not `docs/`); `tests/test_no_personal_details.py` guards it. Review calls: open-items.
 
 ## Owed by me
 - Weekly report: 16 rounds, 263 tests, 0 passed, all eight families tested; at HK$50,000

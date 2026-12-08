@@ -184,7 +184,7 @@ only (no cash, dividends reinvested). Limits: [docs/known-issues.md](docs/known-
 
 ### Testing shared stock ideas
 
-Every post Brian shares to the research inbox with the `stock` tag is turned into a test plan
+Every post the owner shares to the research inbox with the `stock` tag is turned into a test plan
 and tested (`stock_advisor/ideas.py`):
 
 ```powershell
@@ -383,7 +383,7 @@ a limit, and their wrapper scripts restart them. Set the limit in GB with
   moves the price-based recommendation one step up (never toward SELL) (default awaiting your confirmation, see
   `docs/decisions.md`).
 - **Action**: predicted 1-day move at or above +1.5% says add; otherwise hold. A predicted drop
-  never gives sell advice and shows no exit window (Brian, 2026-12-05). The threshold is `NEWS_ACTION_THRESHOLD_PCT` in `stock_advisor/config.py`.
+  never gives sell advice and shows no exit window (the owner, 2026-12-05). The threshold is `NEWS_ACTION_THRESHOLD_PCT` in `stock_advisor/config.py`.
 - **Window**: "exit within 1-3 days" comes from when similar past events' price paths peaked.
   "no reversal within 10 days" means the move had not reversed in the history.
 - **`n/a`**: too little history to predict. Run the backfill and the backtest first.
