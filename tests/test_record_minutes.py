@@ -82,3 +82,47 @@ def test_each_source_is_closed_after_its_refresh(monkeypatch, tmp_path):
     monkeypatch.setattr(rm.SOURCES["futu"], "close", lambda: closed.append("futu"))
     rm.refresh_store()
     assert closed == ["futu"]
+
+
+def test_the_nightly_run_reads_stock_loan_rates_after_its_own_work(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    order = []
+    monkeypatch.setattr(rm, "_start_watchdog", lambda limit: None)
+    monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL"])
+    monkeypatch.setattr(rm, "_holdings", lambda: [])
+    monkeypatch.setattr(rm, "record", lambda symbols: (order.append("record"), ({"AAPL": 1}, []))[1])
+    monkeypatch.setattr(rm, "refresh_store", lambda: order.append("store"))
+    monkeypatch.setattr(rm, "record_live", lambda: order.append("live"))
+    monkeypatch.setattr(rm.borrow_rates, "read_today", lambda: order.append("rates") or "read 0 rates")
+    assert rm.main() == 0
+    assert order == ["record", "store", "live", "rates"]
+    assert "stock-loan rates: read 0 rates" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+
+
+def test_a_failing_rate_read_never_fails_the_nightly_run(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    monkeypatch.setattr(rm, "_start_watchdog", lambda limit: None)
+    monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL"])
+    monkeypatch.setattr(rm, "_holdings", lambda: [])
+    monkeypatch.setattr(rm, "record", lambda symbols: ({"AAPL": 1}, []))
+    monkeypatch.setattr(rm, "refresh_store", lambda: [])
+    monkeypatch.setattr(rm, "record_live", lambda: None)
+
+    def boom():
+        raise RuntimeError("SDK exploded")
+
+    monkeypatch.setattr(rm.borrow_rates, "read_today", boom)
+    assert rm.main() == 0
+    assert "stock-loan rates: ERROR RuntimeError: SDK exploded" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+
+
+def test_a_rate_read_that_hangs_ends_with_an_error_line_inside_its_limit(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    never = threading.Event()
+    monkeypatch.setattr(rm.borrow_rates, "read_today", lambda: never.wait() and "")
+    monkeypatch.setattr(rm, "RATES_LIMIT_SECONDS", 0.3)
+    began = time.monotonic()
+    rm.record_borrow_rates()
+    assert time.monotonic() - began < 2
+    assert "stock-loan rates: ERROR timeout" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+    never.set()

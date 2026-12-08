@@ -2,7 +2,8 @@
 
 Yahoo keeps 1m bars for only about 30 days, so a daily run builds our own history.
 Run: python scripts/record_minutes.py
-Then it refreshes the price store from every source (daily, then hourly).
+Then it refreshes the price store from every source (daily, then hourly), stores today's
+labels and reads today's stock-loan rates from Futu OpenD (read-only; never fails the run).
 Writes a one-line summary, plus one line per store source, to data/cache/prices_intraday/recorder_log.txt.
 """
 
@@ -21,6 +22,7 @@ if str(_REPO_ROOT) not in sys.path:
 import pandas as pd  # noqa: E402
 
 from stock_advisor import market_data, prices_cli  # noqa: E402
+from stock_advisor.bench import borrow_rates  # noqa: E402
 from stock_advisor.config import news_targets  # noqa: E402
 from stock_advisor.price_sources import SOURCES  # noqa: E402
 from stock_advisor.price_store import INTERVALS as STORE_INTERVALS  # noqa: E402
@@ -31,6 +33,7 @@ INTERVALS = ("1m", "60m")
 # task's own limit (register_recorder_task.ps1) is 4 hours, above RUN_LIMIT_SECONDS.
 SOURCE_LIMIT_SECONDS = 60 * 60
 RUN_LIMIT_SECONDS = 3 * 60 * 60
+RATES_LIMIT_SECONDS = 10 * 60  # the Futu trade SDK has no deadline of its own
 
 
 def _cached_rows(symbol: str, interval: str) -> int:
@@ -144,6 +147,26 @@ def record_live() -> None:
     write_log(line)
 
 
+def record_borrow_rates() -> None:
+    """Read today's stock-loan rates (round 17 Task 1.5) in a daemon thread with its own limit.
+
+    Any failure or a hang gives one ERROR line in the log; it never fails the nightly run."""
+    result: dict[str, str] = {}
+
+    def work() -> None:
+        try:
+            result["line"] = f"stock-loan rates: {borrow_rates.read_today()}"
+        except Exception as exc:
+            result["line"] = f"stock-loan rates: ERROR {type(exc).__name__}: {exc}"
+
+    thread = threading.Thread(target=work, name="borrow-rates", daemon=True)
+    thread.start()
+    thread.join(RATES_LIMIT_SECONDS)
+    line = result.get("line", f"stock-loan rates: ERROR timeout after {RATES_LIMIT_SECONDS:.0f} s")
+    print(line)
+    write_log(line)
+
+
 def _start_watchdog(limit_seconds: float) -> threading.Timer:
     """End the whole process after ``limit_seconds`` with an error line, whatever it is doing."""
 
@@ -173,6 +196,7 @@ def main() -> int:
     write_log(summary)
     refresh_store()
     record_live()
+    record_borrow_rates()
     return 1 if symbols and not added else 0
 
 

@@ -1,25 +1,29 @@
 """Per-stock stock-loan rates for the long-short gate (round 17 Task 1.2).
 
-The store, `data/cache/borrow_rates/rates.parquet`, holds one row per symbol: the yearly rate
-as a fraction (0.0089 = 0.89%), whether the broker lets the account sell it short, the date
-read and the source. The only source is Futu's `get_margin_ratio` (research note
-`docs/research/2026-12-08-stock-loan-rate.md`): today's rate for Brian's real securities
-account, on the trading side of OpenD. The reader is off unless `FUTU_BORROW_RATES=1` is in
-`.env`; it calls `get_margin_ratio` and `close` only, never an unlock or an order.
+The store, `data/cache/borrow_rates/rates.parquet`, holds one row per symbol and day (Futu
+keeps no history, so each day's read is kept; round 17 Task 1.5): the yearly rate as a fraction
+(0.0089 = 0.89%), whether the broker lets the account sell it short, the date read and the
+source. Nothing else from the answer, and no account field, is stored. The only source is
+Futu's `get_margin_ratio` (research note `docs/research/2026-12-08-stock-loan-rate.md`): today's
+rate for Brian's real securities account, on the trading side of OpenD (Brian, 2026-12-08:
+read-only). The reader is on unless `FUTU_BORROW_RATES=0` is in `.env`; it opens a trade
+connection and calls `get_margin_ratio` and `close` only, never an unlock, an order or any
+other trading call (a test checks the module's names). The 22:00 recorder calls `read_today`.
 
-A rate read today is today's rate: the gate applies it to the whole history and says so. A
-stock with no row, no rate (`'N/A'`) or a row older than `MAX_AGE_DAYS` gets the assumption
-`fees.MOOMOO_STOCK_LOAN_RATE`.
+A rate read today is today's rate: the gate applies each stock's newest row to the whole
+history and says so. A stock with no row, no rate (`'N/A'`) or a newest row older than
+`MAX_AGE_DAYS` gets the assumption `fees.MOOMOO_STOCK_LOAN_RATE`.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -36,10 +40,7 @@ SETTING = "FUTU_BORROW_RATES"
 MAX_AGE_DAYS = 30
 CODES_PER_REQUEST = 100  # Futu: at most 100 stocks per request, 10 requests per 30 seconds
 REQUEST_PAUSE = 3.1  # seconds between requests, so 10 never fall within 30 seconds
-
-
-class ReaderOff(RuntimeError):
-    """The Futu reader is switched off (the default)."""
+NOT_ANSWERING = "OpenD is not answering; no rate read today"
 
 
 # --- The store ---------------------------------------------------------------------------------
@@ -54,11 +55,14 @@ def read_store(path: Optional[Path] = None) -> pd.DataFrame:
 
 
 def write_store(rows: pd.DataFrame, path: Optional[Path] = None) -> pd.DataFrame:
-    """Replace the rows of the symbols in `rows`; keep the others. Returns the whole store."""
+    """Append `rows`; a row for a symbol and day already stored replaces it (a second read on
+    the same day). Every other day's rows stay. Returns the whole store."""
     path = Path(path or STORE_PATH)
     old = read_store(path)
-    merged = pd.concat([old[~old["symbol"].isin(rows["symbol"])], rows[COLUMNS]], ignore_index=True)
-    merged = merged.sort_values("symbol").reset_index(drop=True)
+    new_keys = set(zip(rows["symbol"], rows["read_on"]))
+    kept = old[[key not in new_keys for key in zip(old["symbol"], old["read_on"])]]
+    merged = pd.concat([kept, rows[COLUMNS]], ignore_index=True)
+    merged = merged.sort_values(["symbol", "read_on"]).reset_index(drop=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     merged.assign(read_on=pd.to_datetime(merged["read_on"])).to_parquet(path, index=False)
     return merged
@@ -74,8 +78,10 @@ class Rates:
 
 def rates_for(symbols: np.ndarray, store: pd.DataFrame, today: date,
               max_age_days: int = MAX_AGE_DAYS) -> Rates:
-    """Each symbol's yearly rate and short permit; a missing or stale row is the assumption."""
-    fresh = store[store["read_on"].map(lambda d: (today - d).days <= max_age_days)] if len(store) else store
+    """Each symbol's yearly rate and short permit from its newest row; a missing or stale
+    newest row is the assumption."""
+    newest = store.sort_values("read_on").drop_duplicates("symbol", keep="last") if len(store) else store
+    fresh = newest[newest["read_on"].map(lambda d: (today - d).days <= max_age_days)] if len(newest) else newest
     by_symbol = fresh.set_index("symbol")
     rate = np.full(len(symbols), fees.MOOMOO_STOCK_LOAN_RATE)
     fetched = np.zeros(len(symbols), bool)
@@ -123,19 +129,28 @@ def from_margin_ratio(frame: pd.DataFrame, code_to_symbol: Dict[str, str], read_
 
 
 def enabled() -> bool:
+    """On by default (Brian, 2026-12-08); `FUTU_BORROW_RATES=0` in `.env` switches it off."""
     from stock_advisor.news.settings import get_setting
 
-    return get_setting(SETTING) == "1"
+    return get_setting(SETTING) != "0"
+
+
+def watchlist_symbols() -> list:
+    from stock_advisor.price_sources.futu import ELIGIBLE_KINDS
+    from stock_advisor.watchlist import load_watchlist
+
+    return [i.symbol for i in load_watchlist() if i.kind in ELIGIBLE_KINDS]
 
 
 def _port_open() -> bool:
+    """A plain socket connect to OpenD's port with a short timeout; no Futu call."""
     from stock_advisor.price_sources.futu import _port_open as port_open
 
     return port_open()
 
 
 def _trade_context(market: str):
-    """A securities trade context for one market. Used for `get_margin_ratio` only."""
+    """A securities trade connection for one market. Used for `get_margin_ratio` only."""
     import futu
 
     from stock_advisor.price_sources.futu import HOST, PORT
@@ -144,35 +159,61 @@ def _trade_context(market: str):
     return futu.OpenSecTradeContext(filter_trdmarket=getattr(futu.TrdMarket, market), host=HOST, port=PORT)
 
 
-def fetch(symbols: Iterable[str], read_on: date, pause: float = REQUEST_PAUSE) -> pd.DataFrame:
-    """Today's rates for `symbols` from OpenD, one context per market, 100 codes a request.
+def _no_numbers(text: str) -> str:
+    """Hide any long digit run (an account number) in a broker message before it is logged."""
+    return re.sub(r"\d{6,}", "<number>", text)
 
-    Raises ReaderOff unless the setting is on; a closed port or a refused request raises."""
-    if not enabled():
-        raise ReaderOff(f"the Futu stock-loan reader is off: set {SETTING}=1 in .env once OpenD is "
-                        "logged in with the moomoo margin account (Brian's decision)")
-    if not _port_open():
-        from stock_advisor.price_sources.futu import FutuNotRunning
 
-        raise FutuNotRunning("Futu OpenD is not running; no rates read")
+def fetch(symbols: Iterable[str], read_on: date, pause: float = REQUEST_PAUSE) -> Tuple[pd.DataFrame, Optional[str]]:
+    """Today's rates for `symbols`, one connection per market, 100 codes a request.
+
+    Returns (rows read, None) or, at the first refused request or SDK error, (rows read before
+    it, the reason): a refusal (not logged in, no margin account) ends the read."""
     by_market: Dict[str, Dict[str, str]] = {}
     for symbol in symbols:
         by_market.setdefault("HK" if symbol.upper().endswith(".HK") else "US", {})[to_futu_code(symbol)] = symbol
-    frames, first = [], True
+    frames, refused, first = [], None, True
     for market, codes in by_market.items():
-        ctx = _trade_context(market)
+        listed = list(codes)
         try:
-            listed = list(codes)
-            for start in range(0, len(listed), CODES_PER_REQUEST):
-                if not first:
-                    time.sleep(pause)
-                first = False
-                ret, data = ctx.get_margin_ratio(listed[start:start + CODES_PER_REQUEST])
-                if ret != 0:
-                    raise RuntimeError(f"Futu get_margin_ratio failed for {market}: {data}")
-                frames.append(from_margin_ratio(data, codes, read_on))
-        finally:
-            ctx.close()
-    log.info("read %d stock-loan rates", sum(len(f) for f in frames))
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=COLUMNS)
+            ctx = _trade_context(market)
+            try:
+                for offset in range(0, len(listed), CODES_PER_REQUEST):
+                    if not first:
+                        time.sleep(pause)
+                    first = False
+                    ret, data = ctx.get_margin_ratio(listed[offset:offset + CODES_PER_REQUEST])
+                    if ret != 0:
+                        refused = f"{market}: {data}"
+                        break
+                    frames.append(from_margin_ratio(data, codes, read_on))
+            finally:
+                ctx.close()
+        except Exception as exc:
+            refused = f"{market}: {type(exc).__name__}: {exc}"
+        if refused:
+            break
+    rows = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=COLUMNS)
+    return rows, refused and _no_numbers(refused)
 
+
+def read_today(symbols: Optional[Iterable[str]] = None, today: Optional[date] = None,
+               path: Optional[Path] = None, pause: float = REQUEST_PAUSE) -> str:
+    """Read today's rates for `symbols` (default: the watchlist) into the store; return one
+    log line. Never raises for an expected failure: off, OpenD not answering, or refused."""
+    if not enabled():
+        line = f"off ({SETTING}=0 in .env); no rate read today"
+        log.info(line)
+        return line
+    if not _port_open():
+        log.info(NOT_ANSWERING)
+        return NOT_ANSWERING
+    symbols = list(watchlist_symbols() if symbols is None else symbols)
+    rows, refused = fetch(symbols, today or date.today(), pause)
+    if len(rows):
+        write_store(rows, path)
+    summary = (f"read {len(rows)} rates for {len(symbols)} stocks ({int(rows['rate'].notna().sum())} "
+               f"with a rate, {int((~rows['shortable'].astype(bool)).sum())} not shortable)")
+    line = f"OpenD refused the rate read ({refused}); {summary}" if refused else summary
+    log.info(line)
+    return line

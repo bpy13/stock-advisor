@@ -331,9 +331,17 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - The long-short gate reads `data/cache/borrow_rates/rates.parquet`; with no fresh row (none, or
   older than 30 days, or no rate) a stock gets the assumed 3% a year. Today's rate is applied to
   the whole history, which understates cost in squeezes (research note 2026-12-08).
-- `scripts/load_borrow_rates.py` does nothing unless `FUTU_BORROW_RATES=1` is in `.env` (Brian's
-  switch). It has never run against OpenD: untested there are the default `security_firm`, the
-  `US.<symbol>` codes (a code Futu does not know may fail the whole request) and whether a cash
-  account answers at all.
-- Tests never read the real store: `tests/conftest.py` points `borrow_rates.STORE_PATH` at a
-  missing file.
+- Since round 17 Task 1.5 the reader is on by default (`FUTU_BORROW_RATES=0` switches it off)
+  and the 22:00 recorder calls it after its own work, in a thread with a 10-minute limit. Its
+  line in `recorder_log.txt` starts `stock-loan rates:`. OpenD closed gives "OpenD is not
+  answering; no rate read today"; a refusal gives "OpenD refused the rate read (...)". The first
+  refusal ends that night's read; rows read before it are kept.
+- The store keeps one row per stock and day; the gate uses each stock's newest row.
+- It has never run against OpenD: untested there are the default `security_firm`, the
+  `US.<symbol>` codes (a code Futu does not know may fail the whole request, which now ends the
+  read for that night) and whether a cash account answers at all.
+- Tests never read the real store or reach OpenD: `tests/conftest.py` points
+  `borrow_rates.STORE_PATH` at a missing file and makes `_port_open` answer False.
+- A test fails if `borrow_rates.py` names any Futu trade call other than `get_margin_ratio` and
+  `close` (any name, even a loop variable such as `start` or `status`, since those are trade
+  context method names too).

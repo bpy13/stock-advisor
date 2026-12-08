@@ -317,7 +317,9 @@ python scripts/load_index_changes.py
 # Daily bars (Alpaca, adjusted) of every S&P 500 member since 2016, guarded -> data/cache/universe/
 python scripts/load_universe.py
 
-# Today's stock-loan rate per watchlist stock (Futu get_margin_ratio) -> data/cache/borrow_rates/; off unless FUTU_BORROW_RATES=1 in .env
+# Today's stock-loan rate per watchlist stock (Futu get_margin_ratio, read-only) -> data/cache/borrow_rates/,
+# one row per stock and day. The 22:00 recorder runs it every night; this is a read by hand.
+# On by default; FUTU_BORROW_RATES=0 in .env switches it off. OpenD closed or refusing: one log line, no error.
 python scripts/load_borrow_rates.py
 ```
 

@@ -36,3 +36,5 @@ def _no_real_borrow_rates(monkeypatch, tmp_path):
     """The long-short gate reads the stock-loan rate store; tests never read the real one
     under data/ (round 17 Task 1.2). A test that needs rates passes its own store."""
     monkeypatch.setattr("stock_advisor.bench.borrow_rates.STORE_PATH", tmp_path / "no-borrow-rates.parquet")
+    # The reader is on by default (Task 1.5): no test may reach a real OpenD on this PC.
+    monkeypatch.setattr("stock_advisor.bench.borrow_rates._port_open", lambda: False)
