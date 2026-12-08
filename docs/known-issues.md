@@ -364,3 +364,12 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - **Futu writes a US share class with a dot.** `borrow_rates.to_futu_code("BRK-B")` gives
   `US.BRK.B` (round 17 review; not yet checked against OpenD). A wrong code can refuse a
   whole 100-code request.
+
+## Fund holdings from SEC 13F data sets (round 20 Task 1.1, 2026-12-08)
+- **Run as a queue job** (`scripts/load_13f_job.ps1`, `-Snapshot -Threads 1`): about 54 zips of 36 to 100 MB, about 40 s to parse each. It writes the main checkout's `data/cache/holdings_13f/`; `status.json` there says where it stopped, and a rerun skips stored data sets. `--map-only` builds only the CUSIP match.
+- **Each zip holds a filing window, not a report quarter.** One quarter's reports sit mostly in the next window; late and amended reports for old quarters turn up years later (the June-August 2026 set holds reports for 2001). Rows are keyed by the report's quarter, so every set must be loaded before a quarter is complete.
+- **The first set (filings of April-June 2013) holds only 141 reports.** The quarter ending 2013-03-31 is thin; a change in holdings is usable from the quarter ending 2013-06-30 against 2013-09-30.
+- **`quarters.parquet` has one row per stock, quarter and date its numbers changed** (`known_on`). Pick the last row on or before a date to know what was public then; never the last row of the quarter, which includes amendments filed months later.
+- **CUSIP to ticker comes from the SEC's fails-to-deliver files** (one file a quarter since 2013). A CUSIP takes its latest symbol. Three older companies that once used a watchlist ticker are dropped (old Dell 24702R101, old SanDisk 80004C101, and 532771102 on LIN). Berkshire class A (084670108) is added to BRK-B: funds count once across both classes, but the shares column adds A and B shares as they are, and one A share is worth 1,500 B shares.
+- **A fund is a filer CIK.** A combination report covers other managers too, and those managers may also file their own; such holdings can count twice. Not corrected.
+- **A report with no holdings rows at all is ignored**, so a cover-page-only amendment typed "restatement" does not wipe a fund's holdings.
