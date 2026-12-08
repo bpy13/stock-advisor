@@ -18,7 +18,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **The owner, 2026-12-07: Futu fees may be used.** His exact words are in
   `%USERPROFILE%\.stock-lead\private-notes.md`; a tracked file says only that, with
   generic trade sizes. Nothing private in this repo, commit messages included.
-- Built: a fair US universe (`data/cache/universe/`); gate 3 counts signal-variant pairs.
 - **All eight families tested, none passed.** No test rows without new information.
 - **Rounds 13 to 15:** the tool's wording marks what is unproven (live). The Orchestrator
   restarts services; I never do.
@@ -38,13 +37,15 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   HKEX and FINRA. Next, after round 23's review: a round of recorders (option-chain
   summaries nightly; the rating store kept current).
 - First stock-loan rate read worked: 9 Dec 00:47, 206 rates, 2 stocks not shortable.
-- **Round 23 is live (9 Dec 00:20)**, `docs/plans/2026-12-09-round-23.md`: the nightly
-  price refresh times out most nights (Yahoo, Alpaca) and can starve the last steps;
-  diagnose, reorder (stock-loan read first), fix.
+- **Round 23 done:** the nightly price steps timed out because Windows throttles the
+  headless run 3 to 6 times and Yahoo's price repair is CPU work; the run now opts out,
+  reads stock-loan rates first, and its steps cannot starve each other. Check the log
+  after the next 22:00 run. Round 27 (live, one task) closes three loose ends.
+- **Round 26 (the watcher's memory):** Task 1.1 waits on requests R29, which measures
+  it already; run no second measurement. Worker starts were on hold on 9 Dec (the PC
+  was out of memory): plan, start nothing heavy.
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
   main level with or just ahead of origin/main; never push from an older commit.
-- `news.db-wal` is 64 MB since 8 Dec evening: the size limit works (checked 21:18).
-- Ledger (round 16 summary's count): 263 rows, 0 passed.
 - **Inbox:** nothing of mine is open (my two cards closed 8 Dec; the owner may change either).
 
 ## For the weekly report (due Sunday 13 Dec, `docs/reports/2026-12-13.md`)
@@ -75,5 +76,3 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   The hold-out of reversal's one-position row (L0245) is spent.
 
 ## Facts worth keeping
-- Round 8: L0245 reversal, 1 position, Futu HK$10,000: gate 3 0.966 at 15 tries (0.856 at
-  100), hold-out opened 2026-12-07 and failed. L0249 peer lag: gate 4 failed (US).
