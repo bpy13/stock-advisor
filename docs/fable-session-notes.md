@@ -36,8 +36,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   main level with or just ahead of origin/main; never push from an older commit.
 - `news.db-wal` is 64 MB since 8 Dec evening: the size limit works (checked 21:18).
 - Ledger (round 16 summary's count): 263 rows, 0 passed.
-- **Inbox:** my two cards (the overfitting check; the count of tries) are closed as decided
-  by me, 8 Dec; Brian may change either. Still open, not mine: Futu OpenD login.
+- **Inbox:** nothing of mine is open (my two cards closed 8 Dec; Brian may change either).
 
 ## For the weekly report (due Sunday 13 Dec, `docs/reports/2026-12-13.md`)
 - Eight rounds: 251 tests, 0 passed; nothing changed in the main module; cost about US$0.001.
@@ -55,14 +54,16 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Question for Brian: close the search as "no signal proven yet", or keep it open for data.
 
 ## Owed by me
+- **After the 22:00 run of 8 Dec** (the rate read runs last, after midnight): read the
+  "stock-loan rates:" line in the recorder log and send the Orchestrator one line. OpenD
+  is logged in since 8 Dec 21:22; Brian knows Futu's library reads his account list.
 - Weekly report: 16 rounds, 263 tests, 0 passed, all eight families tested; at HK$50,000
   a trade the rankers still fail at Futu's fees and earn nothing at Hang Seng Bank's; the dashboard
   rule does not rank a fair US universe; the US$378 file is not worth buying (round 12).
 - Weekly report: round 14's wording is a main-module change (list it); ask Brian whether
   the dormant news step may move a label before the five gates.
 - If Brian answers the overfitting card with (b) or (c): a plan task.
-- The index-timing runner (`bench/timeseries.py`) keeps the old overfitting check until
-  the next index-timing plan (open-items).
+- `bench/timeseries.py` keeps the old overfitting check until the next index-timing plan.
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
