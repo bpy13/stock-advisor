@@ -227,19 +227,22 @@ def _groups(s: np.ndarray, ok: np.ndarray, top_fraction: float, event: bool,
 
     With an exit mark (banded holding, round 6 Task 1.2), the top group also keeps the names in
     `held` (last period's top group) that still rank within the top `exit_mark` fraction; the
-    mark is never below `top_fraction`. The bottom group is never banded, and holds only the
-    stocks `shortable` allows (per symbol; None allows all)."""
+    mark is never below `top_fraction`. The bottom group is never banded, holds only the
+    stocks `shortable` allows (per symbol; None allows all), and never a stock of the top group:
+    with many stocks barred from shorting, the lowest shortable ones can rank near the top."""
     k = max(1, int(round(len(ok) * top_fraction)))
     order = ok[np.argsort(-s[ok], kind="stable")]
-    short_order = order if shortable is None else order[shortable[order]]
-    if event:
-        top_order, bottom = order[s[order] > 0], set(short_order[s[short_order] < 0][::-1][:k])
-    else:
-        top_order, bottom = order, set(short_order[-k:])
+    top_order = order[s[order] > 0] if event else order
     top = set(top_order[:k])
     if exit_mark is not None:
         band = max(1, int(round(len(ok) * max(exit_mark, top_fraction))))
         top |= held & set(top_order[:band])
+    short_order = order if shortable is None else order[shortable[order]]
+    short_order = short_order[~np.isin(short_order, list(top))]
+    if event:
+        bottom = set(short_order[s[short_order] < 0][::-1][:k])
+    else:
+        bottom = set(short_order[-k:])
     return k, top, bottom
 
 

@@ -18,6 +18,7 @@ history and says so. A stock with no row, no rate (`'N/A'`) or a newest row olde
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
 from dataclasses import dataclass
@@ -64,7 +65,11 @@ def write_store(rows: pd.DataFrame, path: Optional[Path] = None) -> pd.DataFrame
     merged = pd.concat([kept, rows[COLUMNS]], ignore_index=True)
     merged = merged.sort_values(["symbol", "read_on"]).reset_index(drop=True)
     path.parent.mkdir(parents=True, exist_ok=True)
-    merged.assign(read_on=pd.to_datetime(merged["read_on"])).to_parquet(path, index=False)
+    # Futu keeps no history, so this file is the only copy: write a temporary file and rename
+    # it, so a process stopped mid-write (the recorder's time limit) leaves the old file whole.
+    tmp = path.with_suffix(".tmp")
+    merged.assign(read_on=pd.to_datetime(merged["read_on"])).to_parquet(tmp, index=False)
+    os.replace(tmp, path)
     return merged
 
 
@@ -101,12 +106,13 @@ def rates_for(symbols: np.ndarray, store: pd.DataFrame, today: date,
 # --- The Futu reader ---------------------------------------------------------------------------
 
 def to_futu_code(symbol: str) -> str:
-    """``0700.HK`` -> ``HK.00700``; a US symbol ``AAPL`` -> ``US.AAPL``."""
+    """``0700.HK`` -> ``HK.00700``; a US symbol ``AAPL`` -> ``US.AAPL``; a US share class in
+    Yahoo form ``BRK-B`` -> Futu's ``US.BRK.B``."""
     if symbol.upper().endswith(".HK"):
         from stock_advisor.price_sources.futu import to_futu_code as hk_code
 
         return hk_code(symbol)
-    return f"US.{symbol.upper()}"
+    return f"US.{symbol.upper().replace('-', '.')}"
 
 
 def _number(value) -> float:

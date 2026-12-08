@@ -34,18 +34,22 @@ Each claim is marked **checked** (read in the code or run in a test) or **inferr
   signal outside `PROVEN_SIGNALS` (ValueError, nothing stored). It writes the row and returns
   it. The caller must call it before the recommendation is shown or sent.
 - **checked** `fill_first_prices()` fills `first_tradable_price` once `first_tradable_at`
-  has passed: the open of the first stored hourly bar from that time on.
-- **inferred** (not covered by a test) Without an hourly bar it takes the daily open of that
-  date; this assumes daily bars are indexed by session date.
-- **checked** The nightly `record()` calls the fill after writing its rows. A failed fill
-  prints an error line and is retried the next night; `record()` still returns its rows.
+  has passed: the open of the stored hourly (`60m`) bar that starts at that time; without it,
+  the daily open of that session's date; with neither, it stays empty and is retried. A later
+  session's bar never stands in. (Corrected by the round 17 review: the first build read a
+  `1h` interval the store does not have and raised KeyError on every real call; its test had
+  mocked the store. The tests now write a real temporary store.)
+- **checked** The nightly recorder writes the fill's line to `recorder_log.txt` after the
+  live record's line (`recommendations: N first prices filled`, or `fill ERROR ...`). A
+  failed fill is retried the next night and never stops the run.
 - **checked** A test puts one made-up signal in the proven set and checks the stored row:
   time made `2026-12-04T14:00:00+00:00` (Friday 22:00 Hong Kong time), first tradable
   `2026-12-07T01:30:00+00:00` (Monday's open), price filled from that bar's open.
 - **inferred** The price is known only after the session opens, so it is filled on the
   first nightly run after that open (the same night for a Hong Kong stock at the earliest).
   Hourly Hong Kong bars have stopped since 19 Nov (Futu OpenD not logged in), so Hong Kong
-  prices would come from the daily open until OpenD runs again.
+  prices come from the daily open until OpenD runs again (**checked** on the real store,
+  8 Dec: `0700.HK` for 1 Dec gave that day's daily open).
 
 ## Does any code wait three months?
 - **checked** No code waits three months before a proven signal may be shown or sent. No

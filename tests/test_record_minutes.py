@@ -126,3 +126,16 @@ def test_a_rate_read_that_hangs_ends_with_an_error_line_inside_its_limit(monkeyp
     assert time.monotonic() - began < 2
     assert "stock-loan rates: ERROR timeout" in (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
     never.set()
+
+
+def test_the_first_price_fill_line_reaches_the_recorder_log(monkeypatch, tmp_path):
+    from stock_advisor import live_record
+
+    rm = _load_with_log(monkeypatch, tmp_path)
+    monkeypatch.setattr(live_record, "record", lambda: 3)
+    monkeypatch.setattr(live_record, "fill_first_prices",
+                        lambda *a, **k: (_ for _ in ()).throw(KeyError("HK")))
+    rm.record_live()
+    log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+    assert "live record: 3 rows" in log
+    assert "recommendations: fill ERROR KeyError" in log

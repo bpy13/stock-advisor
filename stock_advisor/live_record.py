@@ -166,9 +166,11 @@ def record_recommendation(signal: str, symbol: str, market: str, action: str,
 
     if signal not in proven.PROVEN_SIGNALS:
         raise ValueError(f"{signal!r} is not a proven signal")
+    if computed_at.tzinfo is None:  # stored in UTC, so one moment has one key
+        raise ValueError("computed_at needs a time zone")
     row = {
         "signal": signal, "symbol": symbol, "market": market, "action": action,
-        "computed_at": computed_at.isoformat(timespec="seconds"),
+        "computed_at": _iso(computed_at.replace(microsecond=0)),
         "first_tradable_at": tradable_times(market, computed_at)[0],
         "first_tradable_price": None,
     }
@@ -182,11 +184,15 @@ def record_recommendation(signal: str, symbol: str, market: str, action: str,
 
 
 def _first_open(symbol: str, at: str) -> float | None:
-    """Open of the first stored hourly bar from ``at`` on; else that day's daily open."""
-    hourly = price_store.read_bars(symbol, "1h", start=at)
+    """Open of the stored hourly bar that starts at ``at``; else that session's daily open.
+
+    A later session's bar never stands in: with neither bar stored, the price stays empty."""
+    at_ts = pd.Timestamp(at).tz_convert("UTC")
+    hourly = price_store.read_bars(symbol, "60m", start=at_ts, end=at_ts)
+    hourly = hourly[hourly.index == at_ts]
     if not hourly.empty:
         return float(hourly["open"].iloc[0])
-    day = pd.Timestamp(at).tz_convert("UTC").tz_localize(None).normalize()
+    day = at_ts.tz_localize(None).normalize()
     daily = price_store.read_bars(symbol, "1d", start=day, end=day)
     return None if daily.empty else float(daily["open"].iloc[0])
 
@@ -217,12 +223,16 @@ def record(db_path: Path = DB_PATH, now: datetime | None = None) -> int:
 
     items = load_watchlist()
     rows = build_rows([(i.symbol, i.market) for i in items], now or datetime.now(timezone.utc))
-    added = append(rows, db_path)
-    try:  # a failed fill is logged and retried next night; it never stops the record
-        print(f"recommendations: {fill_first_prices(db_path, now)} first prices filled")
+    return append(rows, db_path)
+
+
+def fill_line(db_path: Path = DB_PATH, now: datetime | None = None) -> str:
+    """Fill the due first prices; return one log line. A failure is reported, never raised:
+    the fill is retried next night."""
+    try:
+        return f"recommendations: {fill_first_prices(db_path, now)} first prices filled"
     except Exception as exc:
-        print(f"recommendations: fill ERROR {type(exc).__name__}: {exc}")
-    return added
+        return f"recommendations: fill ERROR {type(exc).__name__}: {exc}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -238,6 +248,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(rows)} rows (dry run, nothing stored)")
     else:
         print(f"live record: {record()} rows")
+        print(fill_line())
     return 0
 
 

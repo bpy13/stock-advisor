@@ -52,6 +52,28 @@ def test_store_keeps_one_row_per_symbol_and_day_and_a_same_day_read_replaces_tha
     assert got == {("AAPL", YESTERDAY): 0.01, ("AAPL", TODAY): 0.03, ("MSFT", TODAY): 0.02}
 
 
+def test_a_write_stopped_midway_leaves_the_old_store_whole(tmp_path, monkeypatch):
+    path = tmp_path / "rates.parquet"
+    br.write_store(store([["AAPL", 0.01, True, YESTERDAY, br.SOURCE]]), path)
+    real = pd.DataFrame.to_parquet
+
+    def half_then_fail(self, target, *a, **k):
+        Path(target).write_bytes(b"PAR1 half")  # a truncated file, as if the process stopped
+        raise OSError("stopped mid-write")
+
+    monkeypatch.setattr(pd.DataFrame, "to_parquet", half_then_fail)
+    with pytest.raises(OSError):
+        br.write_store(store([["AAPL", 0.02, True, TODAY, br.SOURCE]]), path)
+    monkeypatch.setattr(pd.DataFrame, "to_parquet", real)
+    assert br.read_store(path)["rate"].tolist() == [0.01]
+
+
+def test_us_share_class_codes_use_futus_dot_form():
+    assert br.to_futu_code("BRK-B") == "US.BRK.B"
+    assert br.to_futu_code("AAPL") == "US.AAPL"
+    assert br.to_futu_code("0700.HK") == "HK.00700"
+
+
 def test_rates_for_falls_back_on_missing_stale_and_unrated_rows():
     rows = store([["A", 0.20, True, TODAY, br.SOURCE],
                   ["B", 0.01, False, date(2026, 10, 1), br.SOURCE],  # 68 days old: ignored entirely

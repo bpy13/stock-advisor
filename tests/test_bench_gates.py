@@ -396,6 +396,18 @@ def test_stock_not_shortable_never_sits_in_the_short_group():
                           gates.period_returns(panel, 0.2, long_short=True))
 
 
+def test_a_stock_is_never_both_bought_and_shorted():
+    # 10 stocks, top 30%, only the four best may be shorted: before the fix the short group
+    # took stocks 1 and 2, which the top group also held.
+    score = np.arange(10, 0, -1).astype(float)
+    shortable = np.array([True] * 4 + [False] * 6)
+    _, top, bottom = gates._groups(score, np.arange(10), 0.3, False, shortable=shortable)
+    assert top == {0, 1, 2} and bottom == {3}
+    _, top, bottom = gates._groups(score, np.arange(10), 0.3, False, exit_mark=0.5,
+                                   held=frozenset({3}), shortable=shortable)
+    assert top == {0, 1, 2, 3} and bottom == set()
+
+
 def test_long_short_charges_both_legs_and_the_loan():
     fwd = np.array([[0.1, 0.0, 0.0, 0.0, -0.1]] * 2)
     score = np.array([[5.0, 4, 3, 2, 1]] * 2)

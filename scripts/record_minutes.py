@@ -145,6 +145,14 @@ def record_live() -> None:
         line = f"live record: ERROR {type(exc).__name__}: {exc}"
     print(line)
     write_log(line)
+    try:  # the recommendations' first prices; fill_line itself never raises
+        from stock_advisor import live_record
+
+        line = live_record.fill_line()
+    except Exception as exc:
+        line = f"recommendations: fill ERROR {type(exc).__name__}: {exc}"
+    print(line)
+    write_log(line)
 
 
 def record_borrow_rates() -> None:

@@ -345,3 +345,11 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 - A test fails if `borrow_rates.py` names any Futu trade call other than `get_margin_ratio` and
   `close` (any name, even a loop variable such as `start` or `status`, since those are trade
   context method names too).
+- **The price store's hourly interval is `60m`, not `1h`.** `price_store.read_bars(symbol, "1h")`
+  raises KeyError. Round 17's first-price fill read `1h`, and its test mocked `read_bars`, so
+  the error showed only on the real store (fixed in the round 17 review). Test store readers
+  against a temporary store written with `price_store.write_bars`, not a mock. Daily bars are
+  indexed by plain dates, hourly bars by UTC times. (2026-12-08)
+- **Futu writes a US share class with a dot.** `borrow_rates.to_futu_code("BRK-B")` gives
+  `US.BRK.B` (round 17 review; not yet checked against OpenD). A wrong code can refuse a
+  whole 100-code request.

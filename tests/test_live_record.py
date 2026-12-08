@@ -91,26 +91,70 @@ def test_unproven_signal_is_refused(tmp_path):
     assert not (tmp_path / "lr.db").exists()
 
 
-def _hourly(start, opens):
-    idx = pd.date_range(start, periods=len(opens), freq="h", tz="UTC")
-    return pd.DataFrame({"open": opens, "close": opens}, index=idx)
+def _store(monkeypatch, tmp_path, interval, symbol, first, opens, freq):
+    """Write bars into a real price store under tmp_path (no mocked read_bars)."""
+    monkeypatch.setattr(live_record.price_store, "STORE_ROOT", tmp_path / "store")
+    # As in the real store: hourly bars in UTC, daily bars on plain dates.
+    idx = pd.date_range(first, periods=len(opens), freq=freq, tz="UTC" if interval == "60m" else None)
+    bars = pd.DataFrame({"open": opens, "high": opens, "low": opens, "close": opens,
+                         "volume": 1.0}, index=idx)
+    source = "futu" if interval == "60m" else "yahoo"
+    live_record.price_store.write_bars(source, interval, symbol, bars, bars)
 
 
-def test_fill_first_prices_takes_the_open_of_the_first_bar_from_then_on(tmp_path, monkeypatch):
+def _due_hk(monkeypatch, tmp_path):
     db = tmp_path / "lr.db"
-    signal = _proven(monkeypatch)
-    live_record.record_recommendation(signal, "0700.HK", "HK", "BUY",
+    live_record.record_recommendation(_proven(monkeypatch), "0700.HK", "HK", "BUY",
                                       datetime(2026, 12, 4, 14, tzinfo=timezone.utc), db)
-    bars = _hourly("2026-12-04T05:30", [1.0, 2.0])  # before the first tradable time only
-    clip = live_record.price_store._clip  # the real store's start/end filter
-    monkeypatch.setattr(live_record.price_store, "read_bars",
-                        lambda s, interval="1d", start=None, end=None, **k:
-                        clip(bars, start, end) if interval == "1h" else bars.iloc[:0])
-    assert live_record.fill_first_prices(db, now=datetime(2026, 12, 8, tzinfo=timezone.utc)) == 0
-    bars = _hourly("2026-12-07T01:30", [400.0, 401.0])
-    assert live_record.fill_first_prices(db, now=datetime(2026, 12, 8, tzinfo=timezone.utc)) == 1
+    return db  # first tradable: Monday 7 Dec 01:30 UTC
+
+
+def _filled(db):
     with sqlite3.connect(db) as conn:
-        assert conn.execute("select first_tradable_price from recommendations").fetchone() == (400.0,)
+        return conn.execute("select first_tradable_price from recommendations").fetchone()[0]
+
+
+def test_fill_first_prices_takes_the_open_of_the_first_tradable_hourly_bar(tmp_path, monkeypatch):
+    db = _due_hk(monkeypatch, tmp_path)
+    _store(monkeypatch, tmp_path, "60m", "0700.HK", "2026-12-04T05:30", [1.0, 2.0], "h")
+    now = datetime(2026, 12, 8, tzinfo=timezone.utc)
+    assert live_record.fill_first_prices(db, now=now) == 0  # bars before that time only
+    _store(monkeypatch, tmp_path, "60m", "0700.HK", "2026-12-07T01:30", [400.0, 401.0], "h")
+    assert live_record.fill_first_prices(db, now=now) == 1
+    assert _filled(db) == 400.0
+
+
+def test_fill_first_prices_falls_back_to_that_sessions_daily_open(tmp_path, monkeypatch):
+    db = _due_hk(monkeypatch, tmp_path)
+    _store(monkeypatch, tmp_path, "60m", "0700.HK", "2026-12-08T01:30", [9.0], "h")  # next day
+    _store(monkeypatch, tmp_path, "1d", "0700.HK", "2026-12-07", [300.0, 310.0], "D")
+    assert live_record.fill_first_prices(db, now=datetime(2026, 12, 9, tzinfo=timezone.utc)) == 1
+    assert _filled(db) == 300.0  # not the later session's hourly open
+
+
+def test_fill_first_prices_never_takes_a_later_session(tmp_path, monkeypatch):
+    db = _due_hk(monkeypatch, tmp_path)
+    _store(monkeypatch, tmp_path, "60m", "0700.HK", "2026-12-08T01:30", [9.0], "h")
+    _store(monkeypatch, tmp_path, "1d", "0700.HK", "2026-12-08", [8.0], "D")
+    assert live_record.fill_first_prices(db, now=datetime(2026, 12, 9, tzinfo=timezone.utc)) == 0
+    assert _filled(db) is None  # retried next night
+
+
+def test_recommendation_time_is_stored_in_utc_and_must_have_a_zone(tmp_path, monkeypatch):
+    from datetime import timedelta
+
+    db = tmp_path / "lr.db"
+    hk = timezone(timedelta(hours=8))
+    row = live_record.record_recommendation(_proven(monkeypatch), "AAPL", "US", "BUY",
+                                            datetime(2026, 12, 5, 6, tzinfo=hk), db)
+    assert row["computed_at"] == "2026-12-04T22:00:00+00:00"
+    try:
+        live_record.record_recommendation(_proven(monkeypatch), "AAPL", "US", "BUY",
+                                          datetime(2026, 12, 4, 22), db)
+    except ValueError as exc:
+        assert "time zone" in str(exc)
+    else:
+        raise AssertionError("a time without a zone was stored")
 
 
 def test_fill_first_prices_waits_until_the_time_has_passed(tmp_path, monkeypatch):
@@ -138,18 +182,10 @@ def test_new_table_leaves_an_existing_live_record_untouched(tmp_path, monkeypatc
         assert conn.execute("select count(*) from recommendations").fetchone() == (2,)
 
 
-def test_record_still_writes_its_rows_when_the_fill_fails(tmp_path, monkeypatch, capsys):
-    import types
-
-    db = tmp_path / "lr.db"
-    monkeypatch.setitem(__import__("sys").modules, "stock_advisor.watchlist", types.SimpleNamespace(
-        load_watchlist=lambda: [types.SimpleNamespace(symbol="AAPL", market="US")]))
-    monkeypatch.setattr(live_record, "_news", lambda s: {})
-    monkeypatch.setattr(live_record, "_label", lambda s: "HOLD")
-
+def test_fill_line_reports_a_failed_fill_instead_of_raising(tmp_path, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("store unreadable")
 
     monkeypatch.setattr(live_record, "fill_first_prices", boom)
-    assert live_record.record(db, now=datetime(2026, 12, 4, 22, tzinfo=timezone.utc)) == 1
-    assert "store unreadable" in capsys.readouterr().out
+    assert live_record.fill_line(tmp_path / "lr.db") == (
+        "recommendations: fill ERROR RuntimeError: store unreadable")
