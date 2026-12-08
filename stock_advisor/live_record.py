@@ -12,6 +12,11 @@ It has its own database, not ``news.db``, so it never waits on the watcher's wri
 Horizons count from the first tradable session: ``horizon_end_1d`` is that session's close and
 ``horizon_end_5d`` the close of the fifth session counting it.
 
+A second table, ``recommendations``, keeps every recommendation of a signal in
+``proven.PROVEN_SIGNALS``: ``record_recommendation`` writes it (with the time it was made and
+the first tradable time) before it is shown or sent, and the nightly run fills in the first
+tradable price once that session has opened. No caller makes such recommendations yet.
+
 Run: python -m stock_advisor.live_record [--dry-run]
 """
 
@@ -52,6 +57,25 @@ CREATE TABLE IF NOT EXISTS live_record (
     raised_at TEXT,
     confirmed_at TEXT,
     PRIMARY KEY (date, symbol)
+)
+"""
+
+
+REC_COLUMNS = (
+    "signal", "symbol", "market", "action", "computed_at", "first_tradable_at",
+    "first_tradable_price",
+)
+
+_REC_SCHEMA = """
+CREATE TABLE IF NOT EXISTS recommendations (
+    signal TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    market TEXT NOT NULL,
+    action TEXT NOT NULL,
+    computed_at TEXT NOT NULL,
+    first_tradable_at TEXT,
+    first_tradable_price REAL,
+    PRIMARY KEY (signal, symbol, computed_at)
 )
 """
 
@@ -130,13 +154,74 @@ def append(rows: list[dict], db_path: Path = DB_PATH) -> int:
         return conn.total_changes - before
 
 
+def record_recommendation(signal: str, symbol: str, market: str, action: str,
+                          computed_at: datetime, db_path: Path = DB_PATH) -> dict:
+    """Store one recommendation of a proven signal and return the stored row.
+
+    Call it before the recommendation is shown or sent. A signal outside ``PROVEN_SIGNALS``
+    raises ValueError and stores nothing.
+    """
+    from . import proven
+
+    if signal not in proven.PROVEN_SIGNALS:
+        raise ValueError(f"{signal!r} is not a proven signal")
+    row = {
+        "signal": signal, "symbol": symbol, "market": market, "action": action,
+        "computed_at": computed_at.isoformat(timespec="seconds"),
+        "first_tradable_at": tradable_times(market, computed_at)[0],
+        "first_tradable_price": None,
+    }
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(_REC_SCHEMA)
+        conn.execute(f"INSERT INTO recommendations ({','.join(REC_COLUMNS)}) "
+                     f"VALUES ({','.join('?' * len(REC_COLUMNS))})",
+                     tuple(row[c] for c in REC_COLUMNS))
+    return row
+
+
+def _first_open(symbol: str, at: str) -> float | None:
+    """Open of the first stored hourly bar from ``at`` on; else that day's daily open."""
+    hourly = price_store.read_bars(symbol, "1h", start=at)
+    if not hourly.empty:
+        return float(hourly["open"].iloc[0])
+    day = pd.Timestamp(at).tz_convert("UTC").tz_localize(None).normalize()
+    daily = price_store.read_bars(symbol, "1d", start=day, end=day)
+    return None if daily.empty else float(daily["open"].iloc[0])
+
+
+def fill_first_prices(db_path: Path = DB_PATH, now: datetime | None = None) -> int:
+    """Fill the first tradable price of recommendations whose first tradable time has passed."""
+    if not db_path.exists():
+        return 0
+    now_iso = _iso(pd.Timestamp(now or datetime.now(timezone.utc)))
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(_REC_SCHEMA)
+        due = conn.execute(
+            "SELECT rowid, symbol, first_tradable_at FROM recommendations "
+            "WHERE first_tradable_price IS NULL AND first_tradable_at <= ?", (now_iso,)).fetchall()
+        filled = 0
+        for rowid, symbol, at in due:
+            price = _first_open(symbol, at)
+            if price is not None:
+                conn.execute("UPDATE recommendations SET first_tradable_price = ? WHERE rowid = ?",
+                             (price, rowid))
+                filled += 1
+        return filled
+
+
 def record(db_path: Path = DB_PATH, now: datetime | None = None) -> int:
     """Compute today's rows for the whole watchlist and append them; return rows added."""
     from .watchlist import load_watchlist
 
     items = load_watchlist()
     rows = build_rows([(i.symbol, i.market) for i in items], now or datetime.now(timezone.utc))
-    return append(rows, db_path)
+    added = append(rows, db_path)
+    try:  # a failed fill is logged and retried next night; it never stops the record
+        print(f"recommendations: {fill_first_prices(db_path, now)} first prices filled")
+    except Exception as exc:
+        print(f"recommendations: fill ERROR {type(exc).__name__}: {exc}")
+    return added
 
 
 def main(argv: list[str] | None = None) -> int:
