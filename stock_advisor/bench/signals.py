@@ -732,13 +732,26 @@ FUTU_REASON = (
     "HK$10,000 trade; the small-basket rows test small baskets at small trade sizes")
 
 
+# Round 16 (plan 2026-12-08 round 16, Task 1.1): the same scores at a HK$50,000 trade, the cost
+# table's main size, at each broker; variant -> (positions, broker). Exit at the top half.
+TRADE_50K = 50_000
+ROWS_50K = {"exit50_futu50k": (None, "futu"), "exit50_hsb50k": (None, "hang_seng_bank"),
+            "top5_futu50k": (5, "futu"), "top5_hsb50k": (5, "hang_seng_bank")}
+REASON_50K = (
+    "these scores rank stocks strongly at one week and earn about 0.6% a round trip before costs "
+    "(rounds 1, 3, 6, 8); at a HK$50,000 trade the cost is 0.28% (Hong Kong) and 0.06% (US) at "
+    "Futu and 0.72% and 0.46% at Hang Seng Bank, below the sizes round 8 tested; this is the main "
+    "trade size of the cost table")
+
+
 def _banded(score: ScoreFn, **kw) -> Signal:
-    variants = [*BAND_EXITS, *FUTU_ROWS]
+    variants = [*BAND_EXITS, *FUTU_ROWS, *ROWS_50K]
     return Signal(
         variants={v: score for v in variants},
-        exits={**BAND_EXITS, **{v: 0.5 for v in FUTU_ROWS}},
-        costs={v: ("futu", size) for v, (_, size) in FUTU_ROWS.items()},
-        positions={v: k for v, (k, _) in FUTU_ROWS.items() if k},
+        exits={**BAND_EXITS, **{v: 0.5 for v in [*FUTU_ROWS, *ROWS_50K]}},
+        costs={**{v: ("futu", size) for v, (_, size) in FUTU_ROWS.items()},
+               **{v: (broker, TRADE_50K) for v, (_, broker) in ROWS_50K.items()}},
+        positions={v: k for v, (k, _) in [*FUTU_ROWS.items(), *ROWS_50K.items()] if k},
         reason=BANDED_REASON, **kw)
 
 
