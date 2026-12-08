@@ -44,7 +44,7 @@ developer APIs, not the endpoints `yfinance` uses (**checked** for the page text
 Reading: scripted access breaks item 9 for rating changes exactly as it already does for the
 prices and news the project reads (**inferred**). A private store for one person's research is
 not a competing data source under item 10, and nothing is redistributed (**inferred**). So
-rating changes add no new terms risk beyond the one Brian already carries with Yahoo prices
+rating changes add no new terms risk beyond the one the owner already carries with Yahoo prices
 (**inferred**). The risk that is new: the ratings belong to third-party data providers (6(a)),
 and Yahoo could withdraw the field without notice (**inferred**).
 

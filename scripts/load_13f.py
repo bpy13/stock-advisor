@@ -8,6 +8,7 @@ Steps, each resumable (status.json in the output folder says where it is):
 2. Each 13F data set (about 54 zips of 36 to 100 MB, one at a time): parsed into
    sets/<name>.reports.parquet and .holdings.parquet, then the zip is deleted. Stored sets are skipped.
    A set missing a needed file is skipped and named in status.json "sets_failed"; a rerun tries it again.
+   CUSIPs matched after the stored sets were parsed are named in "missing_cusips": delete sets/ to reload.
 3. quarters.parquet: one row per stock, quarter and date its numbers changed
    (`holdings_13f.quarter_versions`).
 Needs SEC_CONTACT_EMAIL (the SEC's fair-access rule) from .env or --env-file. Logs counts, no holdings.
@@ -108,7 +109,8 @@ def main() -> int:
             failed.pop(name, None)
         save(step="data sets", sets_on_page=len(links), sets_failed=failed,
              sets_stored=len(list((out / "sets").glob("*.reports.parquet"))),
-             largest_zip_bytes=max(status.get("largest_zip_bytes", 0), result["largest_zip_bytes"]))
+             largest_zip_bytes=max(status.get("largest_zip_bytes", 0), result["largest_zip_bytes"]),
+             missing_cusips=result["missing_cusips"])
 
     # 3. The per-stock table
     reports, holdings = h.read_sets(out)

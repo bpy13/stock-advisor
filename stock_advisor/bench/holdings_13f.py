@@ -26,6 +26,7 @@ the quarter's first and median filing date of the funds' first reports holding t
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import zipfile
@@ -281,9 +282,19 @@ def load_sets(links: Iterable[str], out_dir: Path, download, cusip_symbol: Dict[
     `download(url, path)` writes the zip to `path`; the zip is deleted once read. A stored data
     set is skipped, so a stopped run resumes where it stopped. A set missing a needed file is
     skipped and named in "failed" (one bad set must not end the run). Returns counts for the status file.
+
+    Stored sets keep only the CUSIPs matched when they were parsed (`sets/cusips.json`). A CUSIP
+    matched since (a stock added to the watchlist) has no rows in them: it is named in
+    "missing_cusips", with a warning, until `sets/` is deleted and reloaded.
     """
     sets = out_dir / "sets"
     sets.mkdir(parents=True, exist_ok=True)
+    parsed_with = sets / "cusips.json"
+    if not parsed_with.exists():
+        parsed_with.write_text(json.dumps(sorted(cusip_symbol)), encoding="utf-8")
+    missing = sorted(set(cusip_symbol) - set(json.loads(parsed_with.read_text(encoding="utf-8"))))
+    if missing:
+        log.warning("stored data sets were parsed without CUSIPs %s; delete %s to reload them", missing, sets)
     done, skipped, failed, peak = [], [], {}, 0
     for url in links:
         name = stem(url)
@@ -306,7 +317,8 @@ def load_sets(links: Iterable[str], out_dir: Path, download, cusip_symbol: Dict[
         zip_path.unlink()
         done.append(name)
         log.info("data set %s: %d reports, %d holding rows", name, len(reports), len(holdings))
-    return {"loaded": done, "skipped": skipped, "failed": failed, "largest_zip_bytes": peak}
+    return {"loaded": done, "skipped": skipped, "failed": failed, "largest_zip_bytes": peak,
+            "missing_cusips": missing}
 
 
 def read_sets(out_dir: Path) -> Tuple[pd.DataFrame, pd.DataFrame]:
