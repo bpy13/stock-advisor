@@ -418,3 +418,6 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
 ## Paths in job scripts and copied reports (round 24 Task 1.1, 2026-12-09)
 - **Job scripts build every path from the environment when they run** (`$env:USERPROFILE`, `$env:LOCALAPPDATA`, `$PSScriptRoot`), as `scripts/load_13f_job.ps1` does: this repo is public, and the guard refuses absolute user-folder paths.
 - **The commit guard checks only what is staged before the command runs, and only its first `git commit` or `git push`.** Run `git add` in one command and `git commit` in the next, and push in a command of its own; a report copied into `docs/` must not print absolute paths.
+
+## Push guard refuses the owner's name (round 23 Task 1.3, 2026-12-09)
+- The public-repo guard hook refuses a push whose new lines carry the owner's first name, even in a code comment (it hit `JOB_CPUS`' comment copied from `run_rebuild_backtest.py`). Write "the owner" in code and comments; fix an unpushed commit with `git reset --soft origin/main`, then commit again.
