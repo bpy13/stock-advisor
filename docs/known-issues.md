@@ -118,6 +118,17 @@ Limits and traps we live with. A bug that will be fixed goes in `open-items.md` 
   event library grows with it (measured 2026-10-29 on ~467k events: ~2.7 GB after a refresh,
   peak 3.3 GB during one, 4.4 GB after analyzing 10 events). A guard exit loses work in
   progress, so repeated code-86 restarts mean a real leak or limits that are too low.
+- **Where the watcher's memory went (Task R29, 2026-12-09).** It held 4.7 GB with no leak.
+  OpenBLAS (numpy's and scipy's copies) and torch's OpenMP set aside buffers per logical CPU:
+  1.1 GB on this 20-CPU PC. `run_watcher.ps1` now sets 4 threads: imports and both scoring
+  models then take 1.2 GB instead of 2.3 GB. The event model (1.84M events, reactions, daily
+  prices) adds about 2.5 GB at its peak. Dropping it frees every Python object, yet Windows
+  keeps about 1.3 GB committed. So the watcher now analyzes new severe events in a child
+  process (`NewsAnalyzer.analyze_in_child`), about 30 s per batch; the child gives it all back.
+  A watcher started by hand without the wrapper still gets the 20-thread buffers.
+  `service.json` restarts the watcher's process tree above `restartAboveGB` (6). The tree
+  includes the analysis child, so for about 30 s it reaches up to about 5 GB; a limit of 4
+  would kill it mid-analysis and lose that alert.
 - **reactions.parquet is now compact; an old one is converted on the next backtest run.** The
   old file held a row for every event, target and horizon (119M rows on 2026-10-29, ~0.1% with
   a return). Now `reactions.parquet` keeps only rows with a return, and the sidecar

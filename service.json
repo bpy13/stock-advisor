@@ -1,4 +1,4 @@
-﻿{
+{
   "services": [
     {
       "name": "watcher",
@@ -9,7 +9,7 @@
       "errorPattern": "Traceback",
       "match": "news_cli --watch",
       "startTimeoutSeconds": 400,
-      "restartAboveGB": 4
+      "restartAboveGB": 6
     },
     {
       "name": "dashboard",
