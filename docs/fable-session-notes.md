@@ -30,11 +30,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Rounds 19, 21 done:** the path from a proven signal to a logged recommendation
   (nightly at 22:00, the bench's schedule). What the first proven entry still needs is
   listed in `docs/open-items.md` ("Before the first signal joins the proven set").
-- **Round 20: job, report, summary, review left.** 13F fund holdings, dated at the
-  45-day filing deadline (my first rule, the median date, was wrong), rows L0264 to L0267.
-- **Round 22 is live (8 Dec 23:20)**, `docs/plans/2026-12-08-round-22.md`: analyst
-  upgrades and downgrades (Yahoo, US, about 2,200 and 2,000 events), 4 rows at 5 and 20
-  sessions, entry the day after the stamp, stopping at gate 2.
+- **Round 20: review left.** 13F fund holdings (dated at the 45-day deadline), rows L0264
+  to L0267: all fail gate 2 (best t 0.87). Ledger: 267 rows, 0 passed.
+- **Round 22 is live**, `docs/plans/2026-12-08-round-22.md`: analyst upgrades and
+  downgrades (US), 4 rows, entry the day after the stamp, stopping at gate 2.
+- **Round 23 is live (9 Dec 00:20)**, `docs/plans/2026-12-09-round-23.md`: the nightly
+  price refresh times out most nights (Yahoo, Alpaca) and can starve the last steps;
+  diagnose, reorder (stock-loan read first), fix.
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
   main level with or just ahead of origin/main; never push from an older commit.
 - `news.db-wal` is 64 MB since 8 Dec evening: the size limit works (checked 21:18).
@@ -75,5 +77,3 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 ## Facts worth keeping
 - Round 8: L0245 reversal, 1 position, Futu HK$10,000: gate 3 0.966 at 15 tries (0.856 at
   100), hold-out opened 2026-12-07 and failed. L0249 peer lag: gate 4 failed (US).
-- Hourly history: Alpaca US from 2016-01-04; Futu HK 2018-11-06 to 2026-11-19.
-- SEC earnings: 102 US stocks from 2009 (`data/cache/fundamentals/`). Shares 20, 22, 36 `new`.
