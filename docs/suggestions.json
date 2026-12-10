@@ -115,5 +115,18 @@
     "testable_note": "Daily prices and labelled news are stored, so the price-momentum and news-filter parts can be tested now, but the value component needs point-in-time fundamentals, which are not stored, and the framework's own 2024 and 2025 return claims cannot be verified on the bench.",
     "status": "new",
     "status_note": ""
+  },
+  {
+    "share_id": 990031,
+    "shared_on": "2026-12-10",
+    "idea": "Stocks that close above their 200-day moving average for five straight days tend to keep rising over the following month.",
+    "signal": "Flag a stock when its close has been above its 200-day simple moving average for five consecutive trading days; measure its forward return over the next 21 trading days versus the market, after transaction costs, out of sample.",
+    "market": "Hong Kong and US watchlist stocks, with an index or ETF as the benchmark.",
+    "horizon": "1 month (about 21 trading days)",
+    "data_needed": "Daily price bars for the watchlist stocks and benchmark indexes or ETFs over many years, including adjusted closes for splits and dividends.",
+    "testable_now": true,
+    "testable_note": "Stored daily price bars for the watchlist stocks, indexes and ETFs are enough to compute the moving average, the five-day streak and the monthly forward returns.",
+    "status": "new",
+    "status_note": ""
   }
 ]
