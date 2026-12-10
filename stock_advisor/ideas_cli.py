@@ -12,12 +12,14 @@ paid data adds a question to `docs/inbox.md`. `approve` runs a light test at onc
 verdict with its picture; a heavy test goes to the job queue, whose job calls `run`. `status`
 lists every idea with its state, queue job and cost. `suggest` adds each new share to the
 tracked list `docs/suggestions.json` (Task R22; see `suggestions.py`), one Claude Haiku call
-(about US$0.001) per share not listed yet.
+(about US$0.001) per share not listed yet. `intake` does the same for one share file at once
+and pushes the entry (requests Task R31; the framework's tick runs it with SHARE_FILE set).
 """
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import Optional, Sequence
@@ -28,7 +30,7 @@ from stock_advisor import ideas, suggestions
 def main(argv: Optional[Sequence[str]] = None, client=None, post=None, transport=None, loader=None,
          folder: Optional[Path] = None, inbox: Optional[Path] = None, out=print,
          enqueue=None, review_loaders=None, inbox_doc: Optional[Path] = None,
-         suggestions_path: Optional[Path] = None) -> int:
+         suggestions_path: Optional[Path] = None, repo: Optional[Path] = None) -> int:
     parser = argparse.ArgumentParser(description="Test stock ideas shared through the inbox.")
     sub = parser.add_subparsers(dest="command", required=True)
     d = sub.add_parser("draft", help="draft a test plan for each new inbox item")
@@ -44,10 +46,20 @@ def main(argv: Optional[Sequence[str]] = None, client=None, post=None, transport
         p.add_argument("--no-send", action="store_true", help="do not send to Telegram")
     sub.add_parser("status", help="list ideas, state and cost")
     sub.add_parser("suggest", help="add new shares to docs/suggestions.json")
+    i = sub.add_parser("intake", help="add one framework share file to docs/suggestions.json "
+                                      "on origin/main and push it (the tick sets SHARE_FILE)")
+    i.add_argument("--share-file", default=os.environ.get("SHARE_FILE"))
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if args.command == "draft" and args.redo and not args.items:
         parser.error("--redo needs --items")
+
+    if args.command == "intake":
+        if not args.share_file or not Path(args.share_file).is_file():
+            out(f"no share file (SHARE_FILE): {args.share_file!r}")
+            return 2
+        return suggestions.intake(Path(args.share_file), client=client, out=out,
+                                  repo=repo or suggestions.ROOT)
 
     if args.command == "suggest":
         path = suggestions_path or suggestions.LIST_PATH

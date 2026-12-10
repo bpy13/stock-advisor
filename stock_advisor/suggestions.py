@@ -12,9 +12,10 @@ and a status:
 - `not_testable`: `status_note` says why.
 
 `python -m stock_advisor.ideas_cli suggest` adds an entry for each share not in the list yet
-(one Claude Haiku call each, about US$0.001) and never touches existing entries. Nothing runs
-it on a schedule (orchestrator, 2026-12-06): the signals bench's round-end task and any worker
-that works on suggestions runs it first and commits the file. The repo is public, so an entry
+(one Claude Haiku call each, about US$0.001) and never touches existing entries. The signals
+bench's round-end task and any worker that works on suggestions runs it first and commits the
+file. Since requests Task R31 a new share also arrives at once: the framework's tick runs
+`ideas_cli intake` with SHARE_FILE set (`intake` below), which adds and pushes its entry. The repo is public, so an entry
 holds our own wording only: no creator, no person, no link, no quote. The news-watch path for
 the same shares (source `research_inbox`) is separate and unchanged.
 """
@@ -22,6 +23,9 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
+import subprocess
+import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Optional
@@ -158,3 +162,82 @@ def add_new(entries: list[Suggestion], lines: list[dict], client=None
         entries.append(entry)
         added.append(entry)
     return added, total
+
+
+# ---- share intake (requests Task R31; framework contract `docs/share-intake.md`) ----------------
+
+
+def share_line(share: dict) -> dict:
+    """The inbox-line fields `write_entry` reads, from a framework share file.
+
+    Only the id, title, summary and arrival time pass on: never the link or the creator.
+    """
+    summary = share.get("summary") or []
+    return {"id": int(share["id"]), "title": str(share.get("title") or ""),
+            "summary": [summary] if isinstance(summary, str) else list(summary),
+            "received_at": str(share.get("received") or "")}
+
+
+def _git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+
+
+def intake(share_file: Path, client=None, repo: Path = ROOT, branch: str = "main",
+           out=print) -> int:
+    """Add one share to `docs/suggestions.json` on `origin/<branch>` and push it. Exit code.
+
+    The framework's tick runs this in the project folder with SHARE_FILE set; 0 tells it the
+    entry is stored. It works in a temporary worktree of origin/<branch>, so no checkout is
+    touched, and pushes only that file (a docs-only push, which the pre-push check passes at
+    once). A share id already listed is skipped. A rejected push is retried three times with
+    the same entry, so the Claude call runs once.
+    """
+    share = json.loads(Path(share_file).read_text(encoding="utf-8-sig"))
+    if share.get("project") != "stock":
+        out(f"share file is for {share.get('project')!r}, not stock")
+        return 2
+    line = share_line(share)
+    share_id = line["id"]
+    entry = None
+    tmp = Path(tempfile.mkdtemp(prefix="stock-share-intake-"))
+    tmp.rmdir()  # git worktree add wants a missing folder
+    try:
+        for _ in range(3):
+            _git("worktree", "remove", "--force", str(tmp), cwd=repo)
+            shutil.rmtree(tmp, ignore_errors=True)
+            for args in (("fetch", "-q", "origin", branch),
+                         ("worktree", "add", "-q", "--detach", str(tmp), f"origin/{branch}")):
+                r = _git(*args, cwd=repo)
+                if r.returncode:
+                    out(f"git {' '.join(args)} failed: {r.stderr.strip()}")
+                    return 1
+            path = tmp / LIST_PATH.relative_to(ROOT)
+            entries = load(path)
+            if any(e.share_id == share_id for e in entries):
+                out(f"share {share_id} already in suggestions.json")
+                return 0
+            if entry is None:
+                added, cost = add_new([], [line], client=client)
+                if not added:
+                    out(f"share {share_id}: no usable answer (cost US${cost:.4f}); try again")
+                    return 1
+                entry = added[0]
+                out(f"{share_id} ({entry.shared_on}): {entry.idea} (cost US${cost:.4f})")
+            save(entries + [entry], path)
+            rel = path.relative_to(tmp).as_posix()
+            for args in (("add", rel),
+                         ("commit", "-q", "-m",
+                          f"Suggestions: research-inbox share {share_id} (share intake, Task R31)")):
+                r = _git(*args, cwd=tmp)
+                if r.returncode:
+                    out(f"git {args[0]} failed: {r.stderr.strip()}")
+                    return 1
+            if _git("push", "-q", "origin", f"HEAD:{branch}", cwd=tmp).returncode == 0:
+                out(f"share {share_id} added to suggestions.json and pushed")
+                return 0
+        out(f"push to {branch} rejected 3 times")
+        return 1
+    finally:
+        _git("worktree", "remove", "--force", str(tmp), cwd=repo)
+        shutil.rmtree(tmp, ignore_errors=True)
