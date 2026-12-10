@@ -102,5 +102,18 @@
     "testable_note": "Order-book depth data is not stored, so the sell-wall signal cannot be measured; only a proxy using stored hourly or daily bars and news or filing events could be tested, which would not test the order-book claim itself.",
     "status": "new",
     "status_note": "not testable: no order-book data is stored and none is free"
+  },
+  {
+    "share_id": 40,
+    "shared_on": "2026-12-09",
+    "idea": "A multi-agent AI research framework, with several agents each following a different value-investing philosophy, debates company financials and moats and outputs structured buy-or-avoid decision matrices, and its author reports strong returns in 2024 and 2025.",
+    "signal": "Test whether a rule-based stock score built from the framework's stated decision logic (for example, buy when a value-style composite such as price-to-book and earnings yield ranks in the top tercile, excluding stocks with a recent severe negative news event) predicts forward returns relative to the market index.",
+    "market": "Hong Kong and US watchlist stocks, benchmarked against the relevant broad index or ETF.",
+    "horizon": "1 month, with secondary checks at 5 days and 3 months.",
+    "data_needed": "Daily price bars for the watchlist stocks and benchmark index over many years, labelled news stories with event type and severity, and a point-in-time value proxy such as price-to-book or earnings yield. The agents' own research reports and the self-reported returns are not usable inputs because they cannot be verified or replayed historically.",
+    "testable_now": false,
+    "testable_note": "Daily prices and labelled news are stored, so the price-momentum and news-filter parts can be tested now, but the value component needs point-in-time fundamentals, which are not stored, and the framework's own 2024 and 2025 return claims cannot be verified on the bench.",
+    "status": "new",
+    "status_note": ""
   }
 ]
