@@ -70,9 +70,9 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ## Owed by me
 - Sunday 13 Dec: bring `docs/reports/2026-12-13.md` up to date (Yahoo line, round 28).
-- Round 29: value failed gate 2 (L0272-73, t -1.66, -1.50); closed; review to come.
-- A worker left the main checkout on its own branch on 11 Dec; check `git status -sb`
-  says `main` before every commit.
+- Round 29 closed 11 Dec: value failed gate 2 (L0272-73, t -1.58, -1.50). Review calls
+  left; open-items lists what to fix before an SEC-figure signal passes gate 2.
+- Before every commit, `git status -sb` must say `main` (a worker left it elsewhere once).
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
