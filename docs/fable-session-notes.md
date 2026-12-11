@@ -5,7 +5,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ---
 
-## State (last wake 2026-12-08 13:40 Hong Kong time)
+## State (last wake 2026-12-11 Hong Kong time)
 - **Waiter:** `repo\.claude\orchestrator\wait-event.ps1 -RuntimeDir %USERPROFILE%\.stock-lead
   -Project stock -WakeAt "2026-12-13 19:00"`, in the background. It wakes on every worker
   event of this project (often twice for one task), health events, this repo's queue jobs
@@ -25,7 +25,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   wait (charter and milestones changed by the Orchestrator, 895e9fb; gates unchanged;
   each recommendation logged); the stock-loan rate is fetched; the code may make the
   read-only rate call on his Futu trading connection, nothing else there (decisions.md).
-- **Rounds 17, 18:** stock-loan rate store and nightly read (22:00 run, read-only call).
+- **Rounds 17, 18:** stock-loan rate store; nightly read works (206 rates since 9 Dec).
 - **Rounds 19, 21 done:** the path from a proven signal to a logged recommendation
   (nightly at 22:00, the bench's schedule). What the first proven entry still needs is
   listed in `docs/open-items.md` ("Before the first signal joins the proven set").
@@ -36,14 +36,15 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   Answered; the orchestrator's reading: option c). Not changed: the skip rule for
   HKEX and FINRA. Next, after round 23's review: a round of recorders (option-chain
   summaries nightly; the rating store kept current).
-- First stock-loan rate read worked: 9 Dec 00:47, 206 rates, 2 stocks not shortable.
-- **Round 23 done:** the nightly price steps timed out because Windows throttles the
-  headless run 3 to 6 times and Yahoo's price repair is CPU work; the run now opts out,
-  reads stock-loan rates first, and its steps cannot starve each other. Check the log
-  after the next 22:00 run. Round 27 done 9 Dec 04:27 (step limits; live from the next 22:00 run).
-- **Round 26 (the watcher's memory):** Task 1.1 done 9 Dec 04:26 (cause and fix are
-  requests R29's: per-CPU maths buffers, event model kept; fix live since 02:40). Task
-  1.2 owes the memory line, the test and the 2-hour reading. Workers run again.
+- **Shares reach me as events since 10 Dec** (requests R31). `docs/suggestions.json`:
+  share 40 is `new` (a value score: earnings yield, price-to-book). Next research round:
+  test value on the fair US universe if the fundamentals store is point-in-time; run
+  `ideas_cli suggest` first. Shares 20, 22, 36 keep their one-line reasons.
+- **Nightly run (rounds 23, 27 live since 9 Dec):** Alpaca, Futu and stock-loan reads
+  work. **Yahoo fails:** 9 and 10 Dec `done=7 failed=330+`, the hour spent on failures.
+  Round 28 (live, 11 Dec) Task 1.1 finds and fixes it; read the next Yahoo line after.
+- **Round 26 closed 11 Dec:** watcher near 1.6 GB (was 4.7). Its six review calls are in
+  round 28's plan; Task 1.2 there measures with real severe stories (rise of 100 MB a day?).
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
   main level with or just ahead of origin/main; never push from an older commit.
 - **Inbox:** nothing of mine is open (my two cards closed 8 Dec; the owner may change either).
@@ -53,7 +54,10 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   peers, both at one week. They earn about 0.6% a round trip before costs.
 - News: no drift from the next open or within the hour. Slow signals and results
   surprises do not rank.
-- Question for the owner: close the search as "no signal proven yet", or keep it open for data.
+- **The owner, 11 Dec: the report's goal is to teach** ("learn more about the works done,
+  about the stock, about the algorithm"): plain words, terms defined, phone-readable;
+  format in `docs/reports/README.md`. First one written 11 Dec (`2026-12-13.md`);
+  update that file if more happens before Sunday. It also goes to Telegram.
 
 - **Before a card for the owner:** check `docs/decisions.md` and the inbox's Answered
   section; if an earlier decision settles it, go on without a card. yfinance for any Yahoo
@@ -65,11 +69,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   (not `docs/`); `tests/test_no_personal_details.py` guards it. Review calls: open-items.
 
 ## Owed by me
-- Weekly report: 16 rounds, 263 tests, 0 passed, all eight families tested; at HK$50,000
-  a trade the rankers still fail at Futu's fees and earn nothing at Hang Seng Bank's; the dashboard
-  rule does not rank a fair US universe; the US$378 file is not worth buying (round 12).
-- Weekly report: round 14's wording is a main-module change (list it); ask the owner whether
-  the dormant news step may move a label before the five gates.
+- Sunday 13 Dec: bring `docs/reports/2026-12-13.md` up to date (Yahoo cause, round 28).
+- Plan round 29 (value, share 40) once round 28's Task 1.1 is done.
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
