@@ -2,7 +2,7 @@ from pathlib import Path
 
 from stock_advisor import report_telegram as rt
 
-REPORT = Path(rt.REPORTS_DIR) / "2026-12-13.md"
+REPORT = Path(__file__).parent / "fixtures" / "weekly_report_sample.md"
 
 
 def test_message_holds_the_tested_section_and_no_other():
@@ -10,7 +10,7 @@ def test_message_holds_the_tested_section_and_no_other():
     assert len(msgs) == 1
     msg = msgs[0]
     assert msg.startswith("What we tested, and what it taught us\n")
-    assert msg.count("\n- ") == 7  # the section's seven bullets
+    assert msg.count("\n- ") == 7  # the sample section's seven bullets
     assert "Survivor bias." in msg and "**" not in msg
     for other in ("In one line", "How the algorithm works", "Broken now", "Next week", "Sources:"):
         assert other not in msg

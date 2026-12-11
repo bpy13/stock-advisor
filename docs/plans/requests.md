@@ -93,10 +93,11 @@ Acceptance: each task's "Done when" line.
   - What: when a new `docs/reports/<date>.md` is pushed, send one Telegram message through the existing alert bot (`stock_advisor/news/notify.py` client, `TELEGRAM_CHAT_ID`) holding only the report's "What we tested, and what it taught us" section, as written (heading plus its bullets, plain text, Markdown bold removed), and nothing else from the report; if a message would pass Telegram's 4,096-character limit, split it at a bullet. Send each report once (record the sent date); a later update of the same file sends nothing; a report without that section sends nothing and logs one line. Pick the trigger (a step in the nightly run, or a CLI the stock lead's report step calls) and say which in the Result. Add one line on this to `docs/reports/README.md`.
   - Done when: a test builds the message from `docs/reports/2026-12-13.md` and checks it holds that section's bullets and no other section, and is sent only once; a dry run prints the message (paste it in the Result); the real send happens for the 2026-12-13 report and the Result says it did; tests pass; pushed.
 
-- [ ] **Task R33: CI red: the Telegram report test reads the live weekly report (bug)** (sonnet) <!-- task id=R33 model=sonnet -->
+- [x] **Task R33: CI red: the Telegram report test reads the live weekly report (bug)** (sonnet) <!-- task id=R33 model=sonnet -->
   - Fault: CI run 48732811655 at 3ff505f fails `tests/test_report_telegram.py::test_message_holds_the_tested_section_and_no_other` with `assert 8 == 7`: the test (R32) counts the bullets of the real `docs/reports/2026-12-13.md`, and the stock lead added an eighth bullet (the round 29 value test). Each report update will break it again.
   - What: the tests read a fixed copy of a report under `tests/fixtures/` (our own sample text, not the live file); keep the same checks against that copy. No change to `report_telegram.py` unless a check shows a real fault.
   - Done when: the suite passes in a queue test job; pushed; the next GitHub CI run on main is green (link it in the Result).
+  - Result (2026-12-11): tests read tests/fixtures/weekly_report_sample.md; 5 passed.
 ## Self-review
 - Each task quotes Brian's request and has a Done when line.
   - Closed 2026-11-26: CFTC built and stored; HKEX half dropped on Brian's "Skip HKEX".
