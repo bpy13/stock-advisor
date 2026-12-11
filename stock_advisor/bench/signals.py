@@ -790,3 +790,26 @@ register(Signal(
            "public only weeks after the quarter, so the test uses only reports filed by, and dated at, "
            "the 45-day filing deadline",
 ))
+
+
+# --- Round 29 (plan 2026-12-11 round 29, Task 1.2) -------------------------------------------
+# Value: trailing earnings and book value per share (`table.value_columns`, each public from the
+# session after its SEC filing, in the adjusted close's units) over the day's close. US stocks only.
+
+def _per_price(name: str, positive_only: bool = False) -> ScoreFn:
+    """A per-share figure over the day's close; with ``positive_only``, no score at or below 0."""
+    def score(table: pd.DataFrame, horizon: str) -> pd.Series:
+        figure = table[name].astype(float)
+        keep = ~table["symbol"].isin(INDEX_SYMBOLS) & (figure > 0 if positive_only else True)
+        return _only(figure / table["close"].astype(float), keep)
+    return score
+
+
+register(Signal(
+    name="value", family="value",
+    variants={"earnings_yield": _per_price("eps_ttm"),
+              "book_to_price": _per_price("book_ps", positive_only=True)},
+    reason="cheap stocks earn more because investors overpay for exciting ones (the logic of "
+           "`docs/suggestions.json` entry 40, a value-investing framework); published source: Fama "
+           "and French 1992, 'The cross-section of expected stock returns', Journal of Finance 47(2)",
+))

@@ -534,3 +534,20 @@ def test_inst_holdings_change_scores_its_table_columns():
     assert np.allclose(signal.variants["share_change"](t, "20d"), t["inst_shares_chg"])
     # The round's money gate: Futu's fees at a HK$50,000 trade, both variants.
     assert signal.costs == {v: ("futu", 50_000) for v in signal.variants}
+
+
+def test_value_scores_divide_the_per_share_figure_by_the_close():
+    t = pd.DataFrame({
+        "symbol": ["AAA", "BBB", "CCC", "DDD", "^GSPC"],
+        "close": [50.0, 20.0, 10.0, 40.0, 5000.0],
+        "eps_ttm": [5.0, -2.0, np.nan, 2.0, 1.0],
+        "book_ps": [25.0, 10.0, -3.0, 0.0, 1.0],
+    })
+    signal = REGISTRY["value"]
+    assert signal.family == "value" and set(signal.variants) == {"earnings_yield", "book_to_price"}
+    # Earnings yield: a loss scores negative; no four filed quarters (NaN) and the index score nothing.
+    assert np.allclose(signal.variants["earnings_yield"](t, "20d"), [0.1, -0.1, np.nan, 0.05, np.nan],
+                       equal_nan=True)
+    # Book to price: negative or zero book scores nothing.
+    assert np.allclose(signal.variants["book_to_price"](t, "20d"), [0.5, 0.5, np.nan, np.nan, np.nan],
+                       equal_nan=True)
