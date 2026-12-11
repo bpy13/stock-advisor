@@ -4,7 +4,7 @@ import os
 # (about 1.5 GB with 20 logical CPUs, measured in R30); no test needs the threads. Set before
 # numpy is first imported.
 for _var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
-    os.environ.setdefault(_var, "1")
+    os.environ[_var] = "1"  # assigned, not setdefault: the job queue sets 4 and would win
 
 import pytest  # noqa: E402
 
