@@ -44,7 +44,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   Round 28 Task 1.1 fixed it 11 Dec (VPN made each new connection 12-14 s, past the
   library's 10 s; now 60 s, one reused thread). Owed: read the 11 Dec 22:00 Yahoo line.
 - **Round 26 closed 11 Dec:** watcher near 1.6 GB (was 4.7). Its six review calls are in
-  round 28's plan; Task 1.2 there measures with real severe stories (rise of 100 MB a day?).
+  round 28's plan. It rises about 40 MB a day; no third replay (open-items): read the
+  watcher's memory lines for each weekly report; a worker looks if a day passes 2.5 GB.
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
   main level with or just ahead of origin/main; never push from an older commit.
 - **Inbox:** nothing of mine is open (my two cards closed 8 Dec; the owner may change either).
@@ -72,7 +73,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - Sunday 13 Dec: bring `docs/reports/2026-12-13.md` up to date (Yahoo line, round 28).
 - Round 29 closed 11 Dec: value failed gate 2 (L0272-73, t -1.58, -1.50). Review calls
   left; open-items lists what to fix before an SEC-figure signal passes gate 2.
-- Before every commit, `git status -sb` must say `main` (a worker left it elsewhere once).
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
