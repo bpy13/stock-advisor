@@ -70,8 +70,10 @@ store for `--cycles` cycles and writes one JSON line per step (collect, process,
 cycle, with the process's private memory; `--trace` adds `tracemalloc` growth by source line and
 the commonest object types; `--threads` sets the maths threads (default 4, as the wrapper).
 Example: `conda run -n stock_advisor python scripts/measure_watcher_memory.py --cycles 40`.
-It was checked with `--help` and ruff only; it was not run (the lead's instruction). It fetches
-live sources but sends no alerts and makes no paid calls; the analysis child takes about 2.5 GB,
+It was checked with `--help` and ruff only; it was not run (the lead's instruction). It sends no
+alerts and makes no paid calls. Since the round 26 review it polls no live news source: it replays
+the copy's stored stories of the last 72 hours (`--replay-hours`, `--per-cycle`) as new ones, and
+deletes the temp copy it made. Job 1334 ran before that change, on live sources; the analysis child takes about 2.5 GB,
 so a run goes through the job queue on a PC with memory free.
 
 ## Open
