@@ -18,6 +18,10 @@ Rules:
 - Nothing here is a question for the owner unless the last section says so; questions go to
   `docs/inbox.md`.
 
+**Telegram** (the owner, 2026-12-11; requests Task R32): only the section "What we tested, and
+what it taught us" goes to Telegram. Keep that heading word for word, and write the section so
+it reads alone: it opens with the week's count and defines every term it uses itself.
+
 Sections, in this order (skip one that has nothing to say, except the first and the last):
 1. **In one line:** where the research stands.
 2. **How the algorithm works:** the gates and terms this week's results need, briefly.
