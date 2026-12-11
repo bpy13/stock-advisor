@@ -228,6 +228,15 @@ def record_proven() -> None:
         write_log(line)
 
 
+def send_reports() -> None:
+    """Send each new weekly report (docs/reports) to Telegram, once. A failure is one log line."""
+    from stock_advisor import report_telegram
+
+    line = report_telegram.nightly_line()
+    print(line)
+    write_log(line)
+
+
 def _now() -> datetime:
     return datetime.now()
 
@@ -315,6 +324,7 @@ def main() -> int:
     stale = _not_refreshed(store_lines)
     _run_with_limit("live record", lambda: record_live(stale), LABELS_LIMIT_SECONDS)
     record_proven()
+    send_reports()
     return 1 if symbols and not added else 0
 
 

@@ -20,6 +20,7 @@ def _load():
 def _load_with_log(monkeypatch, tmp_path):
     rm = _load()
     monkeypatch.setattr(rm.market_data, "INTRADAY_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(rm, "send_reports", lambda: None)  # never a real Telegram send in tests
     return rm
 
 
