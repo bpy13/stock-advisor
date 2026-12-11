@@ -42,7 +42,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Nightly run (rounds 23, 27 live since 9 Dec):** Alpaca, Futu and stock-loan reads
   work. **Yahoo fails:** 9 and 10 Dec `done=7 failed=330+`, the hour spent on failures.
   Round 28 Task 1.1 fixed it 11 Dec (VPN made each new connection 12-14 s, past the
-  library's 10 s; now 60 s, one reused thread). Owed: read the 11 Dec 22:00 Yahoo line.
+  library's 10 s; now 60 s, one reused thread). Live 11 Dec: `done=423 failed=3` in 763 s.
 - **Round 26 closed 11 Dec:** watcher near 1.6 GB (was 4.7). Its six review calls are in
   round 28's plan. It rises about 40 MB a day; no third replay (open-items): read the
   watcher's memory lines for each weekly report; a worker looks if a day passes 2.5 GB.
@@ -71,7 +71,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 25 closed 9 Dec:** `tests/test_no_personal_details.py` guards files outside `docs/`.
 
 ## Owed by me
-- Sunday 13 Dec: bring `docs/reports/2026-12-13.md` up to date (Yahoo line, round 28).
+- Sunday 13 Dec: bring `docs/reports/2026-12-13.md` up to date (Yahoo line done 11 Dec).
 - Rounds 28, 29 closed 11 Dec. Value failed gate 2 (L0272-73, t -1.58, -1.50).
 
 ## What I decided and why
