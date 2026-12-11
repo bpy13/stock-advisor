@@ -34,3 +34,5 @@ Sections, in this order (skip one that has nothing to say, except the first and 
 7. **Spent:** US dollars this week, and on what.
 8. **Next week.**
 9. **From the owner:** what the stock lead needs from him, or "nothing".
+
+**Telegram:** the nightly 22:00 run (`record_minutes.send_reports`, `stock_advisor/report_telegram.py`) sends each new report's "What we tested, and what it taught us" section once; a later edit sends nothing.
