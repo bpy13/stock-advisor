@@ -25,9 +25,8 @@ Each line is marked **checked** (run today and read) or **inferred**.
    `chrome`, `chrome120`, `chrome124`, `chrome131`, `firefox` took 11.6 to 14.1 s;
    `chrome110`, `chrome116`, `safari`, `edge101` took 1.1 to 1.4 s. The curl command
    line took 1.1 s. yfinance uses the `chrome` profile.
-4. **Checked.** The PC's DNS server is 10.3.0.2, on the adapter "NordWhisper" (a
-   NordVPN tunnel), which is up. It resolves `query2.finance.yahoo.com` to 10.0.0.128,
-   a private address. Public DNS (1.1.1.1) times out. So Yahoo traffic goes through
+4. **Checked.** The PC's DNS server sits on a VPN tunnel's network adapter, which is
+   up. It resolves `query2.finance.yahoo.com` to a private address. Public DNS (1.1.1.1) times out. So Yahoo traffic goes through
    the VPN.
 5. **Inferred.** The VPN path slows the TLS handshake of newer Chrome profiles (their
    larger first message) by about 11 seconds. The fault sits on this PC's network
