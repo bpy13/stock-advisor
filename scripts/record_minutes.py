@@ -128,7 +128,9 @@ def _refresh_with_limit(source: str, limit_seconds: float) -> str:
         try:
             deadline = prices_cli._clock() + limit_seconds
             r = prices_cli.refresh(source, list(STORE_INTERVALS), deadline=deadline)
-            line = (f"store {source}: done={r.done} failed={r.failed} cut_off={r.cut_off} "
+            # The first error alone: a whole night of one fault reads as one cause (round 28).
+            first = f" (first error: {r.first_error})" if r.first_error else ""
+            line = (f"store {source}: done={r.done} failed={r.failed}{first} cut_off={r.cut_off} "
                     f"bars_added={r.added}")
             if r.stopped:
                 line += f" {STOPPED_CUT_OFFS}; {r.left} fetches left for the next night"

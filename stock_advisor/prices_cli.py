@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import queue
 import threading
 import time
 from datetime import date
@@ -36,6 +37,7 @@ class RefreshResult(NamedTuple):
     added: int  # bars added
     left: int  # fetches not reached before the deadline or the stop
     stopped: bool = False  # stopped after CUT_OFFS_IN_A_ROW cut-off fetches in a row
+    first_error: str = ""  # the first failed fetch's error, so the log line names the fault
 
 
 class FetchCutOff(Exception):
@@ -53,23 +55,40 @@ def _serves(module, item) -> bool:
     return (market is None or item.market == market) and (kinds is None or item.kind in kinds)
 
 
-def _fetch_with_limit(module, symbol: str, interval: str, start, limit_seconds: float):
-    """``module.fetch`` in a daemon thread; raise FetchCutOff if it has not answered in time.
+class _FetchThread:
+    """One daemon thread that runs a walk's fetches in turn.
+
+    curl_cffi (under yfinance) keeps one connection per thread, and a new connection to Yahoo
+    took 12-14 s on the owner's PC (round 28), so the fetches share a thread. A thread whose
+    fetch was cut off is left to finish on its own and the walk starts a new one."""
+
+    def __init__(self) -> None:
+        self.jobs: queue.SimpleQueue = queue.SimpleQueue()
+        threading.Thread(target=self._run, name="fetch", daemon=True).start()
+
+    def _run(self) -> None:
+        while (job := self.jobs.get()) is not None:
+            call, result, answered = job
+            try:
+                result["bars"] = call()
+            except BaseException as exc:  # handed to the walk, which decides what it means
+                result["error"] = exc
+            answered.set()
+
+    def stop(self) -> None:
+        self.jobs.put(None)  # ends the thread once its current fetch, if any, returns
+
+
+def _fetch_with_limit(worker: _FetchThread, module, symbol: str, interval: str, start,
+                      limit_seconds: float):
+    """``module.fetch`` on ``worker``; raise FetchCutOff if it has not answered in time.
 
     yfinance and the Futu SDK have no hard deadline of their own. A late answer is dropped:
     only this walk writes to the store."""
     result: dict = {}
-
-    def work() -> None:
-        try:
-            result["bars"] = module.fetch(symbol, interval, start, None)
-        except BaseException as exc:  # handed to the walk, which decides what it means
-            result["error"] = exc
-
-    thread = threading.Thread(target=work, name=f"fetch-{symbol}-{interval}", daemon=True)
-    thread.start()
-    thread.join(limit_seconds)
-    if thread.is_alive():
+    answered = threading.Event()
+    worker.jobs.put((lambda: module.fetch(symbol, interval, start, None), result, answered))
+    if not answered.wait(limit_seconds):
         raise FetchCutOff(f"cut off after {limit_seconds:.0f} s")
     if "error" in result:
         raise result["error"]
@@ -106,52 +125,62 @@ def refresh(source: str, intervals: list[str], limit: int | None = None,
     jobs.sort(key=lambda job: (_KIND_ORDER.get(job[1].kind, 2),
                                _stored_at(source, job[0], job[1].symbol)))
     done = failed = cut_off = added = cut_offs_in_a_row = 0
-    for n, (interval, item) in enumerate(jobs):
-        left = None if deadline is None else deadline - _clock()
-        if left is not None and left <= 0:
-            log.warning("%s: time limit reached; %d symbol fetches wait", source, len(jobs) - n)
-            return RefreshResult(done, failed, cut_off, added, len(jobs) - n)
-        stored = price_store.read_bars(item.symbol, interval, adjusted=False, source=source)
-        before = len(stored)
-        # Hourly bars have no adjusted form, so only recent bars need fetching; a full
-        # re-download since 2016 took Alpaca 8 hours a night. Daily stays whole, because
-        # the adjusted history changes after every dividend.
-        start = None
-        if interval == "60m" and before:
-            start = stored.index.max() - pd.Timedelta(days=HOURLY_OVERLAP_DAYS)
-        # Never log a holding's symbol: the console and logs are not private.
-        name = "a holding" if item.kind == "holding" else item.symbol
-        try:
-            fetch_limit = FETCH_LIMIT_SECONDS if left is None else min(FETCH_LIMIT_SECONDS, left)
-            raw, adjusted = _fetch_with_limit(module, item.symbol, interval, start, fetch_limit)
-            if raw.empty:
-                raise ValueError("no bars returned")
-            price_store.write_bars(source, interval, item.symbol, raw, adjusted)
-        except QuotaExhausted:
-            waiting = len(jobs) - n
-            failed += waiting
-            log.warning("%s: history quota used up; %d symbol fetches wait", source, waiting)
-            break
-        except FetchCutOff as exc:
-            cut_off += 1
-            cut_offs_in_a_row += 1
-            log.warning("%s %s %s", name, interval, exc)
-            if cut_offs_in_a_row >= CUT_OFFS_IN_A_ROW:
-                waiting = len(jobs) - n - 1
-                log.warning("%s: %d fetches in a row cut off; stopped, %d symbol fetches wait",
-                            source, cut_offs_in_a_row, waiting)
-                return RefreshResult(done, failed, cut_off, added, waiting, True)
-            continue  # no pause: the cut-off itself took the fetch limit
-        except Exception as exc:  # one bad symbol must not stop the walk
-            failed += 1
-            log.warning("%s %s failed: %s", name, interval, exc)
-        else:
-            done += 1
-            after = len(price_store.read_bars(item.symbol, interval, adjusted=False, source=source))
-            added += after - before
-        cut_offs_in_a_row = 0
-        time.sleep(PAUSE_SECONDS)
-    return RefreshResult(done, failed, cut_off, added, 0)
+    waiting, stopped, first_error = 0, False, ""
+    worker = _FetchThread()
+    try:
+        for n, (interval, item) in enumerate(jobs):
+            left = None if deadline is None else deadline - _clock()
+            if left is not None and left <= 0:
+                waiting = len(jobs) - n
+                log.warning("%s: time limit reached; %d symbol fetches wait", source, waiting)
+                break
+            stored = price_store.read_bars(item.symbol, interval, adjusted=False, source=source)
+            before = len(stored)
+            # Hourly bars have no adjusted form, so only recent bars need fetching; a full
+            # re-download since 2016 took Alpaca 8 hours a night. Daily stays whole, because
+            # the adjusted history changes after every dividend.
+            start = None
+            if interval == "60m" and before:
+                start = stored.index.max() - pd.Timedelta(days=HOURLY_OVERLAP_DAYS)
+            # Never log a holding's symbol: the console and logs are not private.
+            name = "a holding" if item.kind == "holding" else item.symbol
+            try:
+                fetch_limit = FETCH_LIMIT_SECONDS if left is None else min(FETCH_LIMIT_SECONDS, left)
+                raw, adjusted = _fetch_with_limit(worker, module, item.symbol, interval, start,
+                                                  fetch_limit)
+                if raw.empty:
+                    raise ValueError("no bars returned")
+                price_store.write_bars(source, interval, item.symbol, raw, adjusted)
+            except QuotaExhausted:
+                failed += len(jobs) - n  # counted as failed, not as left for later
+                log.warning("%s: history quota used up; %d symbol fetches wait", source, len(jobs) - n)
+                break
+            except FetchCutOff as exc:
+                cut_off += 1
+                cut_offs_in_a_row += 1
+                worker.stop()  # the cut-off fetch keeps the old thread busy until it returns
+                worker = _FetchThread()
+                log.warning("%s %s %s", name, interval, exc)
+                if cut_offs_in_a_row >= CUT_OFFS_IN_A_ROW:
+                    waiting = len(jobs) - n - 1
+                    log.warning("%s: %d fetches in a row cut off; stopped, %d symbol fetches wait",
+                                source, cut_offs_in_a_row, waiting)
+                    stopped = True
+                    break
+                continue  # no pause: the cut-off itself took the fetch limit
+            except Exception as exc:  # one bad symbol must not stop the walk
+                failed += 1
+                first_error = first_error or f"{type(exc).__name__}: {exc}"
+                log.warning("%s %s failed: %s", name, interval, exc)
+            else:
+                done += 1
+                after = len(price_store.read_bars(item.symbol, interval, adjusted=False, source=source))
+                added += after - before
+            cut_offs_in_a_row = 0
+            time.sleep(PAUSE_SECONDS)
+    finally:
+        worker.stop()
+    return RefreshResult(done, failed, cut_off, added, waiting, stopped, first_error)
 
 
 def compare(report_dir: Path | None = None) -> Path:

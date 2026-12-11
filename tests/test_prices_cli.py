@@ -29,13 +29,13 @@ def _setup(monkeypatch, tmp_path):
 
 def test_refresh_continues_after_failure_and_counts(monkeypatch, tmp_path):
     _setup(monkeypatch, tmp_path)
-    assert prices_cli.refresh("yahoo", ["1d"]) == (2, 1, 0, 4, 0, False)
-    assert prices_cli.refresh("yahoo", ["1d"]) == (2, 1, 0, 0, 0, False)  # second run adds nothing
+    assert prices_cli.refresh("yahoo", ["1d"])[:6] == (2, 1, 0, 4, 0, False)
+    assert prices_cli.refresh("yahoo", ["1d"])[:6] == (2, 1, 0, 0, 0, False)  # second run adds nothing
 
 
 def test_limit(monkeypatch, tmp_path):
     _setup(monkeypatch, tmp_path)
-    assert prices_cli.refresh("yahoo", ["1d"], limit=1) == (1, 0, 0, 2, 0, False)
+    assert prices_cli.refresh("yahoo", ["1d"], limit=1)[:6] == (1, 0, 0, 2, 0, False)
 
 
 def test_main_prints_summary_and_status_without_symbols(monkeypatch, tmp_path, capsys):
@@ -103,7 +103,7 @@ def _one_market(monkeypatch, tmp_path, source):
 def test_unserved_symbols_skipped_holdings_first_and_holding_names_not_logged(monkeypatch, tmp_path, caplog):
     source = OneMarketSource()
     _one_market(monkeypatch, tmp_path, source)
-    assert prices_cli.refresh("futu", ["1d"]) == (2, 1, 0, 2, 0, False)  # AAPL and the index are skipped, not failed
+    assert prices_cli.refresh("futu", ["1d"])[:6] == (2, 1, 0, 2, 0, False)  # AAPL and the index are skipped, not failed
     assert source.asked == ["0002.HK", "2800.HK", "0700.HK"]
     assert "0002.HK" not in caplog.text and "a holding 1d failed" in caplog.text
 
@@ -111,7 +111,7 @@ def test_unserved_symbols_skipped_holdings_first_and_holding_names_not_logged(mo
 def test_quota_exhausted_stops_the_walk(monkeypatch, tmp_path, caplog):
     source = OneMarketSource(quota=1)
     _one_market(monkeypatch, tmp_path, source)
-    assert prices_cli.refresh("futu", ["1d", "60m"]) == (0, 6, 0, 0, 0, False)  # 1 failed + 5 waiting
+    assert prices_cli.refresh("futu", ["1d", "60m"])[:6] == (0, 6, 0, 0, 0, False)  # 1 failed + 5 waiting
     assert len(source.asked) == 1 and "5 symbol fetches wait" in caplog.text
 
 
@@ -150,13 +150,13 @@ def _clocked(monkeypatch, tmp_path, hang=()):
 
 def test_a_walk_cut_off_by_its_deadline_keeps_its_work_and_resumes_with_the_rest_first(monkeypatch, tmp_path):
     source = _clocked(monkeypatch, tmp_path)
-    assert prices_cli.refresh("yahoo", ["1d"]) == (4, 0, 0, 8, 0, False)
+    assert prices_cli.refresh("yahoo", ["1d"])[:6] == (4, 0, 0, 8, 0, False)
     for n, symbol in enumerate("ABCD"):  # an earlier night wrote them in watchlist order
         os.utime(price_store._path("yahoo", "1d", "raw", symbol), (1000 + n, 1000 + n))
     source.asked.clear()
     deadline = prices_cli._clock() + 2
     result = prices_cli.refresh("yahoo", ["1d"], deadline=deadline)
-    assert result == (2, 0, 0, 0, 2, False) and result.left == 2  # two fetched, two not reached
+    assert result[:6] == (2, 0, 0, 0, 2, False) and result.left == 2  # two fetched, two not reached
     assert source.asked == ["A", "B"]
     assert all(price_store._path("yahoo", "1d", "raw", s).stat().st_mtime > 2000 for s in "AB")
     source.asked.clear()
@@ -192,7 +192,7 @@ def test_a_fetch_that_never_answers_is_cut_off_and_counted_and_the_walk_goes_on(
     began = time.monotonic()
     result = prices_cli.refresh("yahoo", ["1d"])
     assert time.monotonic() - began < 5
-    assert result == (3, 0, 1, 6, 0, False) and result.cut_off == 1
+    assert result[:6] == (3, 0, 1, 6, 0, False) and result.cut_off == 1
     assert source.asked == ["A", "B", "C", "D"]
     assert "B 1d cut off after 0 s" in caplog.text
     assert not price_store._path("yahoo", "1d", "raw", "B").exists()
@@ -202,7 +202,7 @@ def test_a_fetch_that_never_answers_is_cut_off_and_counted_and_the_walk_goes_on(
 def test_a_quota_stop_inside_the_limited_fetch_still_stops_the_walk(monkeypatch, tmp_path):
     source = OneMarketSource(quota=0)
     _one_market(monkeypatch, tmp_path, source)
-    assert prices_cli.refresh("futu", ["1d"]) == (0, 3, 0, 0, 0, False)
+    assert prices_cli.refresh("futu", ["1d"])[:6] == (0, 3, 0, 0, 0, False)
 
 
 # Round 27 Task 1.1: cut-off fetches leave threads behind, so a source is stopped for the night
@@ -215,7 +215,7 @@ def test_a_source_with_5_cut_offs_in_a_row_is_stopped_and_resumes_the_next_night
     monkeypatch.setattr(prices_cli, "load_watchlist", lambda: items)
     monkeypatch.setattr(prices_cli, "FETCH_LIMIT_SECONDS", 0.05)
     result = prices_cli.refresh("yahoo", ["1d"])
-    assert result == (1, 0, 5, 2, 1, True) and result.stopped
+    assert result[:6] == (1, 0, 5, 2, 1, True) and result.stopped
     assert source.asked == ["A", "B", "C", "D", "E", "F"]  # G is not reached
     source.release.set()  # release the left-behind threads; the next night they answer
     source.asked.clear()
@@ -230,3 +230,31 @@ def test_a_fetch_that_answers_resets_the_run_of_cut_offs(monkeypatch, tmp_path):
     monkeypatch.setattr(prices_cli, "FETCH_LIMIT_SECONDS", 0.05)
     result = prices_cli.refresh("yahoo", ["1d"])
     assert result.cut_off == 6 and not result.stopped
+
+
+# Round 28 Task 1.1: curl_cffi gives each thread its own connection, and a new connection to
+# Yahoo took 12-14 s on the owner's PC; a fresh thread per fetch paid that on every fetch.
+
+
+def test_fetches_share_one_thread_until_one_is_cut_off(monkeypatch, tmp_path):
+    source = _clocked(monkeypatch, tmp_path, hang=("B",))
+    threads = {}
+    inner = source.fetch
+
+    def fetch(symbol, interval, start, end):
+        threads[symbol] = threading.current_thread()
+        return inner(symbol, interval, start, end)
+
+    source.fetch = fetch
+    items = [WatchItem(s, "US", "stock", s) for s in "ABCD"]
+    monkeypatch.setattr(prices_cli, "load_watchlist", lambda: items)
+    monkeypatch.setattr(prices_cli, "FETCH_LIMIT_SECONDS", 0.3)
+    prices_cli.refresh("yahoo", ["1d"])
+    source.release.set()
+    assert threads["A"] is threads["B"]  # one connection serves the walk
+    assert threads["C"] is threads["D"] and threads["C"] is not threads["B"]  # B's thread is left behind
+
+
+def test_the_first_error_is_kept_for_the_log_line(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path)
+    assert prices_cli.refresh("yahoo", ["1d"]).first_error == "RuntimeError: boom"

@@ -68,3 +68,16 @@ def test_hourly_skips_non_stock_markets(monkeypatch):
     ticker = _patch(monkeypatch, _daily())
     raw, adj = yahoo.fetch("^HSI", "60m", None, None)
     assert raw.empty and adj is None and ticker.calls == []
+
+
+# Round 28 Task 1.1: a new connection to Yahoo took 12-14 s on the owner's PC, past yfinance's
+# 10 s default, and yfinance hid the timeout as "possibly delisted" with no bars.
+
+
+def test_history_waits_longer_than_a_slow_new_connection_and_raises_its_error(monkeypatch):
+    ticker = _patch(monkeypatch, _daily())
+    yahoo.fetch("AAPL", "1d", None, None)
+    yahoo.fetch("AAPL", "60m", None, None)
+    for call in ticker.calls:
+        assert call["timeout"] >= 30
+        assert call["raise_errors"] is True

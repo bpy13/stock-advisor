@@ -12,6 +12,9 @@ log = logging.getLogger(__name__)
 HOURLY_DAYS = 725  # Yahoo allows 730 days; the HK date start lands ahead of UTC
 _RENAME = {"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "volume"}
 _PRICE = ["open", "high", "low", "close"]
+# yfinance waits 10 s by default; a new connection to Yahoo took 12-14 s on the owner's PC
+# (round 28). raise_errors makes a timeout an error instead of an empty "possibly delisted".
+_HISTORY_ARGS = {"auto_adjust": False, "repair": True, "timeout": 60, "raise_errors": True}
 
 
 def _empty() -> pd.DataFrame:
@@ -40,7 +43,7 @@ def fetch(symbol: str, interval: str, start=None, end=None) -> tuple[pd.DataFram
     market = quality.market_of(symbol)
     ticker = yf.Ticker(symbol)
     if interval == "1d":
-        hist = ticker.history(period="max", interval="1d", auto_adjust=False, repair=True)
+        hist = ticker.history(period="max", interval="1d", **_HISTORY_ARGS)
     else:
         if market not in ("HK", "US"):
             return _empty(), None
@@ -49,7 +52,7 @@ def fetch(symbol: str, interval: str, start=None, end=None) -> tuple[pd.DataFram
             lo = max(lo, pd.Timestamp(start).tz_localize(None))
         hist = ticker.history(start=lo.strftime("%Y-%m-%d"),
                               end=None if end is None else pd.Timestamp(end).strftime("%Y-%m-%d"),
-                              interval="60m", auto_adjust=False, repair=True)
+                              interval="60m", **_HISTORY_ARGS)
     if hist is None or hist.empty:
         return _empty(), None
     hist = hist[~hist.index.duplicated(keep="last")].sort_index()

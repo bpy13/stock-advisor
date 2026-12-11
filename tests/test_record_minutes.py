@@ -346,7 +346,8 @@ def test_a_step_stopped_at_its_limit_logs_its_counts_and_counts_as_not_refreshed
 
     monkeypatch.setattr(rm.prices_cli, "refresh", fake_refresh)
     lines = rm.refresh_store()
-    assert all(0 < d <= rm.SOURCE_LIMIT_SECONDS for d in deadlines)  # the walk gets the step's limit
+    # The tolerance absorbs float rounding of (clock + limit) - clock (3600.0000000000036 seen).
+    assert all(0 < d <= rm.SOURCE_LIMIT_SECONDS + 1e-6 for d in deadlines)  # the walk gets the step's limit
     yahoo = next(line for line in lines if line.startswith("store yahoo:"))
     assert "done=150 failed=3 cut_off=2 bars_added=900" in yahoo
     assert "stopped at the time limit; 271 fetches left for the next night" in yahoo
@@ -433,3 +434,21 @@ def test_a_source_with_nothing_done_is_named_in_the_labels_line(monkeypatch, tmp
     _fake_night(monkeypatch, rm, clock, step, events, minute_seconds=60)
     assert rm.main() == 0
     assert events[-2][0] == "live" and events[-2][2] == (last,)
+
+
+# Round 28 Task 1.1: 336 failures a night were unreadable from the log; the line names the first.
+
+
+def test_a_step_with_failures_names_its_first_error_once(monkeypatch, tmp_path):
+    rm = _load_with_log(monkeypatch, tmp_path)
+
+    def fake_refresh(source, intervals, limit=None, deadline=None):
+        if source == "yahoo":
+            return rm.prices_cli.RefreshResult(7, 336, 0, 28, 0, False, "Timeout: took 10 s")
+        return rm.prices_cli.RefreshResult(1, 0, 0, 2, 0)
+
+    monkeypatch.setattr(rm.prices_cli, "refresh", fake_refresh)
+    lines = rm.refresh_store()
+    yahoo = next(line for line in lines if line.startswith("store yahoo:"))
+    assert "failed=336 (first error: Timeout: took 10 s) cut_off=0" in yahoo
+    assert "first error" not in next(line for line in lines if line.startswith("store alpaca:"))
