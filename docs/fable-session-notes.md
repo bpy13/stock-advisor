@@ -25,7 +25,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   wait (charter and milestones changed by the Orchestrator, 895e9fb; gates unchanged;
   each recommendation logged); the stock-loan rate is fetched; the code may make the
   read-only rate call on his Futu trading connection, nothing else there (decisions.md).
-- **Rounds 17, 18:** stock-loan rate store; nightly read works (206 rates since 9 Dec).
 - **Rounds 19, 21 done:** the path from a proven signal to a logged recommendation
   (nightly at 22:00, the bench's schedule). What the first proven entry still needs is
   listed in `docs/open-items.md` ("Before the first signal joins the proven set").
@@ -42,7 +41,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   `ideas_cli suggest` first. Shares 20, 22, 36 keep their one-line reasons.
 - **Nightly run (rounds 23, 27 live since 9 Dec):** Alpaca, Futu and stock-loan reads
   work. **Yahoo fails:** 9 and 10 Dec `done=7 failed=330+`, the hour spent on failures.
-  Round 28 (live, 11 Dec) Task 1.1 finds and fixes it; read the next Yahoo line after.
+  Round 28 Task 1.1 fixed it 11 Dec (VPN made each new connection 12-14 s, past the
+  library's 10 s; now 60 s, one reused thread). Owed: read the 11 Dec 22:00 Yahoo line.
 - **Round 26 closed 11 Dec:** watcher near 1.6 GB (was 4.7). Its six review calls are in
   round 28's plan; Task 1.2 there measures with real severe stories (rise of 100 MB a day?).
 - **History was rewritten 8 Dec 13:57** (R28). Before a commit, `git status -sb` must show
@@ -69,11 +69,11 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   (not `docs/`); `tests/test_no_personal_details.py` guards it. Review calls: open-items.
 
 ## Owed by me
-- Sunday 13 Dec: bring `docs/reports/2026-12-13.md` up to date (Yahoo cause, round 28).
-- Plan round 29 (value, share 40) once round 28's Task 1.1 is done.
+- Sunday 13 Dec: bring `docs/reports/2026-12-13.md` up to date (Yahoo line, round 28).
+- Plan round 29 (value, share 40): next.
+- A worker left the main checkout on its own branch on 11 Dec; check `git status -sb`
+  says `main` before every commit.
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
   The hold-out of reversal's one-position row (L0245) is spent.
-
-## Facts worth keeping
