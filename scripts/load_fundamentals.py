@@ -4,7 +4,8 @@
 
 One SEC company-facts request per stock (about 100, at the EDGAR adapter's 0.15 s gap), kept
 gzipped in data/cache/fundamentals/facts/ so a rerun makes no request (delete a file to refetch).
-Writes data/cache/fundamentals/quarters.parquet and logs counts without symbols.
+Writes data/cache/fundamentals/quarters.parquet, plus book.parquet (every filed version of
+shareholders' equity and the share count), and logs counts without symbols.
 Needs SEC_CONTACT_EMAIL in .env (the SEC's fair-access rule).
 """
 
@@ -47,6 +48,8 @@ def main() -> int:
     result = load(symbols, cik_by_symbol, lambda cik: fetch_facts(http, cik, facts_dir))
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     result.quarters.to_parquet(OUT_DIR / "quarters.parquet", index=False)
+    result.book.to_parquet(OUT_DIR / "book.parquet", index=False)
+    log.info("book: %d stocks, %d rows", result.book["symbol"].nunique(), len(result.book))
     log.info("summary: %s", json.dumps(summary(result)))
     return 0
 

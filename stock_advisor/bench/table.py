@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 from stock_advisor import calendars, price_store, quality
-from stock_advisor.bench.fundamentals import SUSPECT_DAYS
+from stock_advisor.bench.fundamentals import GAP_DAYS, QUARTER_DAYS, SUSPECT_DAYS
 from stock_advisor.watchlist import load_watchlist
 
 CHECKOUT_DATA = Path(__file__).resolve().parents[2] / "data"
@@ -61,6 +61,14 @@ YEAR_AGO_DAYS = (350, 380)  # the same fiscal quarter a year earlier (52/53-week
 # watchlist company's quarterly EPS exceeds a few hundred dollars.
 EPS_LIMIT = 10_000.0
 SUE_INPUTS = {"eps_sue": ("eps_diluted", "eps_filed"), "revenue_sue": ("revenue", "revenue_filed")}
+# Value inputs (round 29 Task 1.1): trailing four-quarter diluted EPS and book value per share,
+# public from the first session after the filing date and carried up to 200 calendar days (a
+# company files every quarter; two missed filings end the figure).
+BOOK_FILE = Path("cache") / "fundamentals" / "book.parquet"
+VALUE_MAX_AGE_DAYS = 200
+# A day's raw/adjusted close ratio moving by more than this is a split (dividends move it by
+# a few percent at most).
+SPLIT_STEP = 0.2
 # Fund holdings (round 20 Task 1.2): a quarter's change in funds holding the stock and in their
 # total shares, from reports filed by the 13F deadline (45 days after the quarter's end), public
 # from the first session after it and carried up to 100 calendar days from it. The plan's first
@@ -279,6 +287,82 @@ def surprise_columns(sessions: pd.DatetimeIndex, quarters: pd.DataFrame | None) 
     return out
 
 
+def _split_base(raw_close: pd.Series, adj_close: pd.Series) -> pd.Series:
+    """Shares today per share of the first session: the product of the split ratios up to and
+    including each session (2 from a 2-for-1 split's first session on)."""
+    ratio = (raw_close / adj_close).replace([np.inf, -np.inf], np.nan).ffill()
+    step = (ratio / ratio.shift(1)).fillna(1.0)
+    split = (step - 1).abs() > SPLIT_STEP
+    return pd.Series(np.where(split, 1.0 / step, 1.0), index=raw_close.index).cumprod()
+
+
+def value_columns(sessions: pd.DatetimeIndex, quarters: pd.DataFrame | None,
+                  book: pd.DataFrame | None, raw_close: pd.Series | None,
+                  adj_close: pd.Series) -> pd.DataFrame:
+    """`eps_ttm` and `book_ps` of one company on each session, in the units of the table's
+    adjusted close, so ``eps_ttm / close`` is the earnings yield the day's buyer saw.
+
+    A filing states per-share figures in the shares of its filing date. Each figure is moved
+    to the session's shares by the splits after its filing (read from the raw/adjusted close
+    ratio), then onto the adjusted price scale by that session's adjusted/raw ratio. Without
+    raw closes the splits are unknown and both columns are NaN.
+
+    ``eps_ttm``: the sum of the four latest filed quarters' diluted EPS (first-filed values,
+    `fundamentals.parse_quarters`), only when they are four consecutive quarters.
+    ``book_ps``: equity over shares at the latest balance date with filed equity, each the
+    latest version filed by then (`fundamentals.parse_book`); NaN until that date's share
+    count is filed. Negative equity stays negative.
+    """
+    out = pd.DataFrame(np.nan, index=sessions, columns=["eps_ttm", "book_ps"])
+    if raw_close is None:
+        return out
+    base = _split_base(raw_close.reindex(sessions), adj_close.reindex(sessions))
+    to_adjusted = (adj_close / raw_close).reindex(sessions).to_numpy() / base.to_numpy()
+
+    def first_shares(filed: pd.Series) -> np.ndarray:
+        """The split base on each filing date: splits from the session after it are new."""
+        at = np.searchsorted(sessions.to_numpy(), pd.DatetimeIndex(filed).to_numpy(), side="right") - 1
+        return np.where(at >= 0, base.to_numpy()[np.clip(at, 0, None)], 1.0)
+
+    def carry(events: dict) -> np.ndarray:
+        """Figures in first-session shares, indexed by filing date, as of each session."""
+        known = pd.Series(events, dtype=float).sort_index()
+        public = pd.Series(known.to_numpy(), index=known.index + pd.Timedelta(days=1))
+        return asof_series(sessions, public, VALUE_MAX_AGE_DAYS - 1).to_numpy()
+
+    if quarters is not None and not quarters.empty:
+        q = quarters.dropna(subset=["eps_diluted", "eps_filed"])
+        q = q[q["eps_diluted"].abs() <= EPS_LIMIT].sort_values("period_end")
+        q = q.assign(first=q["eps_diluted"].to_numpy() * first_shares(q["eps_filed"]))
+        events = {}
+        for filed in sorted(q["eps_filed"].unique()):
+            last = q[q["eps_filed"] <= filed].tail(4)
+            gaps = last["period_end"].diff().dt.days.dropna()
+            year = len(last) == 4 and gaps.between(QUARTER_DAYS[0] - GAP_DAYS,
+                                                   QUARTER_DAYS[1] + GAP_DAYS).all()
+            events[filed] = last["first"].sum() if year else np.nan
+        out["eps_ttm"] = carry(events) * to_adjusted
+    if book is not None and not book.empty:
+        eq = book.dropna(subset=["equity"])
+        sh = book.dropna(subset=["shares"])
+        events = {}
+        for filed in sorted(set(eq["equity_filed"]) | set(sh["shares_filed"])):
+            e = eq[eq["equity_filed"] <= filed]
+            if e.empty:
+                continue
+            end = e["period_end"].max()
+            e = e[e["period_end"] == end].sort_values("equity_filed").iloc[-1]
+            s_ = sh[(sh["period_end"] == end) & (sh["shares_filed"] <= filed)].sort_values("shares_filed")
+            if s_.empty or s_["shares"].iloc[-1] <= 0:
+                events[filed] = np.nan
+                continue
+            s_ = s_.iloc[-1]
+            events[filed] = e["equity"] / s_["shares"] * first_shares(pd.Series([s_["shares_filed"]]))[0]
+        if events:
+            out["book_ps"] = carry(events) * to_adjusted
+    return out
+
+
 def holdings_changes(versions: pd.DataFrame) -> pd.DataFrame:
     """Each quarter's change against the quarter before, indexed by its 13F deadline.
 
@@ -328,6 +412,12 @@ def load_holdings(root: Path) -> pd.DataFrame | None:
 def load_quarters(root: Path) -> pd.DataFrame | None:
     """The SEC quarters of `scripts/load_fundamentals.py`, if loaded."""
     path = root / FUNDAMENTALS_FILE
+    return pd.read_parquet(path) if path.exists() else None
+
+
+def load_book(root: Path) -> pd.DataFrame | None:
+    """The SEC equity and share counts of `scripts/load_fundamentals.py`, if loaded."""
+    path = root / BOOK_FILE
     return pd.read_parquet(path) if path.exists() else None
 
 
@@ -395,12 +485,13 @@ def slow_columns(sessions: pd.DatetimeIndex, symbol: str, conn: sqlite3.Connecti
 def build_table(symbols: list[tuple[str, str]], conn: sqlite3.Connection | None,
                 issued: pd.DataFrame | None = None, interval: str = "1d",
                 quarters: pd.DataFrame | None = None,
-                holdings: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list[str]]:
+                holdings: pd.DataFrame | None = None,
+                book: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list[str]]:
     """Table for (symbol, market) pairs, plus the symbols with no bars in the store.
 
     ``quarters``: SEC quarters (`load_quarters`) for the US surprise columns; ``holdings``: 13F
-    quarters (`load_holdings`) for the fund-holdings columns. Hong Kong stocks and funds (no
-    rows in either) score NaN.
+    quarters (`load_holdings`) for the fund-holdings columns; ``book``: SEC equity and share
+    counts (`load_book`) for ``book_ps``. Hong Kong stocks and funds (no rows in any) score NaN.
     """
     frames, missing = [], []
     for symbol, market in symbols:
@@ -422,6 +513,12 @@ def build_table(symbols: list[tuple[str, str]], conn: sqlite3.Connection | None,
             mine = (quarters[quarters["symbol"] == symbol]
                     if quarters is not None and market == "US" else None)
             frame = frame.join(surprise_columns(frame.index, mine))
+            my_book = book[book["symbol"] == symbol] if book is not None and market == "US" else None
+            raw = None
+            if mine is not None or my_book is not None:
+                raw_bars = price_store.read_bars(symbol, interval, adjusted=False, source=source)
+                raw = raw_bars["close"].astype(float) if raw_bars is not None and not raw_bars.empty else None
+            frame = frame.join(value_columns(frame.index, mine, my_book, raw, frame["close"]))
             held = (holdings[holdings["symbol"] == symbol]
                     if holdings is not None and market == "US" else None)
             frame = frame.join(holdings_columns(frame.index, held))
@@ -471,7 +568,7 @@ def main(argv: list[str] | None = None) -> int:
     watch = load_watchlist(include_holdings=False)
     table, missing = build_table([(w.symbol, w.market) for w in watch], conn,
                                  load_issued_shares(root), args.interval, load_quarters(root),
-                                 load_holdings(root))
+                                 load_holdings(root), load_book(root))
     out = Path(args.out) if args.out else root / "bench" / f"table_{args.interval}.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(out)

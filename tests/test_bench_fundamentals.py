@@ -96,3 +96,76 @@ def test_facts_are_cached(tmp_path):
     assert fu.fetch_facts(Http(), 7, tmp_path) == {"cik": 7}
     assert fu.fetch_facts(Http(), 7, tmp_path) == {"cik": 7}
     assert Http.calls == 1
+
+
+# --- Book value (round 29 Task 1.1) -------------------------------------------------------------
+
+def _instant(end, val, filed, accn):
+    return {"end": end, "val": val, "filed": filed, "accn": accn}
+
+
+def _book_doc():
+    """Equity at two quarter ends; the 2023-03-31 figure is restated in a later filing."""
+    return {"facts": {
+        "us-gaap": {
+            "StockholdersEquity": {"units": {"USD": [
+                _instant("2023-03-31", 1000.0, "2023-05-01", "A1"),
+                _instant("2023-03-31", 1000.0, "2023-08-01", "A2"),  # comparison figure, same value
+                _instant("2023-06-30", 1100.0, "2023-08-01", "A2"),
+                _instant("2023-03-31", 900.0, "2024-02-01", "A3")]}},  # restated
+            # Only used where StockholdersEquity has no figure for the date.
+            "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": {"units": {"USD": [
+                _instant("2023-03-31", 1500.0, "2023-05-01", "A1"),
+                _instant("2022-12-31", 950.0, "2023-02-01", "A0")]}},
+            "CommonStockSharesOutstanding": {"units": {"shares": [
+                _instant("2023-03-31", 100.0, "2023-05-01", "A1")]}}},
+        "dei": {"EntityCommonStockSharesOutstanding": {"units": {"shares": [
+            _instant("2023-04-25", 99.0, "2023-05-01", "A1"),  # the balance date has a us-gaap count
+            _instant("2023-07-28", 110.0, "2023-08-01", "A2"),
+            _instant("2023-01-30", 95.0, "2023-02-01", "A0")]}}}}}
+
+
+def test_book_keeps_each_restatement_with_its_own_filing_date():
+    b = fu.parse_book(_book_doc(), "AAA")
+    eq = b.dropna(subset=["equity"]).set_index(["period_end", "equity_filed"])["equity"]
+    assert eq.to_dict() == {
+        (pd.Timestamp("2022-12-31"), pd.Timestamp("2023-02-01")): 950.0,  # fallback tag
+        (pd.Timestamp("2023-03-31"), pd.Timestamp("2023-05-01")): 1000.0,
+        (pd.Timestamp("2023-03-31"), pd.Timestamp("2024-02-01")): 900.0,  # the repeat is dropped
+        (pd.Timestamp("2023-06-30"), pd.Timestamp("2023-08-01")): 1100.0}
+    assert (b["symbol"] == "AAA").all()
+
+
+def test_book_share_count_prefers_the_balance_sheet_then_the_cover_page():
+    b = fu.parse_book(_book_doc(), "AAA")
+    sh = b.dropna(subset=["shares"]).set_index(["period_end", "shares_filed"])["shares"]
+    assert sh.to_dict() == {
+        (pd.Timestamp("2022-12-31"), pd.Timestamp("2023-02-01")): 95.0,  # cover page, keyed to the balance date
+        (pd.Timestamp("2023-03-31"), pd.Timestamp("2023-05-01")): 100.0,
+        (pd.Timestamp("2023-06-30"), pd.Timestamp("2023-08-01")): 110.0}
+
+
+def test_book_is_empty_without_equity():
+    assert fu.parse_book({"facts": {}}, "AAA").empty
+
+
+def test_book_share_count_falls_back_to_the_quarters_weighted_diluted_count():
+    doc = _book_doc()
+    del doc["facts"]["dei"]
+    doc["facts"]["us-gaap"]["WeightedAverageNumberOfDilutedSharesOutstanding"] = {"units": {"shares": [
+        {"start": "2023-04-01", "end": "2023-06-30", "val": 108.0, "filed": "2023-08-01"},
+        {"start": "2023-01-01", "end": "2023-06-30", "val": 104.0, "filed": "2023-08-01"},  # six months
+        {"start": "2023-01-01", "end": "2023-03-31", "val": 101.0, "filed": "2023-05-01"}]}}
+    sh = fu.parse_book(doc, "AAA").dropna(subset=["shares"]).set_index("period_end")["shares"]
+    assert sh.to_dict() == {pd.Timestamp("2023-03-31"): 100.0,  # the balance sheet's count wins
+                            pd.Timestamp("2023-06-30"): 108.0}  # the shortest period ending there
+
+
+def test_book_drops_a_share_count_in_the_wrong_scale():
+    doc = _book_doc()
+    doc["facts"]["us-gaap"]["CommonStockSharesOutstanding"]["units"]["shares"] += [
+        _instant("2023-06-30", 0.11, "2023-08-01", "A2"),  # thousands, not shares
+        _instant("2023-09-30", 112.0, "2023-11-01", "A4")]
+    sh = fu.parse_book(doc, "AAA").dropna(subset=["shares"]).set_index("period_end")["shares"]
+    assert pd.Timestamp("2023-06-30") in sh.index and sh[pd.Timestamp("2023-06-30")] == 110.0  # cover page
+    assert sh.max() / sh.min() < 2

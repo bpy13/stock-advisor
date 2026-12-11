@@ -416,3 +416,95 @@ def test_hong_kong_stocks_and_funds_have_no_holdings_change(monkeypatch):
     by = table.groupby("symbol")[["inst_funds_chg", "inst_shares_chg"]].count()
     assert by.loc["AAA"].gt(0).all()
     assert by.loc["0005.HK"].eq(0).all() and by.loc["SPY"].eq(0).all()
+
+
+# --- Trailing earnings and book value per share (round 29 Task 1.1) ----------------------------
+
+def _eps_quarters(n=4, symbol="AAA"):
+    """n quarters from 2023 Q1, EPS 1, 2, 3, ..., each filed 30 days after its end."""
+    ends = pd.date_range("2023-03-31", periods=n, freq="QE")
+    return pd.DataFrame({"symbol": symbol, "period_end": ends, "eps_diluted": np.arange(1.0, n + 1),
+                         "eps_filed": ends + pd.Timedelta(days=30)})
+
+
+def _book(rows, symbol="AAA"):
+    """rows: (period_end, equity or None, shares or None, filed)."""
+    return pd.DataFrame([{"symbol": symbol, "period_end": pd.Timestamp(e),
+                          "equity": np.nan if q is None else q, "equity_filed": pd.Timestamp(f),
+                          "shares": np.nan if s is None else s, "shares_filed": pd.Timestamp(f)}
+                         for e, q, s, f in rows])
+
+
+def _closes(sessions, split_on=None, ratio=2.0):
+    """Raw close 100 (100 / ratio from ``split_on``); the adjusted close is 100 / ratio throughout."""
+    raw = pd.Series(100.0, index=sessions)
+    if split_on is not None:
+        raw[sessions >= pd.Timestamp(split_on)] = 100.0 / ratio
+    else:
+        ratio = 1.0
+    return raw, pd.Series(100.0 / ratio, index=sessions)
+
+
+def test_trailing_eps_is_invisible_until_the_session_after_the_fourth_filing():
+    q = _eps_quarters(4)
+    sessions = pd.bdate_range("2023-06-01", "2024-06-28")
+    raw, adj = _closes(sessions)
+    out = t.value_columns(sessions, q, None, raw, adj)
+    filed = q["eps_filed"].iloc[-1]  # 2024-01-30
+    assert out.loc[:filed, "eps_ttm"].isna().all()
+    assert np.isclose(out.loc[sessions[sessions > filed][0], "eps_ttm"], 1 + 2 + 3 + 4)
+
+
+def test_three_filed_quarters_give_no_trailing_eps():
+    q = _eps_quarters(3)
+    sessions = pd.bdate_range("2023-06-01", "2024-06-28")
+    raw, adj = _closes(sessions)
+    assert t.value_columns(sessions, q, None, raw, adj)["eps_ttm"].isna().all()
+    # Four quarters with one missing in between are not a year either.
+    gap = _eps_quarters(5).drop(index=1)
+    assert t.value_columns(sessions, gap, None, raw, adj)["eps_ttm"].isna().all()
+
+
+def test_book_value_waits_for_its_filing_and_a_restatement_for_its_own():
+    book = _book([("2023-03-31", 1000.0, 100.0, "2023-05-01"),
+                  ("2023-03-31", 900.0, None, "2023-07-03")])  # restated, shares unchanged
+    sessions = pd.bdate_range("2023-04-03", "2023-08-31")
+    raw, adj = _closes(sessions)
+    bv = t.value_columns(sessions, None, book, raw, adj)["book_ps"]
+    assert bv.loc[:"2023-05-01"].isna().all()
+    assert np.isclose(bv.loc["2023-05-02"], 10.0)
+    assert np.isclose(bv.loc["2023-07-03"], 10.0)  # the restatement is not public yet
+    assert np.isclose(bv.loc["2023-07-04"], 9.0)
+
+
+def test_book_value_uses_the_latest_balance_date_with_its_own_share_count():
+    book = _book([("2023-03-31", 1000.0, 100.0, "2023-05-01"),
+                  ("2023-06-30", 1200.0, None, "2023-08-01")])  # no share count for June yet
+    sessions = pd.bdate_range("2023-04-03", "2023-08-31")
+    raw, adj = _closes(sessions)
+    bv = t.value_columns(sessions, None, book, raw, adj)["book_ps"]
+    assert np.isclose(bv.loc["2023-08-01"], 10.0)
+    assert bv.loc["2023-08-02":].isna().all()  # equity of June over shares of March would mix dates
+
+
+def test_a_split_after_the_filing_is_adjusted_to_the_tables_close():
+    # EPS filed in the old share basis; a 2-for-1 split on 2024-03-01 halves the raw close.
+    q = _eps_quarters(4)
+    book = _book([("2023-12-31", 1000.0, 100.0, "2024-01-30")])
+    sessions = pd.bdate_range("2023-06-01", "2024-06-28")
+    raw, adj = _closes(sessions, split_on="2024-03-01")
+    out = t.value_columns(sessions, q, book, raw, adj)
+    for day in ("2024-02-15", "2024-03-15"):  # before and after the split
+        # Divided by the table's (adjusted) close, the yield is the true one: 10 / 100 raw.
+        assert np.isclose(out.loc[day, "eps_ttm"] / adj[day], 10 / 100)
+        assert np.isclose(out.loc[day, "book_ps"] / adj[day], 10 / 100)
+    # After the split, the figure in today's shares is half the filed one.
+    assert np.isclose(out.loc["2024-03-15", "eps_ttm"] / raw["2024-03-15"], 0.1)
+    assert np.isclose(out.loc["2024-03-15", "eps_ttm"], 5.0)
+
+
+def test_value_columns_are_nan_without_raw_closes():
+    q = _eps_quarters(4)
+    sessions = pd.bdate_range("2023-06-01", "2024-06-28")
+    out = t.value_columns(sessions, q, None, None, pd.Series(100.0, index=sessions))
+    assert out.isna().all().all()

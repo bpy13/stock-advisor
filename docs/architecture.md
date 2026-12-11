@@ -100,6 +100,7 @@ and link only, never the stored summary.
 | `news/model/fitted.pkl` | ridge models fitted on all events, loaded by the watcher, CLI, report and dashboard (pickle; local cache) |
 | `news/backfill_status.json`, `backfill.lock`, `backfill_log.txt` | backfill progress, lock, log |
 | `news/watcher_log.txt` | watcher output |
+| `fundamentals/facts/`, `quarters.parquet`, `book.parquet` | SEC company facts per US company, and what `scripts/load_fundamentals.py` reads from them (`bench/fundamentals.py`): first-filed quarterly diluted EPS and revenue; every filed version of shareholders' equity and the share count, each with its filing date. The bench table (`bench/table.py`) turns them into point-in-time columns: `eps_sue`, `revenue_sue`, and (round 29) `eps_ttm` (four consecutive filed quarters) and `book_ps`, both split-adjusted and in the units of the table's adjusted `close`. |
 
 ## Scheduled tasks (Windows Task Scheduler)
 

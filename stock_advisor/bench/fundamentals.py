@@ -12,6 +12,10 @@ then. A quarter given only inside a longer figure (six or nine months year to da
 year) is derived by subtraction: the longer figure minus the known pieces from the same start,
 when what is left is one quarter long. Its filing date is the later of the two parts, and it
 is marked derived. Derived diluted EPS is only approximate: the share count differs by period.
+
+Book value (round 29) is kept differently: every **version** of a balance-sheet figure, each
+with its own filing date, so a restatement replaces the first figure only from the day it was
+filed (`parse_book`).
 """
 
 from __future__ import annotations
@@ -35,6 +39,20 @@ QUARTER_DAYS = (80, 100)  # a fiscal quarter is 13 weeks, or 14 in a 53-week yea
 GAP_DAYS = 3  # pieces may meet with a day or two of slack (52/53-week calendars)
 SAME_QUARTER_DAYS = 7  # quarter ends this close are one quarter
 SUSPECT_DAYS = 120  # a quarter first filed later than this after its end is suspect
+
+# Shareholders' equity: the parent's equity first, then equity including minority interests
+# (some companies tag only that). Shares: the balance-sheet count, then the cover page's count,
+# then the diluted weighted average of the period ending on the balance date (companies with
+# several share classes tag neither of the first two without a class).
+EQUITY_TAGS = ("StockholdersEquity",
+               "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest")
+SHARES_TAG = "CommonStockSharesOutstanding"
+COVER_SHARES_TAG = "EntityCommonStockSharesOutstanding"  # dei taxonomy, dated a few weeks later
+WEIGHTED_SHARES_TAG = "WeightedAverageNumberOfDilutedSharesOutstanding"
+# A share count this many times off the company's median is in the wrong scale (one company
+# tagged two quarters in thousands); splits over the history stay well inside it.
+SHARES_SCALE_LIMIT = 100.0
+BOOK_COLUMNS = ["symbol", "period_end", "equity", "equity_filed", "shares", "shares_filed"]
 
 COLUMNS = ["symbol", "period_start", "period_end",
            "eps_diluted", "eps_filed", "eps_derived",
@@ -136,6 +154,87 @@ def parse_quarters(facts: dict, symbol: str) -> pd.DataFrame:
     return frame.sort_values("period_end", ignore_index=True)
 
 
+def _versions(entries: List[Tuple[date, float, date]]) -> List[Value]:
+    """The values of one date in filing order; a later one kept only when it differs."""
+    out: List[Value] = []
+    for _, val, filed in sorted(entries, key=lambda e: e[2]):
+        if not out or val != out[-1].val:
+            out.append(Value(val, filed))
+    return out
+
+
+def instant_versions(facts: dict, taxonomy: str, tags: Iterable[str],
+                     unit: str) -> Dict[date, List[Value]]:
+    """Every version of an instant (balance-sheet) figure, keyed by its date. A date takes the
+    first tag in `tags` that has it."""
+    group = facts.get("facts", {}).get(taxonomy, {})
+    out: Dict[date, List[Value]] = {}
+    for tag in tags:
+        entries: Dict[date, list] = {}
+        for f in group.get(tag, {}).get("units", {}).get(unit, []):
+            if "start" in f or "filed" not in f:
+                continue
+            end = date.fromisoformat(f["end"])
+            entries.setdefault(end, []).append((end, float(f["val"]), date.fromisoformat(f["filed"])))
+        for end, items in entries.items():
+            out.setdefault(end, _versions(items))
+    return out
+
+
+def parse_book(facts: dict, symbol: str) -> pd.DataFrame:
+    """Shareholders' equity and the share count, one row per version of a balance date.
+
+    A row holds equity or shares (the other is NaN), each with the filing date it was known
+    from. A date with no balance-sheet share count takes the cover page's count of the same
+    filing (keyed to that filing's latest balance date), else the diluted weighted average of
+    the shortest period ending on it. Share counts in the wrong scale are dropped first.
+    """
+    gaap = facts.get("facts", {}).get("us-gaap", {})
+    equity = instant_versions(facts, "us-gaap", EQUITY_TAGS, "USD")
+    shares = instant_versions(facts, "us-gaap", (SHARES_TAG,), "shares")
+    balance_date: Dict[str, date] = {}  # filing number -> its latest equity date
+    for tag in EQUITY_TAGS:
+        for f in gaap.get(tag, {}).get("units", {}).get("USD", []):
+            if "accn" in f and "start" not in f:
+                end = date.fromisoformat(f["end"])
+                balance_date[f["accn"]] = max(end, balance_date.get(f["accn"], end))
+    cover: Dict[date, list] = {}
+    dei = facts.get("facts", {}).get("dei", {}).get(COVER_SHARES_TAG, {})
+    for f in dei.get("units", {}).get("shares", []):
+        end = balance_date.get(f.get("accn"))
+        if end is not None and "filed" in f:
+            cover.setdefault(end, []).append((end, float(f["val"]), date.fromisoformat(f["filed"])))
+    weighted: Dict[date, list] = {}  # the shortest period ending on each date
+    for f in gaap.get(WEIGHTED_SHARES_TAG, {}).get("units", {}).get("shares", []):
+        if "start" not in f or "filed" not in f:
+            continue
+        end = date.fromisoformat(f["end"])
+        entry = ((end - date.fromisoformat(f["start"])).days, float(f["val"]), date.fromisoformat(f["filed"]))
+        weighted.setdefault(end, []).append(entry)
+    weighted = {end: [e for e in items if e[0] == min(i[0] for i in items)]
+                for end, items in weighted.items()}
+    sources = [shares, {end: _versions(i) for end, i in cover.items()},
+               {end: _versions(i) for end, i in weighted.items()}]
+    counts = [v.val for src in sources for vs in src.values() for v in vs if v.val > 0]
+    median = float(pd.Series(counts).median()) if counts else 0.0
+    shares = {}
+    for src in sources:  # in order of preference; a date keeps the first plausible source
+        for end, vs in src.items():
+            ok = [v for v in vs if median / SHARES_SCALE_LIMIT <= v.val <= median * SHARES_SCALE_LIMIT]
+            if ok and end not in shares:
+                shares[end] = ok
+    rows = [{"symbol": symbol, "period_end": end, "equity": v.val, "equity_filed": v.filed}
+            for end, vs in equity.items() for v in vs]
+    rows += [{"symbol": symbol, "period_end": end, "shares": v.val, "shares_filed": v.filed}
+             for end, vs in shares.items() for v in vs]
+    frame = pd.DataFrame(rows, columns=BOOK_COLUMNS)
+    if frame["equity"].isna().all():
+        return pd.DataFrame(columns=BOOK_COLUMNS)
+    for col in ("period_end", "equity_filed", "shares_filed"):
+        frame[col] = pd.to_datetime(frame[col])
+    return frame.sort_values(["period_end", "equity_filed", "shares_filed"], ignore_index=True)
+
+
 @dataclass
 class LoadResult:
     quarters: pd.DataFrame
@@ -143,6 +242,7 @@ class LoadResult:
     no_cik: List[str] = field(default_factory=list)
     no_quarters: List[str] = field(default_factory=list)  # funds, or no XBRL facts
     failed: List[str] = field(default_factory=list)
+    book: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=BOOK_COLUMNS))
 
 
 def fetch_facts(http, cik: int, cache_dir: Path) -> dict:
@@ -159,18 +259,22 @@ def fetch_facts(http, cik: int, cache_dir: Path) -> dict:
 def load(symbols: Iterable[str], cik_by_symbol: Dict[str, int], fetch) -> LoadResult:
     """Quarters for each symbol with a CIK. `fetch(cik)` returns the facts document."""
     result = LoadResult(quarters=pd.DataFrame(columns=COLUMNS))
-    frames = []
+    frames, books = [], []
     for symbol in symbols:
         cik = cik_by_symbol.get(symbol.upper())
         if cik is None:
             result.no_cik.append(symbol)
             continue
         try:
-            frame = parse_quarters(fetch(cik), symbol)
+            doc = fetch(cik)
+            frame = parse_quarters(doc, symbol)
+            book = parse_book(doc, symbol)
         except Exception as exc:  # a 404 for a company with no XBRL, or a bad document
             log.warning("company facts for %s failed: %s", symbol, exc)
             result.failed.append(symbol)
             continue
+        if not book.empty:
+            books.append(book)
         if frame.empty or frame["eps_diluted"].isna().all():
             result.no_quarters.append(symbol)
             continue
@@ -178,6 +282,8 @@ def load(symbols: Iterable[str], cik_by_symbol: Dict[str, int], fetch) -> LoadRe
         frames.append(frame)
     if frames:
         result.quarters = pd.concat(frames, ignore_index=True)
+    if books:
+        result.book = pd.concat(books, ignore_index=True)
     return result
 
 
