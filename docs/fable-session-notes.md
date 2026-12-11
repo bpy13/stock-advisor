@@ -66,13 +66,13 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Public repo guard since 8 Dec:** new lines and commit messages say "the owner", never
   his first name, and carry no absolute path under the Windows user folder. Stage,
   commit and push as three commands (a chained command passes the guard unchecked).
-- **Round 25 closed 9 Dec:** first name and user-folder paths are out of reusable files
-  (not `docs/`); `tests/test_no_personal_details.py` guards it. Review calls: open-items.
+  Since 11 Dec every plan's rules also say: no network details of the PC (VPN provider,
+  adapter names, addresses) in a tracked file, commit message or log line.
+- **Round 25 closed 9 Dec:** `tests/test_no_personal_details.py` guards files outside `docs/`.
 
 ## Owed by me
 - Sunday 13 Dec: bring `docs/reports/2026-12-13.md` up to date (Yahoo line, round 28).
-- Round 29 closed 11 Dec: value failed gate 2 (L0272-73, t -1.58, -1.50). Review calls
-  left; open-items lists what to fix before an SEC-figure signal passes gate 2.
+- Rounds 28, 29 closed 11 Dec. Value failed gate 2 (L0272-73, t -1.58, -1.50).
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
