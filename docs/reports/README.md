@@ -1,17 +1,32 @@
 # Weekly reports from the stock lead
 
 One file a week, `<yyyy-MM-dd>.md`, dated the Sunday it covers, written by the standing Fable
-session (`docs/fable-session.md`, section 6). At most 15 lines, plain words. The orchestrator
-relays each new file to Brian. Nothing here is a question for Brian unless the last line says
-so; questions go to `docs/inbox.md`.
+session (`docs/fable-session.md`, section 6). The orchestrator relays each new file to the
+owner, also by Telegram.
 
-Lines, in this order (skip a line that has nothing to say, except the first and the last):
-1. **Week of <date>.** One sentence: where the research stands.
-2. **Tested:** the signals and horizons tested this week, one line.
-3. **Passed:** signal, the gate it reached, the key number (t-stat, deflated Sharpe, hold-out
-   effect), one line per signal.
-4. **Failed:** signal, the gate that stopped it, the number, one line per signal.
-5. **Main module:** what changed (a signal promoted or demoted, a label rule), or "unchanged".
-6. **Spent:** US dollars this week, and on what.
-7. **Next:** what the coming week tests.
-8. **From Brian:** what the stock lead needs from him, or "nothing".
+**Goal** (the owner, 2026-12-11): "so the main goal is to help me to learn more about the works
+done, about the stock, about the algorithm, etc." So the report teaches: it says in plain words
+what was done and why, what it taught us about stocks and markets, and how the algorithm works
+and changed. This goal replaced the first format's cap of 15 lines and its fixed lines.
+
+Rules:
+- Plain words, short sentences. Define each term the first time it appears, every week.
+- Readable on a phone: short sections, short bullets, no tables.
+- Numbers come from the ledger, the board files and the study files; the last line names the
+  sources and says what the stock lead did not check itself.
+- No holding, trade size or account detail of the owner.
+- Nothing here is a question for the owner unless the last section says so; questions go to
+  `docs/inbox.md`.
+
+Sections, in this order (skip one that has nothing to say, except the first and the last):
+1. **In one line:** where the research stands.
+2. **How the algorithm works:** the gates and terms this week's results need, briefly.
+3. **What we tested, and what it taught us:** each signal with its reason, the gate it
+   reached, the key number, and the lesson. A passed signal comes first.
+4. **How the algorithm changed this week.**
+5. **What changed in the tool you use:** a signal promoted or demoted, a label rule, a repair;
+   or "unchanged".
+6. **Broken now:** what does not work, and what happens next.
+7. **Spent:** US dollars this week, and on what.
+8. **Next week.**
+9. **From the owner:** what the stock lead needs from him, or "nothing".
