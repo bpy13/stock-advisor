@@ -508,3 +508,19 @@ def test_value_columns_are_nan_without_raw_closes():
     sessions = pd.bdate_range("2023-06-01", "2024-06-28")
     out = t.value_columns(sessions, q, None, None, pd.Series(100.0, index=sessions))
     assert out.isna().all().all()
+
+
+def test_a_derived_fourth_quarter_across_a_split_gives_no_trailing_eps():
+    # Q4 = the 10-K's annual EPS (post-split shares) minus the 10-Q's nine months (pre-split):
+    # with a split between the quarter's start and its filing the difference is meaningless.
+    q = _eps_quarters(4).assign(period_start=lambda d: d["period_end"] - pd.offsets.QuarterBegin(startingMonth=1),
+                                eps_derived=[False, False, False, True])
+    sessions = pd.bdate_range("2023-06-01", "2024-06-28")
+    raw, adj = _closes(sessions, split_on="2024-01-10")
+    assert t.value_columns(sessions, q, None, raw, adj)["eps_ttm"].isna().all()
+    # The same quarter reported directly (not derived) stays usable.
+    direct = q.assign(eps_derived=False)
+    assert t.value_columns(sessions, direct, None, raw, adj)["eps_ttm"].notna().any()
+    # A derived quarter with no split in its span stays usable too.
+    raw, adj = _closes(sessions, split_on="2024-03-01")
+    assert t.value_columns(sessions, q, None, raw, adj)["eps_ttm"].notna().any()

@@ -113,7 +113,7 @@
     "data_needed": "Daily price bars for the watchlist stocks and benchmark index over many years, labelled news stories with event type and severity, and a point-in-time value proxy such as price-to-book or earnings yield. The agents' own research reports and the self-reported returns are not usable inputs because they cannot be verified or replayed historically.",
     "testable_now": false,
     "testable_note": "Daily prices and labelled news are stored, so the price-momentum and news-filter parts can be tested now, but the value component needs point-in-time fundamentals, which are not stored, and the framework's own 2024 and 2025 return claims cannot be verified on the bench.",
-    "status": "new",
-    "status_note": ""
+    "status": "tested",
+    "status_note": "Round 29 (2026-12-11): value on the US watchlist at 20 days, ledger L0272 (earnings yield) and L0273 (book to price). Both failed gate 2: t -1.66 and -1.50, cheap stocks slightly worse. Not testable: the framework's agents and its author's returns; its news filter (rounds 2 and 6) and momentum (round 2) failed earlier."
   }
 ]

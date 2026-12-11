@@ -333,6 +333,12 @@ def value_columns(sessions: pd.DatetimeIndex, quarters: pd.DataFrame | None,
     if quarters is not None and not quarters.empty:
         q = quarters.dropna(subset=["eps_diluted", "eps_filed"])
         q = q[q["eps_diluted"].abs() <= EPS_LIMIT].sort_values("period_end")
+        if "eps_derived" in q and "period_start" in q:
+            # A derived quarter (annual minus nine months) whose parts may straddle a split
+            # mixes share bases (round 29 review: WMT 2024, ANET 2021). Drop it; the year it
+            # belongs to then has no trailing figure.
+            moved = first_shares(q["eps_filed"]) != first_shares(q["period_start"])
+            q = q[~(q["eps_derived"].fillna(False).astype(bool).to_numpy() & moved)]
         q = q.assign(first=q["eps_diluted"].to_numpy() * first_shares(q["eps_filed"]))
         events = {}
         for filed in sorted(q["eps_filed"].unique()):
