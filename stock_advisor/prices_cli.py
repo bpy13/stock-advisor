@@ -170,8 +170,10 @@ def refresh(source: str, intervals: list[str], limit: int | None = None,
                 continue  # no pause: the cut-off itself took the fetch limit
             except Exception as exc:  # one bad symbol must not stop the walk
                 failed += 1
-                first_error = first_error or f"{type(exc).__name__}: {exc}"
-                log.warning("%s %s failed: %s", name, interval, exc)
+                # yfinance's error text starts with the symbol ("$0700.HK: ..."); hide a holding's.
+                error = str(exc).replace(item.symbol, name)
+                first_error = first_error or f"{type(exc).__name__}: {error}"
+                log.warning("%s %s failed: %s", name, interval, error)
             else:
                 done += 1
                 after = len(price_store.read_bars(item.symbol, interval, adjusted=False, source=source))

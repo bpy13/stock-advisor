@@ -84,7 +84,7 @@ class OneMarketSource:
             raise QuotaExhausted("used up")
         self.asked.append(symbol)
         if symbol == "0002.HK":
-            raise RuntimeError("boom")
+            raise RuntimeError(f"${symbol}: boom")  # yfinance errors start with the symbol
         idx = pd.to_datetime(["2005-03-03"])
         raw = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 10}, index=idx)
         return raw, raw
@@ -103,9 +103,13 @@ def _one_market(monkeypatch, tmp_path, source):
 def test_unserved_symbols_skipped_holdings_first_and_holding_names_not_logged(monkeypatch, tmp_path, caplog):
     source = OneMarketSource()
     _one_market(monkeypatch, tmp_path, source)
-    assert prices_cli.refresh("futu", ["1d"])[:6] == (2, 1, 0, 2, 0, False)  # AAPL and the index are skipped, not failed
+    result = prices_cli.refresh("futu", ["1d"])
+    assert result[:6] == (2, 1, 0, 2, 0, False)  # AAPL and the index are skipped, not failed
     assert source.asked == ["0002.HK", "2800.HK", "0700.HK"]
     assert "0002.HK" not in caplog.text and "a holding 1d failed" in caplog.text
+    # Round 28 review: the error text itself names the symbol; neither the log nor the
+    # nightly first-error line may carry a holding's symbol.
+    assert result.first_error == "RuntimeError: $a holding: boom"
 
 
 def test_quota_exhausted_stops_the_walk(monkeypatch, tmp_path, caplog):
