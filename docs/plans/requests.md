@@ -98,6 +98,10 @@ Acceptance: each task's "Done when" line.
   - What: the tests read a fixed copy of a report under `tests/fixtures/` (our own sample text, not the live file); keep the same checks against that copy. No change to `report_telegram.py` unless a check shows a real fault.
   - Done when: the suite passes in a queue test job; pushed; the next GitHub CI run on main is green (link it in the Result).
   - Result (2026-12-11): tests read tests/fixtures/weekly_report_sample.md; 5 passed.
+- [ ] **Task R34: the test suite's thread limit must win over the queue's (370 MB per run)** (sonnet) <!-- task id=R34 model=sonnet -->
+  - Why: claude-framework Task R62 (`docs/board/2026-12-11-R62.md` there, commit 48a09f6): `tests/conftest.py` sets the thread variables (OMP, OpenBLAS, MKL and the like) with `setdefault(..., "1")`, so the queue's own value of 4 wins and each suite run holds about 370 MB more.
+  - What: assign "1" in conftest instead of `setdefault`, before numpy and friends load; nothing else.
+  - Done when: a queue test job passes, and its peak memory before and after is in the Result; pushed.
 ## Self-review
 - Each task quotes Brian's request and has a Done when line.
   - Closed 2026-11-26: CFTC built and stored; HKEX half dropped on Brian's "Skip HKEX".
