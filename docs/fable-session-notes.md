@@ -70,7 +70,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 
 ## Owed by me
 - Sunday 13 Dec: bring `docs/reports/2026-12-13.md` up to date (Yahoo line, round 28).
-- Round 29 live 11 Dec (value: 2 rows, gate 2 only; a pass means a fair-list rerun).
+- Round 29: value failed gate 2 (L0272-73, t -1.66, -1.50); closed; review to come.
 - A worker left the main checkout on its own branch on 11 Dec; check `git status -sb`
   says `main` before every commit.
 
