@@ -59,7 +59,6 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   about the stock, about the algorithm"): plain words, terms defined, phone-readable;
   format in `docs/reports/README.md`. First one written 11 Dec (`2026-12-13.md`);
   update that file if more happens before Sunday. It also goes to Telegram.
-
 - **Before a card for the owner:** check `docs/decisions.md` and the inbox's Answered
   section; if an earlier decision settles it, go on without a card. yfinance for any Yahoo
   data is settled (9 Dec); never raise Yahoo's terms with him again.
@@ -71,8 +70,9 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 25 closed 9 Dec:** `tests/test_no_personal_details.py` guards files outside `docs/`.
 
 ## Owed by me
-- Report `2026-12-13.md` final 13 Dec (watcher day averages 1,562-1,675 MB). Next: `2026-12-20.md`.
-- Rounds 28, 29 closed 11 Dec. Value failed gate 2 (L0272-73, t -1.58, -1.50).
+- Report `2026-12-13.md` final. Next `2026-12-20.md`. Owed: read the first `analyst ratings:` and
+  `option chains:` log lines (13 Dec 22:00 run); summer-time call before 14 Mar 2027 (open-items).
+- Rounds 28, 29 closed 11 Dec; value failed gate 2 (L0272-73). Round 30: 1.1, 1.2 done, review left.
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
