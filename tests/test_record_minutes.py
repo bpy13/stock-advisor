@@ -7,7 +7,23 @@ import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "record_minutes.py"
+
+
+@pytest.fixture(autouse=True)
+def _finish_left_behind_steps(monkeypatch):
+    """Join the step threads a test released before monkeypatch restores the real log path.
+
+    A cut-off step's thread wakes when its test sets the event and writes its line; before this
+    fixture that line landed in the real recorder log (2026-12-11 and 2026-12-13). Requesting
+    monkeypatch makes this teardown run first. The run watchdog's Timer is left alone."""
+    before = set(threading.enumerate())
+    yield
+    for thread in set(threading.enumerate()) - before:
+        if not isinstance(thread, threading.Timer):
+            thread.join(10)
 
 
 def _load():
@@ -22,6 +38,7 @@ def _load_with_log(monkeypatch, tmp_path):
     monkeypatch.setattr(rm.market_data, "INTRADAY_CACHE_DIR", tmp_path)
     monkeypatch.setattr(rm, "send_reports", lambda: None)  # never a real Telegram send in tests
     monkeypatch.setattr(rm, "record_analyst_ratings", lambda: None)  # never a real Yahoo read in tests
+    monkeypatch.setattr(rm, "record_option_chains", lambda run_date: None)  # nor here
     return rm
 
 
@@ -534,3 +551,53 @@ def test_a_load_cut_off_mid_way_leaves_a_readable_store_and_a_rerun_resumes(monk
     res = ar.load(["AAA", "BBB", "CCC"], tmp_path / "ratings", "2026-12-14",
                   fetch_one=lambda s: calls.append(s) or answer, sleep=lambda _: None)
     assert calls == ["BBB", "CCC"] and res.skipped_done == 1
+
+
+# Round 30 Task 1.2: the option-chain step logs counts only and never fails the night.
+
+
+def _options_module(monkeypatch, tmp_path):
+    rm = _load()
+    monkeypatch.setattr(rm.market_data, "INTRADAY_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(rm, "OPTIONS_DIR", tmp_path / "options")
+    monkeypatch.setattr(rm.analyst_ratings, "watchlist_symbols", lambda: ["AAA", "BBB", "CCC"])
+    return rm
+
+
+def test_the_option_step_logs_counts_without_symbols(monkeypatch, tmp_path):
+    import pandas as pd
+
+    rm = _options_module(monkeypatch, tmp_path)
+    seen = {}
+
+    def load(symbols, out_dir, run_date, **kw):
+        seen["args"] = (list(symbols), out_dir, run_date)
+        return rm.option_chains.LoadResult(store=pd.DataFrame(), loaded=["AAA", "BBB"], no_answer=["CCC"], added=4)
+
+    monkeypatch.setattr(rm.option_chains, "load", load)
+    rm.record_option_chains(date(2026, 12, 14))
+    line = _log(tmp_path).strip()
+    assert "option chains: asked=3 answered=2 no_answer=1 rows_added=4 wall=" in line
+    assert "AAA" not in line
+    assert seen["args"] == (["AAA", "BBB", "CCC"], tmp_path / "options", "2026-12-14")
+
+
+def test_an_option_step_exception_gives_one_error_line(monkeypatch, tmp_path):
+    rm = _options_module(monkeypatch, tmp_path)
+
+    def boom(*a, **kw):
+        raise RuntimeError("store unreadable")
+
+    monkeypatch.setattr(rm.option_chains, "load", boom)
+    rm.record_option_chains(date(2026, 12, 14))
+    assert _log(tmp_path).strip().endswith(" option chains: ERROR RuntimeError: store unreadable")
+
+
+def test_an_option_step_over_its_limit_lets_the_run_go_on(monkeypatch, tmp_path):
+    rm = _options_module(monkeypatch, tmp_path)
+    never = threading.Event()
+    monkeypatch.setattr(rm.option_chains, "load", lambda *a, **kw: never.wait())
+    assert rm._run_with_limit("option chains", lambda: rm.record_option_chains(date(2026, 12, 14)), 0.2) is False
+    assert "option chains: stopped at the time limit" in _log(tmp_path)
+    never.set()
+    assert rm.OPTIONS_LIMIT_SECONDS == 30 * 60

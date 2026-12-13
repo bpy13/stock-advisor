@@ -101,12 +101,13 @@ and link only, never the stored summary.
 | `news/backfill_status.json`, `backfill.lock`, `backfill_log.txt` | backfill progress, lock, log |
 | `news/watcher_log.txt` | watcher output |
 | `fundamentals/facts/`, `quarters.parquet`, `book.parquet` | SEC company facts per US company, and what `scripts/load_fundamentals.py` reads from them (`bench/fundamentals.py`): first-filed quarterly diluted EPS and revenue; every filed version of shareholders' equity and the share count, each with its filing date. The bench table (`bench/table.py`) turns them into point-in-time columns: `eps_sue`, `revenue_sue`, and (round 29) `eps_ttm` (four consecutive filed quarters) and `book_ps`, both split-adjusted and in the units of the table's adjusted `close`. |
+| `option_chains/summary.parquet` | (round 30) one row per US watchlist stock, night and expiry (nearest at least 7 and at least 20 days away): volumes, open interest, at-the-money and 90%/110% implied volatility with their strikes, bids, asks and last trades, the spot and the quote's market state; written by the nightly recorder (`bench/option_chains.py`), add only, from the night of 2026-12-13 |
 
 ## Scheduled tasks (Windows Task Scheduler)
 
 | Task | Trigger | Runs |
 |---|---|---|
-| `stock_advisor_minute_recorder` | daily 22:00, runs a missed run at next login, 4 hour limit | `scripts/record_minutes.py`: 1m and 60m recording, then the store refresh of each source (one log line each, 60 minute limit per source, 3 hour limit overall) |
+| `stock_advisor_minute_recorder` | daily 22:00, runs a missed run at next login, 4 hour limit | `scripts/record_minutes.py`: 1m and 60m recording, stock-loan rates, analyst ratings and option-chain summaries (round 30), then the store refresh of each source (one log line each, 60 minute limit per source, 3 hour limit overall) |
 | `stock_advisor_news_backfill` | daily 02:00, no time limit | `scripts/backfill_news.py` |
 | `stock_advisor_news_watcher` | at login, no time limit | `scripts/run_watcher.ps1`, which runs `news_cli --watch` in a loop |
 

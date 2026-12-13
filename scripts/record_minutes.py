@@ -2,7 +2,8 @@
 
 Yahoo keeps 1m bars for only about 30 days, so a daily run builds our own history.
 Run: python scripts/record_minutes.py
-Then it reads today's stock-loan rates from Futu OpenD (read-only; needs no prices), refreshes
+Then it reads today's stock-loan rates from Futu OpenD (read-only; needs no prices), the US
+watchlist's analyst ratings and option-chain summaries (round 30), refreshes
 the price store from every source (daily, then hourly) within one shared time budget, stores
 today's labels and, last, logs the proven signals' recommendations (one line while the proven
 set is empty). The labels and proven steps run whatever the price steps did (round 23); the
@@ -31,7 +32,7 @@ for _var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUME
 import pandas as pd  # noqa: E402
 
 from stock_advisor import market_data, prices_cli  # noqa: E402
-from stock_advisor.bench import analyst_ratings, borrow_rates  # noqa: E402
+from stock_advisor.bench import analyst_ratings, borrow_rates, option_chains  # noqa: E402
 from stock_advisor.config import news_targets  # noqa: E402
 from stock_advisor.job_process import run_unthrottled_on_job_cpus  # noqa: E402
 from stock_advisor.price_sources import SOURCES  # noqa: E402
@@ -45,6 +46,9 @@ SOURCE_LIMIT_SECONDS = 60 * 60
 RUN_LIMIT_SECONDS = 3 * 60 * 60
 RATINGS_LIMIT_SECONDS = 20 * 60  # the first full load took 880 s on a busy PC; a nightly read adds few rows
 RATINGS_DIR = _REPO_ROOT / "data" / "cache" / "analyst_ratings"
+# About 3 requests a stock 0.5 s apart; the by-hand run of round 30 Task 1.2 sets the estimate.
+OPTIONS_LIMIT_SECONDS = 30 * 60
+OPTIONS_DIR = _REPO_ROOT / "data" / "cache" / "option_chains"
 RATES_LIMIT_SECONDS = 10 * 60  # the Futu trade SDK has no deadline of its own
 # Round 27, from recorder_log.txt (2026-10-28 to 2026-12-09): the minute bars took 1-5 min on
 # most nights, 21 min once and 49 min once; the labels step took 16 s to 3.6 min.
@@ -286,6 +290,25 @@ def record_analyst_ratings() -> None:
     write_log(line)
 
 
+def record_option_chains(run_date: date) -> None:
+    """Store a summary of each US watchlist stock's option chain for the run date (round 30).
+
+    Runs right after the rating step, so in New York winter time the read comes before the US
+    open (the stock lead, 2026-12-13). One log line with counts and no symbols; an error is one
+    ERROR line and never fails the run. The loader saves after every stock and skips stocks it
+    already holds for the run date, so a cut-off leaves a readable file and a rerun adds nothing."""
+    began = _clock()
+    try:
+        symbols = analyst_ratings.watchlist_symbols()
+        r = option_chains.load(symbols, OPTIONS_DIR, run_date.isoformat())
+        line = (f"option chains: asked={len(symbols)} answered={len(r.loaded)} "
+                f"no_answer={len(r.no_answer)} rows_added={r.added} wall={_clock() - began:.0f}s")
+    except Exception as exc:
+        line = f"option chains: ERROR {type(exc).__name__}: {exc}"
+    print(line)
+    write_log(line)
+
+
 def _run_with_limit(name: str, step, limit_seconds: float) -> bool:
     """Run ``step()`` in a daemon thread for at most ``limit_seconds``; False if it was cut off.
 
@@ -344,6 +367,7 @@ def main() -> int:
     # and labels and proven run after the price budget, whatever the price steps did.
     record_borrow_rates(run_date)
     _run_with_limit("analyst ratings", record_analyst_ratings, RATINGS_LIMIT_SECONDS)
+    _run_with_limit("option chains", lambda: record_option_chains(run_date), OPTIONS_LIMIT_SECONDS)
     store_lines = refresh_store(price_deadline)
     stale = _not_refreshed(store_lines)
     _run_with_limit("live record", lambda: record_live(stale), LABELS_LIMIT_SECONDS)
