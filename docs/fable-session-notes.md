@@ -72,7 +72,7 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 ## Owed by me
 - Report `2026-12-13.md` final. Next `2026-12-20.md`. Owed: read the first `analyst ratings:` and
   `option chains:` log lines (13 Dec 22:00 run); summer-time call before 14 Mar 2027 (open-items).
-- Rounds 28, 29 closed 11 Dec; value failed gate 2 (L0272-73). Round 30: 1.1, 1.2 done, review left.
+- Rounds 28, 29 closed 11 Dec; value failed gate 2 (L0272-73). Round 30 closed 13 Dec; round 31 live.
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
