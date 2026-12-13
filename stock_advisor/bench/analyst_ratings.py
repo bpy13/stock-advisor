@@ -126,7 +126,12 @@ def load(symbols: Iterable[str], out_dir: Path, today: str,
     out_dir.mkdir(parents=True, exist_ok=True)
     store_path, progress_path = out_dir / STORE_NAME, out_dir / PROGRESS_NAME
     store = pd.read_parquet(store_path) if store_path.exists() else empty_store()
-    progress = json.loads(progress_path.read_text(encoding="utf-8")) if progress_path.exists() else {}
+    try:
+        progress = json.loads(progress_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        # Missing, or cut off mid-write by an older version: reading again is harmless,
+        # because merge never stores a row twice.
+        progress = {}
     if progress.get("day") != today:
         progress = {"day": today, "loaded": [], "no_answer": []}
     done = set(progress["loaded"]) | set(progress["no_answer"])
@@ -154,7 +159,9 @@ def load(symbols: Iterable[str], out_dir: Path, today: str,
             tmp = store_path.with_name(store_path.name + ".tmp")
             store.to_parquet(tmp, index=False)
             os.replace(tmp, store_path)
-        progress_path.write_text(json.dumps(progress), encoding="utf-8")
+        progress_tmp = progress_path.with_name(progress_path.name + ".tmp")
+        progress_tmp.write_text(json.dumps(progress), encoding="utf-8")
+        os.replace(progress_tmp, progress_path)
     result.store = store
     return result
 

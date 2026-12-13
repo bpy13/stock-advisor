@@ -320,8 +320,8 @@ python -m stock_advisor.news_backtest_cli
 # Refit and save only fitted.pkl from the cached reactions (no backtest; results.json unchanged)
 python -m stock_advisor.news_backtest_cli --fit-only
 
-# Record today's 1-minute and 60-minute bars (Yahoo keeps 1m for only ~30 days); no options.
-# Nightly steps: minute bars, stock-loan rates, analyst ratings (limit 20 min), price refresh, labels, proven recommendations
+# Record today's 1-minute and 60-minute bars (Yahoo keeps 1m for only ~30 days); no arguments.
+# Nightly steps: minute bars, stock-loan rates, analyst ratings (limit 20 min), option-chain summaries (limit 30 min), price refresh, labels, proven recommendations
 python scripts/record_minutes.py
 
 # Dated S&P 500 additions and removals (Wikipedia + fja05680/sp500) -> data/cache/index_changes/

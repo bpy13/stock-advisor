@@ -125,3 +125,12 @@ def test_row_without_a_date_is_left_out_not_a_crash(tmp_path):
 def test_store_save_leaves_no_temporary_file(tmp_path):
     _run(tmp_path, {"AAA": FIRST}, "2026-12-08")
     assert sorted(p.name for p in tmp_path.iterdir()) == [ar.PROGRESS_NAME, ar.STORE_NAME]
+
+
+def test_a_progress_file_cut_off_mid_write_does_not_stop_later_loads(tmp_path):
+    # Round 30 review: a nightly step killed while writing the progress file left it empty,
+    # and every later night failed on it. An unreadable progress file means "nothing read yet".
+    (tmp_path / ar.PROGRESS_NAME).write_text("", encoding="utf-8")
+    res = _run(tmp_path, {"AAA": FIRST}, "2026-12-08")
+    assert res.added == 3 and res.loaded == ["AAA"]
+    assert not (tmp_path / (ar.PROGRESS_NAME + ".tmp")).exists()

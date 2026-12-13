@@ -271,7 +271,7 @@ def record_borrow_rates(run_date: date) -> None:
     write_log(line)
 
 
-def record_analyst_ratings() -> None:
+def record_analyst_ratings(run_date: date) -> None:
     """Read each US watchlist stock's analyst rating history into the rating store (round 30).
 
     One log line with counts and no symbols; an error is one ERROR line and never fails the run.
@@ -280,7 +280,7 @@ def record_analyst_ratings() -> None:
     began = _clock()
     try:
         symbols = analyst_ratings.watchlist_symbols()
-        r = analyst_ratings.load(symbols, RATINGS_DIR, analyst_ratings.today_str())
+        r = analyst_ratings.load(symbols, RATINGS_DIR, run_date.isoformat())
         line = (f"analyst ratings: asked={len(symbols)} answered={len(r.loaded)} "
                 f"no_answer={len(r.no_answer)} rows_added={r.added} marked_gone={r.marked_gone} "
                 f"wall={_clock() - began:.0f}s")
@@ -366,7 +366,7 @@ def main() -> int:
     # Short steps never wait behind the price steps (round 23): the rate read needs no prices,
     # and labels and proven run after the price budget, whatever the price steps did.
     record_borrow_rates(run_date)
-    _run_with_limit("analyst ratings", record_analyst_ratings, RATINGS_LIMIT_SECONDS)
+    _run_with_limit("analyst ratings", lambda: record_analyst_ratings(run_date), RATINGS_LIMIT_SECONDS)
     _run_with_limit("option chains", lambda: record_option_chains(run_date), OPTIONS_LIMIT_SECONDS)
     store_lines = refresh_store(price_deadline)
     stale = _not_refreshed(store_lines)

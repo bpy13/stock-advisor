@@ -37,7 +37,7 @@ def _load_with_log(monkeypatch, tmp_path):
     rm = _load()
     monkeypatch.setattr(rm.market_data, "INTRADAY_CACHE_DIR", tmp_path)
     monkeypatch.setattr(rm, "send_reports", lambda: None)  # never a real Telegram send in tests
-    monkeypatch.setattr(rm, "record_analyst_ratings", lambda: None)  # never a real Yahoo read in tests
+    monkeypatch.setattr(rm, "record_analyst_ratings", lambda run_date: None)  # never a real Yahoo read in tests
     monkeypatch.setattr(rm, "record_option_chains", lambda run_date: None)  # nor here
     return rm
 
@@ -495,15 +495,17 @@ def test_the_ratings_step_logs_counts_without_symbols(monkeypatch, tmp_path):
     seen = {}
 
     def load(symbols, out_dir, today, **kw):
-        seen["args"] = (list(symbols), out_dir)
+        seen["args"] = (list(symbols), out_dir, today)
         return fake
 
     monkeypatch.setattr(rm.analyst_ratings, "load", load)
-    rm.record_analyst_ratings()
+    # The day is the run's start date, not the clock's: a catch-up run may reach this step
+    # after midnight (round 30 review).
+    rm.record_analyst_ratings(date(2026, 12, 13))
     line = _log(tmp_path).strip()
     assert "analyst ratings: asked=3 answered=2 no_answer=1 rows_added=12 marked_gone=1 wall=" in line
     assert "AAA" not in line
-    assert seen["args"] == (["AAA", "BBB", "CCC"], tmp_path / "ratings")
+    assert seen["args"] == (["AAA", "BBB", "CCC"], tmp_path / "ratings", "2026-12-13")
 
 
 def test_a_ratings_exception_gives_one_error_line(monkeypatch, tmp_path):
@@ -513,7 +515,7 @@ def test_a_ratings_exception_gives_one_error_line(monkeypatch, tmp_path):
         raise RuntimeError("store unreadable")
 
     monkeypatch.setattr(rm.analyst_ratings, "load", boom)
-    rm.record_analyst_ratings()
+    rm.record_analyst_ratings(date(2026, 12, 13))
     assert _log(tmp_path).strip().endswith(" analyst ratings: ERROR RuntimeError: store unreadable")
 
 
@@ -521,7 +523,8 @@ def test_a_ratings_step_over_its_limit_lets_the_run_go_on(monkeypatch, tmp_path)
     rm = _ratings_module(monkeypatch, tmp_path)
     never = threading.Event()
     monkeypatch.setattr(rm.analyst_ratings, "load", lambda *a, **kw: never.wait())
-    assert rm._run_with_limit("analyst ratings", rm.record_analyst_ratings, 0.2) is False
+    assert rm._run_with_limit("analyst ratings", lambda: rm.record_analyst_ratings(date(2026, 12, 13)),
+                              0.2) is False
     assert "analyst ratings: stopped at the time limit" in _log(tmp_path)
     never.set()
 
