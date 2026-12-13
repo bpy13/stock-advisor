@@ -70,9 +70,9 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
 - **Round 25 closed 9 Dec:** `tests/test_no_personal_details.py` guards files outside `docs/`.
 
 ## Owed by me
-- Report `2026-12-13.md` final. Next `2026-12-20.md`. Owed: read the first `analyst ratings:` and
-  `option chains:` log lines (13 Dec 22:00 run); summer-time call before 14 Mar 2027 (open-items).
-- Rounds 28, 29 closed 11 Dec; value failed gate 2 (L0272-73). Round 30 closed 13 Dec; round 31 live.
+- Report `2026-12-13.md` final. Next `2026-12-20.md`. First night 13 Dec: options 198 rows, 327 s;
+  ratings `rows_added=0`, newest stamp 12 Nov: frozen feed? Read weekly; decide 10 Jan (open-items).
+- Rounds 28, 29 closed 11 Dec; value failed gate 2 (L0272-73). Rounds 30, 31 closed 13 Dec. Summer-time call due 14 Mar.
 
 ## What I decided and why
 - No cut chosen after seeing results (Hong Kong only, removals keep falling, more bands).
