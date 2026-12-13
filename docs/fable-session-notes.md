@@ -33,8 +33,8 @@ first, under 80 lines, no secrets or private facts. Only the stock lead writes b
   about 3,700 events, best t 0.18). Ledger: 271 rows, 0 passed. Round 22's review is left.
 - **Yahoo through yfinance is allowed for data in general** (the owner, 9 Dec, inbox
   Answered; the orchestrator's reading: option c). Not changed: the skip rule for
-  HKEX and FINRA. Next, after round 23's review: a round of recorders (option-chain
-  summaries nightly; the rating store kept current).
+  HKEX and FINRA. **Round 30 live 13 Dec** (`docs/plans/2026-12-13-round-30.md`): nightly
+  rating read and option-chain summaries; four option signals fixed there, test ~Mar 2027.
 - **Shares reach me as events since 10 Dec** (requests R31). `docs/suggestions.json`:
   share 40 is `new` (a value score: earnings yield, price-to-book). Next research round:
   test value on the fair US universe if the fundamentals store is point-in-time; run
