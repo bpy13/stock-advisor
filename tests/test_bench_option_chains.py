@@ -120,3 +120,19 @@ def test_a_zero_implied_volatility_without_a_quote_is_stored_empty():
     r = oc.summarize("AAA", "2026-12-14", "t", "2026-12-24", calls, _side("P"), {"regularMarketPrice": 100.0})
     assert math.isnan(r["atm_iv_call"]) and math.isnan(r["atm_call_bid"]) and r["atm_call_strike"] == 99.0
     assert math.isnan(r["iv_call_110"]) and r["atm_iv_put"] == pytest.approx(0.42)
+
+
+def test_no_open_interest_gives_empty_contracts_and_a_zero_quote_is_empty():
+    calls = _side("C").assign(openInterest=float("nan"))
+    puts = _side("P")
+    puts["bid"] = 0.0  # Yahoo's "no quote"
+    puts["ask"] = 0.0
+    puts["volume"] = 0.0  # a real volume of 0 stays 0
+    r = oc.summarize("AAA", "2026-12-14", "t", "2026-12-24", calls, puts, {"regularMarketPrice": 100.0})
+    assert math.isnan(r["call_open_interest"]) and r["put_open_interest"] == pytest.approx(1600.0)
+    assert r["contracts"] == 4  # puts only
+    both = oc.summarize("AAA", "2026-12-14", "t", "2026-12-24", calls, puts.assign(openInterest=float("nan")),
+                        {"regularMarketPrice": 100.0})
+    assert math.isnan(both["contracts"]) and math.isnan(both["put_open_interest"])
+    assert math.isnan(r["atm_put_bid"]) and math.isnan(r["atm_put_ask"])
+    assert r["put_volume"] == 0.0

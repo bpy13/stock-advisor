@@ -69,6 +69,20 @@ def _sum(df: pd.DataFrame, col: str) -> float:
     return float(pd.to_numeric(df[col], errors="coerce").sum(min_count=1)) if len(df) else float("nan")
 
 
+def _contracts(calls: pd.DataFrame, puts: pd.DataFrame) -> float:
+    """Contracts with open interest above zero; empty when no contract of the expiry has the figure."""
+    oi = [pd.to_numeric(d["openInterest"], errors="coerce") for d in (calls, puts)]
+    if all(o.isna().all() for o in oi):
+        return float("nan")
+    return float(sum(int((o > 0).sum()) for o in oi))
+
+
+def _quote(value) -> float:
+    """A bid or ask of 0 is Yahoo's "no quote": empty."""
+    v = _num(value)
+    return v if v > 0 else float("nan")
+
+
 def _nearest(df: pd.DataFrame, target: float) -> Optional[pd.Series]:
     """The contract whose strike is nearest the target; the lower strike on a tie."""
     if df is None or not len(df) or pd.isna(target):
@@ -103,16 +117,15 @@ def summarize(symbol: str, run_date: str, read_at: str, expiry: str,
            "spot_source": f"regularMarketPrice ({quote.get('marketState', '')})" if pd.notna(spot) else "",
            "call_volume": _sum(calls, "volume"), "put_volume": _sum(puts, "volume"),
            "call_open_interest": _sum(calls, "openInterest"), "put_open_interest": _sum(puts, "openInterest"),
-           "contracts": float(sum(int((pd.to_numeric(d["openInterest"], errors="coerce") > 0).sum())
-                                  for d in (calls, puts)))}
+           "contracts": _contracts(calls, puts)}
     sides = {"calls": calls, "puts": puts}
     for name, side, share in CONTRACTS:
         c = _nearest(sides[side], spot * share)
         iv = _num(None if c is None else c.get("impliedVolatility"))
         row[IV_COLUMNS[name]] = iv if iv >= IV_FLOOR else float("nan")
         row[f"{name}_strike"] = _num(None if c is None else c.get("strike"))
-        row[f"{name}_bid"] = _num(None if c is None else c.get("bid"))
-        row[f"{name}_ask"] = _num(None if c is None else c.get("ask"))
+        row[f"{name}_bid"] = _quote(None if c is None else c.get("bid"))
+        row[f"{name}_ask"] = _quote(None if c is None else c.get("ask"))
         row[f"{name}_last_trade"] = _stamp(None if c is None else c.get("lastTradeDate"))
     return row
 

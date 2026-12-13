@@ -357,8 +357,6 @@ def main() -> int:
             added.update(got)
             line = (f"symbols_ok={len(got)} symbols_failed={len(failed)} "
                     f"rows_added={sum(got.values())}")
-            if failed:
-                line += f" failed={','.join(failed)}"
         print(line)
         write_log(line)
 

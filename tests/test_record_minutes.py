@@ -604,3 +604,19 @@ def test_an_option_step_over_its_limit_lets_the_run_go_on(monkeypatch, tmp_path)
     assert "option chains: stopped at the time limit" in _log(tmp_path)
     never.set()
     assert rm.OPTIONS_LIMIT_SECONDS == 30 * 60
+
+
+def test_the_minute_bars_line_names_no_symbols(monkeypatch, tmp_path, capsys):
+    rm = _load_with_log(monkeypatch, tmp_path)
+    monkeypatch.setattr(rm, "_start_watchdog", lambda limit: None)
+    monkeypatch.setattr(rm, "news_targets", lambda holdings: ["AAPL", "SECRETHOLD"])
+    monkeypatch.setattr(rm, "_holdings", lambda: [])
+    monkeypatch.setattr(rm, "record", lambda symbols: ({"AAPL": 1}, ["SECRETHOLD"]))
+    monkeypatch.setattr(rm, "refresh_store", lambda deadline=None: [])
+    monkeypatch.setattr(rm, "record_live", lambda stale=(): None)
+    monkeypatch.setattr(rm.borrow_rates, "read_today", lambda **kw: "read 0 rates")
+    monkeypatch.setattr(rm, "record_proven", lambda: None)
+    assert rm.main() == 0
+    log = (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+    assert "symbols_failed=1" in log
+    assert "SECRETHOLD" not in log and "SECRETHOLD" not in capsys.readouterr().out
