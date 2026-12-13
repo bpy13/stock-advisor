@@ -21,8 +21,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from stock_advisor.bench.analyst_ratings import load, summary, today_str  # noqa: E402
-from stock_advisor.watchlist import load_watchlist  # noqa: E402
+from stock_advisor.bench.analyst_ratings import load, summary, today_str, watchlist_symbols  # noqa: E402
 
 log = logging.getLogger("load_analyst_ratings")
 OUT_DIR = _ROOT / "data" / "cache" / "analyst_ratings"
@@ -34,7 +33,7 @@ def main() -> int:
                     help="store folder; a worker checkout passes the main checkout's data/cache/analyst_ratings")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    symbols = [i.symbol for i in load_watchlist(include_holdings=False) if i.market == "US" and i.kind == "stock"]
+    symbols = watchlist_symbols()
     result = load(symbols, args.out, today_str())
     log.info("asked %d stocks: %d answered, %d gave no answer, %d already read today; "
              "%d rows added, %d rows marked gone",

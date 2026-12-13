@@ -176,5 +176,11 @@ def summary(store: pd.DataFrame, start: str = "2016-01-01", end: str = "2024-11-
     }
 
 
+def watchlist_symbols() -> List[str]:
+    """The US stocks whose ratings are read: config/watchlist.csv only, no funds, indices or holdings."""
+    from stock_advisor.watchlist import load_watchlist
+    return [i.symbol for i in load_watchlist(include_holdings=False) if i.market == "US" and i.kind == "stock"]
+
+
 def today_str() -> str:
     return date.today().isoformat()

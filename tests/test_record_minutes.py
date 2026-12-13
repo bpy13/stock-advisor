@@ -21,6 +21,7 @@ def _load_with_log(monkeypatch, tmp_path):
     rm = _load()
     monkeypatch.setattr(rm.market_data, "INTRADAY_CACHE_DIR", tmp_path)
     monkeypatch.setattr(rm, "send_reports", lambda: None)  # never a real Telegram send in tests
+    monkeypatch.setattr(rm, "record_analyst_ratings", lambda: None)  # never a real Yahoo read in tests
     return rm
 
 
@@ -453,3 +454,83 @@ def test_a_step_with_failures_names_its_first_error_once(monkeypatch, tmp_path):
     yahoo = next(line for line in lines if line.startswith("store yahoo:"))
     assert "failed=336 (first error: Timeout: took 10 s) cut_off=0" in yahoo
     assert "first error" not in next(line for line in lines if line.startswith("store alpaca:"))
+
+
+def _ratings_module(monkeypatch, tmp_path):
+    """The recorder with its log and rating store in tmp_path (no stub of the ratings step)."""
+    rm = _load()
+    monkeypatch.setattr(rm.market_data, "INTRADAY_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(rm, "RATINGS_DIR", tmp_path / "ratings")
+    monkeypatch.setattr(rm.analyst_ratings, "watchlist_symbols", lambda: ["AAA", "BBB", "CCC"])
+    return rm
+
+
+def _log(tmp_path):
+    return (tmp_path / "recorder_log.txt").read_text(encoding="utf-8")
+
+
+def test_the_ratings_step_logs_counts_without_symbols(monkeypatch, tmp_path):
+    import pandas as pd
+
+    rm = _ratings_module(monkeypatch, tmp_path)
+    fake = rm.analyst_ratings.LoadResult(store=pd.DataFrame(), loaded=["AAA", "BBB"], no_answer=["CCC"],
+                                         added=12, marked_gone=1)
+    seen = {}
+
+    def load(symbols, out_dir, today, **kw):
+        seen["args"] = (list(symbols), out_dir)
+        return fake
+
+    monkeypatch.setattr(rm.analyst_ratings, "load", load)
+    rm.record_analyst_ratings()
+    line = _log(tmp_path).strip()
+    assert "analyst ratings: asked=3 answered=2 no_answer=1 rows_added=12 marked_gone=1 wall=" in line
+    assert "AAA" not in line
+    assert seen["args"] == (["AAA", "BBB", "CCC"], tmp_path / "ratings")
+
+
+def test_a_ratings_exception_gives_one_error_line(monkeypatch, tmp_path):
+    rm = _ratings_module(monkeypatch, tmp_path)
+
+    def boom(*a, **kw):
+        raise RuntimeError("store unreadable")
+
+    monkeypatch.setattr(rm.analyst_ratings, "load", boom)
+    rm.record_analyst_ratings()
+    assert _log(tmp_path).strip().endswith(" analyst ratings: ERROR RuntimeError: store unreadable")
+
+
+def test_a_ratings_step_over_its_limit_lets_the_run_go_on(monkeypatch, tmp_path):
+    rm = _ratings_module(monkeypatch, tmp_path)
+    never = threading.Event()
+    monkeypatch.setattr(rm.analyst_ratings, "load", lambda *a, **kw: never.wait())
+    assert rm._run_with_limit("analyst ratings", rm.record_analyst_ratings, 0.2) is False
+    assert "analyst ratings: stopped at the time limit" in _log(tmp_path)
+    never.set()
+
+
+def test_a_load_cut_off_mid_way_leaves_a_readable_store_and_a_rerun_resumes(monkeypatch, tmp_path):
+    import pandas as pd
+
+    rm = _ratings_module(monkeypatch, tmp_path)
+    ar = rm.analyst_ratings
+    answer = pd.DataFrame({"Firm": ["F"], "ToGrade": ["Buy"], "FromGrade": ["Hold"], "Action": ["up"],
+                           "priceTargetAction": ["Raises"]},
+                          index=pd.DatetimeIndex(["2020-03-02 11:15:00"], name="GradeDate"))
+    calls = []
+
+    def fetch(symbol):
+        calls.append(symbol)
+        if symbol == "BBB":
+            raise KeyboardInterrupt  # the process dies while reading the second stock
+        return answer
+
+    try:
+        ar.load(["AAA", "BBB", "CCC"], tmp_path / "ratings", "2026-12-14", fetch_one=fetch, sleep=lambda _: None)
+    except KeyboardInterrupt:
+        pass
+    assert len(pd.read_parquet(tmp_path / "ratings" / ar.STORE_NAME)) == 1  # AAA saved, file readable
+    calls.clear()
+    res = ar.load(["AAA", "BBB", "CCC"], tmp_path / "ratings", "2026-12-14",
+                  fetch_one=lambda s: calls.append(s) or answer, sleep=lambda _: None)
+    assert calls == ["BBB", "CCC"] and res.skipped_done == 1

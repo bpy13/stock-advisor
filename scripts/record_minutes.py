@@ -31,7 +31,7 @@ for _var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUME
 import pandas as pd  # noqa: E402
 
 from stock_advisor import market_data, prices_cli  # noqa: E402
-from stock_advisor.bench import borrow_rates  # noqa: E402
+from stock_advisor.bench import analyst_ratings, borrow_rates  # noqa: E402
 from stock_advisor.config import news_targets  # noqa: E402
 from stock_advisor.job_process import run_unthrottled_on_job_cpus  # noqa: E402
 from stock_advisor.price_sources import SOURCES  # noqa: E402
@@ -43,6 +43,8 @@ INTERVALS = ("1m", "60m")
 # task's own limit (register_recorder_task.ps1) is 4 hours, above RUN_LIMIT_SECONDS.
 SOURCE_LIMIT_SECONDS = 60 * 60
 RUN_LIMIT_SECONDS = 3 * 60 * 60
+RATINGS_LIMIT_SECONDS = 20 * 60  # the first full load took 880 s on a busy PC; a nightly read adds few rows
+RATINGS_DIR = _REPO_ROOT / "data" / "cache" / "analyst_ratings"
 RATES_LIMIT_SECONDS = 10 * 60  # the Futu trade SDK has no deadline of its own
 # Round 27, from recorder_log.txt (2026-10-28 to 2026-12-09): the minute bars took 1-5 min on
 # most nights, 21 min once and 49 min once; the labels step took 16 s to 3.6 min.
@@ -265,6 +267,25 @@ def record_borrow_rates(run_date: date) -> None:
     write_log(line)
 
 
+def record_analyst_ratings() -> None:
+    """Read each US watchlist stock's analyst rating history into the rating store (round 30).
+
+    One log line with counts and no symbols; an error is one ERROR line and never fails the run.
+    The loader saves after every stock, so a cut-off leaves a readable file and the next load
+    skips the stocks the progress file lists."""
+    began = _clock()
+    try:
+        symbols = analyst_ratings.watchlist_symbols()
+        r = analyst_ratings.load(symbols, RATINGS_DIR, analyst_ratings.today_str())
+        line = (f"analyst ratings: asked={len(symbols)} answered={len(r.loaded)} "
+                f"no_answer={len(r.no_answer)} rows_added={r.added} marked_gone={r.marked_gone} "
+                f"wall={_clock() - began:.0f}s")
+    except Exception as exc:
+        line = f"analyst ratings: ERROR {type(exc).__name__}: {exc}"
+    print(line)
+    write_log(line)
+
+
 def _run_with_limit(name: str, step, limit_seconds: float) -> bool:
     """Run ``step()`` in a daemon thread for at most ``limit_seconds``; False if it was cut off.
 
@@ -322,6 +343,7 @@ def main() -> int:
     # Short steps never wait behind the price steps (round 23): the rate read needs no prices,
     # and labels and proven run after the price budget, whatever the price steps did.
     record_borrow_rates(run_date)
+    _run_with_limit("analyst ratings", record_analyst_ratings, RATINGS_LIMIT_SECONDS)
     store_lines = refresh_store(price_deadline)
     stale = _not_refreshed(store_lines)
     _run_with_limit("live record", lambda: record_live(stale), LABELS_LIMIT_SECONDS)
